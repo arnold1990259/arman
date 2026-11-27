@@ -1,0 +1,85 @@
+// ARMAN – kalendář (testovací kopie listu „26“). Hlavní kalendář zůstává v Sheetu; zápisy tady se do Sheetu nepropisují.
+(function () {
+  const A = window.ARMAN; if (!A) return;
+  const state = new Proxy({}, {get: (_, p) => A.state[p], set: (_, p, v) => (A.state[p] = v, true)});
+  const $ = A.$, esc = A.esc, rpc = A.rpc, msg = A.msg, fld = A.fld, inp = A.inp, opt = A.opt, render = A.render;
+  const KINDS = [["schuzka", "Schůzky showhouse"], ["pritomnost", "HM + VGJ"], ["poznamka", "Poznámka"], ["montaz", "Montáž / akce"], ["poznamka2", "Personál / poznámka"], ["nepritomnost", "Poznámky"]];
+  const KN = Object.fromEntries(KINDS);
+  const WD = ["ne", "po", "út", "st", "čt", "pá", "so"];
+  const p2 = n => String(n).padStart(2, "0");
+  const iso = d => d.getFullYear() + "-" + p2(d.getMonth() + 1) + "-" + p2(d.getDate());
+  const K = () => (state.kal = state.kal || {m: iso(new Date()).slice(0, 7), rows: {}, loading: false});
+
+  async function fetchMonth(m) {
+    const k = K(); if (k.loading) return; k.loading = true;
+    const from = m + "-01", d = new Date(from + "T00:00:00"); d.setMonth(d.getMonth() + 1); d.setDate(0);
+    try { k.rows[m] = await rpc("app_calendar", {p_from: from, p_to: iso(d)}) || []; }
+    catch (e) { k.rows[m] = []; msg("Kalendář se nepodařilo načíst: " + (e.message || e)); }
+    k.loading = false; if (state.tab === "kal") render();
+  }
+
+  function renderKal() {
+    const k = K(), m = k.m, rows = k.rows[m];
+    const nav = '<div class="shead"><button type="button" class="btn" data-kalm="-1" aria-label="Předchozí měsíc">‹</button><b>' + esc(new Date(m + "-01T00:00:00").toLocaleDateString("cs-CZ", {month: "long", year: "numeric"})) + '</b><button type="button" class="btn" data-kalm="1" aria-label="Další měsíc">›</button><button type="button" class="btn" data-kalm="0">Dnes</button><button type="button" class="btn dark" data-kaladd="">Nový záznam</button></div>'
+      + '<p class="sub">Testovací kopie kalendáře z listu „26“ (stav k 27. 11. 2026). Hlavní kalendář je dál v Sheetu – co zapíšete tady, do Sheetu se nepropíše.</p>';
+    if (!rows) { fetchMonth(m); return nav + '<div class="empty">Načítám…</div>'; }
+    const by = {}; rows.forEach(r => ((by[r.day] = by[r.day] || {})[r.kind] = by[r.day][r.kind] || []).push(r));
+    const first = new Date(m + "-01T00:00:00"), last = new Date(first); last.setMonth(last.getMonth() + 1); last.setDate(0);
+    const today = iso(new Date());
+    let body = "";
+    for (let d = new Date(first); d <= last; d.setDate(d.getDate() + 1)) {
+      const key = iso(d), wd = d.getDay(), we = wd === 0 || wd === 6;
+      if (we && !by[key]) continue;
+      body += '<tr class="' + (key === today ? "kal-now " : "") + (wd === 1 ? "kal-mon " : "") + (we ? "kal-we" : "") + '"><th scope="row"><span>' + WD[wd] + "</span> " + d.getDate() + ". " + (d.getMonth() + 1) + ".</th>"
+        + KINDS.map(([kk]) => '<td data-kalday="' + key + '" data-kalkind="' + kk + '">' + ((by[key] || {})[kk] || []).map(r => '<button type="button" class="kal-e k-' + kk + '" data-kalid="' + esc(r.id) + '">' + esc(r.text) + "</button>").join("") + "</td>").join("") + "</tr>";
+    }
+    return nav + '<div class="kal-wrap"><table class="kal"><thead><tr><th>den</th>' + KINDS.map(([, n]) => "<th>" + esc(n) + "</th>").join("") + "</tr></thead><tbody>" + body + "</tbody></table></div>";
+  }
+
+  function editKal(id, day, kind) {
+    const k = K(); const r = (k.rows[k.m] || []).find(x => x.id === id) || {day: day || iso(new Date()), kind: kind || "schuzka", text: ""};
+    $("#ed").innerHTML = "<h2>" + (r.id ? "Upravit záznam" : "Nový záznam v kalendáři") + "</h2>"
+      + fld("Den", inp("k-day", r.day, "date")) + fld("Sloupec", '<select id="k-kind">' + opt(KINDS, r.kind) + "</select>")
+      + fld("Text", '<textarea id="k-text" rows="3">' + esc(r.text || "") + "</textarea>", true)
+      + '<div class="acts">' + (r.id ? '<button type="button" class="btn" id="k-del">Smazat</button>' : "") + '<button type="button" class="btn" id="x">Zavřít</button><button type="button" class="btn dark" id="save">Uložit</button></div>';
+    $("#x").onclick = () => $("#dlg").close();
+    if (r.id) $("#k-del").onclick = async () => {
+      try { await rpc("app_delete_cal_entry", {p_id: r.id}); $("#dlg").close(); msg("Smazáno."); k.rows = {}; render(); } catch (e) { msg("Nepovedlo se: " + (e.message || e)); }
+    };
+    $("#save").onclick = async () => {
+      const v = {day: $("#k-day").value, kind: $("#k-kind").value, text: $("#k-text").value};
+      if (!v.text.trim()) { msg("Vyplňte text."); return; }
+      try { await rpc("app_save_cal_entry", {p_id: r.id || null, v}); $("#dlg").close(); msg("Uloženo."); k.rows = {}; k.m = v.day.slice(0, 7); render(); } catch (e) { msg("Uložení se nepovedlo: " + (e.message || e)); }
+    };
+    $("#dlg").showModal();
+  }
+
+  document.addEventListener("click", e => {
+    if (state.tab !== "kal") return;
+    const m = e.target.closest("[data-kalm]");
+    if (m) { const k = K(); if (m.dataset.kalm === "0") k.m = iso(new Date()).slice(0, 7); else { const d = new Date(k.m + "-01T00:00:00"); d.setMonth(d.getMonth() + (+m.dataset.kalm)); k.m = iso(d).slice(0, 7); } render(); return; }
+    const a = e.target.closest("[data-kaladd]"); if (a) { editKal(null); return; }
+    const b = e.target.closest("[data-kalid]"); if (b) { editKal(b.dataset.kalid); return; }
+    const c = e.target.closest("td[data-kalday]"); if (c) { editKal(null, c.dataset.kalday, c.dataset.kalkind); }
+  });
+
+  // záložka a napojení na hlavní vykreslení
+  const css = document.createElement("style");
+  css.textContent = ".kal-wrap{overflow-x:auto}.kal{border-collapse:collapse;width:100%;font-size:13px}.kal th,.kal td{border:1px solid var(--line,#ddd);padding:4px 6px;vertical-align:top;text-align:left}.kal thead th{position:sticky;top:0;background:var(--bg,#fff);font-size:12px;text-transform:uppercase;letter-spacing:.04em}.kal tbody th{white-space:nowrap;font-weight:600}.kal tbody th span{display:inline-block;width:1.6em;color:#777;font-weight:400}.kal td{min-width:140px;cursor:pointer}.kal td:hover{background:rgba(0,0,0,.03)}.kal tr.kal-mon th,.kal tr.kal-mon td{border-top:2px solid var(--ink,#111)}.kal tr.kal-we{opacity:.6}.kal tr.kal-now th{background:var(--ink,#111);color:#fff}.kal-e{all:unset;display:block;cursor:pointer;padding:1px 0;line-height:1.35}.kal-e:hover{text-decoration:underline}.kal-e:focus-visible{outline:2px solid #111}.kal-e.k-montaz{font-weight:600}";
+  document.head.appendChild(css);
+  const tabs = document.querySelector(".tabs"), tools = tabs && tabs.querySelector(".tools");
+  if (tabs && !document.getElementById("t-kal")) {
+    const b = document.createElement("button"); b.setAttribute("role", "tab"); b.id = "t-kal"; b.setAttribute("aria-selected", "false"); b.textContent = "Kalendář";
+    tabs.insertBefore(b, tools || null);
+    b.onclick = () => { state.tab = "kal"; render(); };
+  }
+  (window.ARMAN_POST = window.ARMAN_POST || []).push(() => {
+    const on = state.tab === "kal", t = document.getElementById("t-kal");
+    if (t) t.setAttribute("aria-selected", on);
+    if (!on) return;
+    document.querySelectorAll('.tabs [role=tab]:not(#t-kal)').forEach(x => x.setAttribute("aria-selected", "false"));
+    $("#title").textContent = "Kalendář showhouse a montáží";
+    $("#add").hidden = true;
+    $("#list").innerHTML = renderKal();
+  });
+})();
