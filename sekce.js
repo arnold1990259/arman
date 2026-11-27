@@ -24,12 +24,15 @@
       render();
     };
   }
+  const ved = () => !!window.claude || (state.me && state.me.role === "vedeni");
   (window.ARMAN_PRE = window.ARMAN_PRE || []).push(() => {
+    if (state.me && !ved()) state.sec = "lago";   // mimo vedení jen LAGO
     const st = SEC_TABS[state.sec || "lago"];
     if (st && !st.includes(state.tab)) state.tab = st[0];
   });
   (window.ARMAN_POST = window.ARMAN_POST || []).push(() => {
     const sec = state.sec || "lago";
+    const bar = document.querySelector(".secs"); if (bar) bar.style.display = (state.me || window.claude) && !ved() ? "none" : "";
     document.querySelectorAll(".secs [data-sec]").forEach(b => b.setAttribute("aria-selected", b.dataset.sec === sec));
     const all = [...document.querySelectorAll(".tabs [role=tab]")];
     ["#figs", "#funnel", "#q"].forEach(q => { const el = document.querySelector(q); if (el) el.style.display = sec === "lago" ? "" : "none"; });   // čísla a hledání jsou o LAGO případech
