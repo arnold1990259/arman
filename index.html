@@ -115,6 +115,7 @@ header h1 .app{font-weight:700;letter-spacing:.08em;margin-right:.5em}
   <button role="tab" id="t-some" aria-selected="false" hidden>Marketing</button>
   <button role="tab" id="t-fak" aria-selected="false" hidden>Fakturace</button>
   <button role="tab" id="t-zis" aria-selected="false" hidden>Ziskovost</button>
+  <button role="tab" id="t-pro" aria-selected="false" hidden>Výsledky</button>
   <div class="tools"><input class="search" id="q" type="search" placeholder="Hledat jméno, produkt, architekta…" aria-label="Hledat"><button class="btn dark" id="add">Nový případ</button></div>
 </div>
 <div class="list" id="list"><div class="empty">Načítám…</div></div>
@@ -188,11 +189,12 @@ async function load() {
     try { state.show = await rpc("app_showroom") || []; } catch (e) { state.show = []; }
     try { state.dod = await rpc("app_partners") || []; state.terms = await rpc("app_terms") || []; } catch (e) { state.dod = []; state.terms = []; }
     state.fak = null;
-    state.zis = null;
+    state.zis = null; state.pro = null;
     state.some = null; state.nl = null;
     if (!sb || (d.me && d.me.role === "vedeni")) {
       try { state.fak = await rpc("app_invoices"); } catch (e) { state.fak = null; }
       try { state.zis = await rpc("app_profit"); } catch (e) { state.zis = null; }
+      try { state.pro = await rpc("app_sales_overview"); } catch (e) { state.pro = null; }
       try { state.some = await rpc("app_social_posts") || []; state.nl = await rpc("app_newsletters") || []; } catch (e) { state.some = null; state.nl = null; }
     }
     $("#fresh").textContent = "Načteno " + new Date().toLocaleTimeString("cs-CZ", {hour: "2-digit", minute: "2-digit"}) + " přímo z databáze systému. Změny se ukládají okamžitě.";
@@ -365,17 +367,17 @@ function editZis(id) {
 
 function render() { (window.ARMAN_PRE || []).forEach(f => f()); renderBase(); (window.ARMAN_POST || []).forEach(f => f()); }
 function renderBase() {
-  $("#t-fak").hidden = !state.fak; $("#t-zis").hidden = !state.zis; $("#t-some").hidden = !state.some;
+  $("#t-fak").hidden = !state.fak; $("#t-zis").hidden = !state.zis; $("#t-pro").hidden = !state.pro; if (state.tab === "pro" && !state.pro) state.tab = "leads"; $("#t-some").hidden = !state.some;
   if (state.tab === "some" && !state.some) state.tab = "leads";
   if (state.fak) { const od = state.fak.inv.filter(i => i.overdue).length; $("#t-fak").textContent = "Fakturace" + (od ? " (" + od + " po splatnosti)" : ""); }
-  for (const t of ["nav", "leads", "loans", "orders", "inv", "sales", "show", "dod", "some", "fak", "zis"]) $("#t-" + t).setAttribute("aria-selected", state.tab === t);
+  for (const t of ["nav", "leads", "loans", "orders", "inv", "sales", "show", "dod", "some", "fak", "zis", "pro"]) $("#t-" + t).setAttribute("aria-selected", state.tab === t);
   $("#t-inv").textContent = "Faktury" + (state.inv.length ? " (" + state.inv.length + ")" : "");
   $("#t-nav").textContent = "Návrhy" + ((state.sugg || []).length ? " (" + state.sugg.length + ")" : "");
-  $("#title").textContent = {zis: "Ziskovost zakázek", fak: "Vydané faktury a úhrady", nav: "Návrhy ke schválení", leads: "Obchodní případy", loans: "Zápůjčky", orders: "Zakázky", inv: "Faktury k rozdělení", sales: "Co prodáváme", show: "LAGO showhouse Praha – vystavené kusy a výprodej", dod: "Dodavatelé, partneři a sazby", some: "Marketing – newslettery a sociální sítě (LAGO / air-lux)"}[state.tab];
+  $("#title").textContent = {pro: "LAGO – nákupy, prodeje a ziskovost", zis: "Ziskovost zakázek", fak: "Vydané faktury a úhrady", nav: "Návrhy ke schválení", leads: "Obchodní případy", loans: "Zápůjčky", orders: "Zakázky", inv: "Faktury k rozdělení", sales: "Co prodáváme", show: "LAGO showhouse Praha – vystavené kusy a výprodej", dod: "Dodavatelé, partneři a sazby", some: "Marketing – newslettery a sociální sítě (LAGO / air-lux)"}[state.tab];
   $("#add").hidden = !["leads", "loans", "some"].includes(state.tab);
   $("#add").textContent = state.tab === "loans" ? "Nová zápůjčka" : state.tab === "some" ? "Nový záznam" : "Nový případ";
   renderTop();
-  $("#list").innerHTML = state.tab === "zis" ? renderZis() : state.tab === "fak" ? renderFak() : state.tab === "nav" ? renderSugg() : state.tab === "leads" ? renderLeads() : state.tab === "loans" ? renderLoans() : state.tab === "inv" ? renderInv() : state.tab === "sales" ? renderSales() : state.tab === "show" ? renderShow() : state.tab === "dod" ? renderDod() : state.tab === "some" ? renderSome() : renderOrders();
+  $("#list").innerHTML = state.tab === "pro" ? window.renderPro() : state.tab === "zis" ? renderZis() : state.tab === "fak" ? renderFak() : state.tab === "nav" ? renderSugg() : state.tab === "leads" ? renderLeads() : state.tab === "loans" ? renderLoans() : state.tab === "inv" ? renderInv() : state.tab === "sales" ? renderSales() : state.tab === "show" ? renderShow() : state.tab === "dod" ? renderDod() : state.tab === "some" ? renderSome() : renderOrders();
 }
 
 const opt = (list, v) => list.map(([k, n]) => '<option value="' + esc(k) + '"' + (k === (v ?? "") ? " selected" : "") + ">" + esc(n) + "</option>").join("");
@@ -745,7 +747,7 @@ document.addEventListener("change", async e => {
     try { await rpc("app_social_status", {p_id: t.dataset.sost, p_status: t.value}); msg("Stav změněn: " + SOST[t.value] + "."); await load(); } catch (x) { msg("Nepovedlo se: " + (x.message || x)); }
   }
 });
-for (const t of ["nav", "leads", "loans", "orders", "inv", "sales", "show", "dod", "some", "fak", "zis"]) $("#t-" + t).onclick = () => { state.tab = t; state.stage = null; render(); };
+for (const t of ["nav", "leads", "loans", "orders", "inv", "sales", "show", "dod", "some", "fak", "zis", "pro"]) $("#t-" + t).onclick = () => { state.tab = t; state.stage = null; render(); };
 $("#list").addEventListener("click", e => {
   const b = e.target.closest("[data-sf]"); if (!b) return;
   const [k, v] = [b.dataset.sf, b.dataset.v];
@@ -817,6 +819,23 @@ function showLogin(note) {
   if (!session) { showLogin(); return; }
   const out = document.createElement("button"); out.className = "btn"; out.textContent = "Odhlásit"; out.onclick = async () => { await sb.auth.signOut(); location.reload(); };
   $(".tools").appendChild(out);
+  try {   // náhled role pro vedení: databáze se chová jako pro zvolenou roli
+    const {data: who} = await sb.rpc("app_whoami");
+    if (who && who.role === "vedeni") {
+      const sel = document.createElement("select"); sel.className = "btn"; sel.title = "Zobrazit ARMAN jako jiná role";
+      sel.innerHTML = '<option value="">Pohled: vedení</option><option value="provoz">Pohled: provoz (Tereza)</option><option value="architekt">Pohled: architekt</option>';
+      sel.value = who.preview || "";
+      sel.onchange = async () => { await sb.rpc("app_set_preview", {p_role: sel.value || null}); location.reload(); };
+      $(".tools").appendChild(sel);
+      if (who.preview) {
+        const b = document.createElement("div"); b.className = "err";
+        b.innerHTML = "Náhled: vidíte ARMAN jako <b>" + (who.preview === "provoz" ? "provoz" : "architekt") + "</b>. Data i oprávnění jsou stejná jako u této role. ";
+        const back = document.createElement("button"); back.className = "btn"; back.textContent = "Zpět na vedení";
+        back.onclick = async () => { await sb.rpc("app_set_preview", {p_role: null}); location.reload(); };
+        b.appendChild(back); $("#err").before(b);
+      }
+    }
+  } catch (e) { /* náhled role je jen doplněk */ }
   await load();
   if (!state.me || !state.me.role) { await sb.auth.signOut(); showLogin("Účet " + session.user.email + " zatím nemá přístup. Požádejte Antonína Arnolda o pozvánku."); return; }
   if (state.me.role === "architekt") { $("#t-inv").hidden = true; }
@@ -824,6 +843,6 @@ function showLogin(note) {
 }
 </script>
 <script src="kalendar.js"></script>
-<script src="sekce.js"></script><script src="zajemci.js"></script>
+<script src="prodeje.js"></script><script src="sekce.js"></script><script src="zajemci.js"></script>
 </body>
 </html>
