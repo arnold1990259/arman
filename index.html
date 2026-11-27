@@ -92,6 +92,7 @@ form.ed .full{grid-column:1/-1}
 @media(max-width:600px){form.ed{grid-template-columns:minmax(0,1fr)}}
 @media(prefers-reduced-motion:no-preference){.row{transition:background .15s}}
 header h1 .app{font-weight:700;letter-spacing:.08em;margin-right:.5em}
+.nologin .tabs,.nologin .secs,.nologin .tools,.nologin #funnel,.nologin #figs{display:none!important}
 </style>
 </head>
 <body>
@@ -792,6 +793,7 @@ $("#list").onkeydown = e => { if (e.key === "Enter") e.target.click(); };
 
 function loadScript(src) { return new Promise((ok, ko) => { const x = document.createElement("script"); x.src = src; x.onload = ok; x.onerror = ko; document.head.appendChild(x); }); }
 function showLogin(note) {
+  document.body.classList.add("nologin");
   $("#list").innerHTML = '<form class="login" id="login"><h2>Přihlášení</h2><p class="sub">Zadejte svůj pracovní e-mail. Pošleme vám odkaz pro přihlášení.</p><input id="lg-mail" type="email" required autocomplete="email" placeholder="jmeno@lago.cz"><button class="btn dark" type="submit">Poslat odkaz</button><p class="sub" id="lg-note">' + esc(note || "") + "</p></form>";
   $("#funnel").innerHTML = ""; $("#figs").innerHTML = "";
   $("#login").onsubmit = async e => {
