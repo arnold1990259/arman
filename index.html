@@ -798,7 +798,7 @@ function showLogin(note) {
     e.preventDefault();
     const email = $("#lg-mail").value.trim().toLowerCase();
     const {error} = await sb.auth.signInWithOtp({email, options: {emailRedirectTo: location.origin + location.pathname}});
-    $("#lg-note").textContent = error ? "Nepovedlo se: " + error.message : "Hotovo – otevřete e-mail od LAGO systém a klikněte na odkaz (platí 1 hodinu).";
+    $("#lg-note").textContent = error ? "Nepovedlo se: " + error.message : "Hotovo – otevřete e-mail od ARMAN a klikněte na odkaz (platí 1 hodinu).";
   };
 }
 (async () => {
