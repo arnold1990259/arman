@@ -1,5 +1,8 @@
 // ARMAN – LAGO: přehled prodejů po měsících, letech a celkem (jen vedení; data hlídá RLS a app_sales_overview)
 (function () {
+  const A = window.ARMAN; if (!A) return;
+  const state = new Proxy({}, {get: (_, p) => A.state[p], set: (_, p, v) => (A.state[p] = v, true)});
+  const render = () => A.render();
   const MES = ["leden", "únor", "březen", "duben", "květen", "červen", "červenec", "srpen", "září", "říjen", "listopad", "prosinec"];
   const PEOPLE = {TV: "TV", VGJ: "VGJ", HM: "HM"};
   const n0 = v => v == null || v === "" ? "–" : Math.round(+v).toLocaleString("cs-CZ").replace(/\s/g, ".");
