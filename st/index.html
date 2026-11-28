@@ -1,0 +1,7 @@
+<!doctype html><meta charset="utf-8"><title>predani</title><pre id="log"></pre>
+<script>
+const log=t=>document.getElementById('log').textContent+=t+"\n";
+(async()=>{ if(!window.opener){log('bez opener');return;}
+ for(const n of ['nacho.jpg','vista.jpg']){ const b=await (await fetch(n+'?v=2',{cache:'no-store'})).blob(); window.opener.postMessage({claude_file:b,name:n},'https://business.facebook.com'); log('poslano '+n+' '+b.size); }
+})();
+</script>
