@@ -1,7 +1,7 @@
-<!doctype html><meta charset="utf-8"><title>predani</title>
-<button id="b" style="font-size:30px;padding:30px">Otevřít Meta</button><pre id="log"></pre>
+<!doctype html><meta charset="utf-8"><title>predani</title><pre id="log"></pre>
 <script>
-let w=null; const log=t=>document.getElementById('log').textContent+=t+"\n";
-document.getElementById('b').onclick=()=>{ w=window.open('https://business.facebook.com/latest/story_composer/?asset_id=112249548874719','meta'); log('otevreno'); };
-window.send=async(name)=>{ const b=await (await fetch(name,{cache:'no-store'})).blob(); w.postMessage({claude_file:b,name},'https://business.facebook.com'); log('poslano '+name+' '+b.size); return b.size; };
+const log=t=>document.getElementById('log').textContent+=t+"\n";
+(async()=>{ if(!window.opener){log('bez opener');return;}
+ for(const n of ['nacho.jpg','vista.jpg']){ const b=await (await fetch(n+'?v=2',{cache:'no-store'})).blob(); window.opener.postMessage({claude_file:b,name:n},'https://business.facebook.com'); log('poslano '+n+' '+b.size); }
+})();
 </script>
