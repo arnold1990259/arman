@@ -3,8 +3,9 @@
   const A = window.ARMAN; if (!A) return;
   const state = new Proxy({}, {get: (_, p) => A.state[p], set: (_, p, v) => (A.state[p] = v, true)});
   const $ = A.$, esc = A.esc, rpc = A.rpc, msg = A.msg, fld = A.fld, inp = A.inp, opt = A.opt, render = A.render;
-  const KINDS = [["schuzka", "Schůzky showhouse"], ["pritomnost", "HM + VGJ"], ["poznamka", "Poznámka"], ["montaz", "Montáž / akce"], ["poznamka2", "Personál / poznámka"], ["nepritomnost", "Poznámky"]];
-  const KN = Object.fromEntries(KINDS);
+  // sloupec „HM + VGJ“ (pritomnost) zrušen 29.11.2026 – data zůstávají v DB, jen se nezobrazují
+  const KINDS = [["schuzka", "Schůzky showhouse"], ["poznamka", "Poznámka"], ["montaz", "Montáž / akce"], ["poznamka2", "Personál / poznámka"], ["nepritomnost", "Poznámky"]];
+  const KN = Object.fromEntries([...KINDS, ["pritomnost", "HM + VGJ"]]);
   const WD = ["ne", "po", "út", "st", "čt", "pá", "so"];
   const p2 = n => String(n).padStart(2, "0");
   const iso = d => d.getFullYear() + "-" + p2(d.getMonth() + 1) + "-" + p2(d.getDate());
