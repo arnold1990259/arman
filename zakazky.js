@@ -138,7 +138,7 @@
     const its = (sup || {})[o.id] || [], w = supWarn(o);
     return '<td class="zk-sup' + (w ? " zk-supwarn" : "") + '"' + (w ? ' title="Montáž za ' + w.days + " dní – chybí: " + esc(w.miss.map(x => x.supplier).join(", ")) + '"' : "") + ">"
       + (w ? '<div class="zk-warn">⚠ montáž za ' + w.days + " d.</div>" : "")
-      + its.map(x => '<span class="zk-s ' + (x.delivered ? "ok" : "no") + '" title="' + esc((x.note || "") + (x.delivered ? " – dodáno " + (x.delivered_on || "") : " – zatím nedodáno")) + '">' + esc(x.supplier) + "</span>").join("")
+      + its.map(x => '<span class="zk-s ' + (x.delivered ? "ok" : "no") + '" title="' + esc((x.note || "") + (x.delivered ? " – dodáno " + (x.delivered_on || "") : " – zatím nedodáno")) + '">' + esc(x.supplier + (x.ref ? " " + x.ref : "")) + "</span>").join("")
       + '<button type="button" class="zk-up" data-sup="' + esc(o.id) + '" title="Dodávky do skladu – odškrtnout, přidat dodavatele">' + (its.length ? "✎" : "+") + "</button></td>";
   }
   function editSup(orderId) {
