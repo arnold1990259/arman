@@ -150,7 +150,7 @@ const iso = d => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0
 const pd = s => s ? new Date(s + "T00:00:00") : null;
 const cz = s => { const d = pd(s); return d ? d.getDate() + ". " + (d.getMonth() + 1) + ". " + d.getFullYear() : ""; };
 window.__editOrderCosts = id => editOrder(id);
-window.ARMAN = {get state() { return state; }, $: s => $(s), rpc: (...a) => rpc(...a), render: () => render(), esc: x => esc(x), fld: (...a) => fld(...a), inp: (...a) => inp(...a), opt: (...a) => opt(...a), msg: x => msg(x), load: () => load()};
+window.ARMAN = {get state() { return state; }, get sb() { return sb; }, $: s => $(s), rpc: (...a) => rpc(...a), render: () => render(), esc: x => esc(x), fld: (...a) => fld(...a), inp: (...a) => inp(...a), opt: (...a) => opt(...a), msg: x => msg(x), load: () => load()};
 let mcp = null, dl = null, state = {tab: "kal", stage: null, q: "", leads: [], loans: [], orders: [], arch: [], inv: []};
 const CATS = [["montaz","Montáž"],["doprava","Doprava"],["sklad","Sklad"],["material","Materiál"],["sluzby","Služby"],["ostatni","Ostatní"]];
 
@@ -888,6 +888,6 @@ function setPassword() {
 }
 </script>
 <script src="kalendar.js?v=14"></script>
-<script src="prodeje.js?v=2"></script><script src="zakazky.js?v=4"></script><script src="sekce.js?v=2"></script><script src="zajemci.js"></script>
+<script src="prodeje.js?v=2"></script><script src="zakazky.js?v=5"></script><script src="sekce.js?v=2"></script><script src="zajemci.js"></script>
 </body>
 </html>

@@ -109,7 +109,7 @@
   async function openSigned(bucket, path) {
     const w = window.open("", "_blank");
     try {
-      const {data, error} = await sb.storage.from(bucket).createSignedUrl(path, 600);
+      const {data, error} = await A.sb.storage.from(bucket).createSignedUrl(path, 600);
       if (error) throw error;
       if (w) w.location = data.signedUrl; else location.href = data.signedUrl;
     } catch (e) { if (w) w.close(); msg("Soubor se nepodařilo otevřít: " + (e.message || e)); }
@@ -122,9 +122,9 @@
         const safe = f.name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^\w.-]+/g, "_");
         const path = orderId + "/" + Date.now() + "-" + safe;
         try {
-          const {error} = await sb.storage.from("zakazky").upload(path, f, {contentType: "application/pdf"});
+          const {error} = await A.sb.storage.from("zakazky").upload(path, f, {contentType: "application/pdf"});
           if (error) throw error;
-          const {error: e2} = await sb.from("order_files").insert({client_order_id: orderId, kind: "montaz", filename: f.name, storage_path: path});
+          const {error: e2} = await A.sb.from("order_files").insert({client_order_id: orderId, kind: "montaz", filename: f.name, storage_path: path});
           if (e2) throw e2;
           msg("Nahráno: " + f.name);
         } catch (e) { msg("Nahrání se nepovedlo: " + (e.message || e)); }
