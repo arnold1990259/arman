@@ -53,7 +53,7 @@
     const by = {}; k.all.forEach(r => ((by[r.day] = by[r.day] || {})[r.kind] = by[r.day][r.kind] || []).push(r));
     const today = iso(new Date()), cols = KINDS.length + 1;
     let body = "", mob = "";
-    // od nejnovějšího: měsíce i týdny sestupně (nahoře budoucí), dny v týdnu po–pá vzestupně
+    // od nejnovějšího: měsíce, týdny i dny sestupně (nahoře budoucí, pondělí týdne dole)
     const months = []; for (let m = k.from; m <= k.to; m = addM(m, 1)) months.unshift(m);
     for (const m of months) {
       body += '<tr class="kal-month" id="kal-' + m + '"><th colspan="' + cols + '">' + esc(monthName(m)) + "</th></tr>";
@@ -69,7 +69,7 @@
         if (wi) body += '<tr class="kal-gap"><td colspan="' + cols + '"></td></tr>';
         let zebra = 0;
         const thisWeek = wk.some(d => iso(d) === today) || (wk[0] <= new Date(today + "T00:00:00") && new Date(today + "T00:00:00") <= wk[wk.length - 1]);
-        for (const d of wk) {
+        for (const d of [...wk].reverse()) {   // i dny od nejnovějšího: pátek nahoře, pondělí dole
           const key = iso(d), wd = d.getDay(), we = wd === 0 || wd === 6;
           if (we && !by[key]) continue;
           const all = Object.values(by[key] || {}).flat(), hol = holiday(key, d, all);
