@@ -491,7 +491,7 @@ function renderDod() {
   const card = o => '<div class="row"><div><div class="nm">' + esc(o.name) + '</div><div class="sub">' + (o.persons || []).map(p => esc((p.role ? p.role + ": " : "") + (p.name || "")) + (p.email ? ' <a href="mailto:' + esc(p.email) + '">' + esc(p.email) + "</a>" : "") + (p.phone ? " · " + esc(p.phone) : "")).join("<br>") + (o.order_email ? "<br>objednávky: " + esc(o.order_email) : "") + '</div></div><div class="c2 sub">' + esc(o.note || "") + (o.terms ? "<br>" + esc(o.terms) : "") + '</div><div class="c3"><span class="chip">' + esc(o.kind) + '</span></div><div class="c4 num">' + (o.discount_pct != null ? esc(String(+o.discount_pct).replace(".", ",")) + " %" : "") + "</div></div>";
   let sec = null, terms = "";
   for (const t of state.terms || []) { if (t.section !== sec) { sec = t.section; terms += '<h3 class="grp">' + esc(sec) + "</h3>"; } terms += '<div class="sub" style="padding:2px 0">' + esc(t.text) + "</div>"; }
-  return '<p class="sub">' + (ved ? "Slevy a obchodní podmínky vidí jen vedení. " : "") + "Hesla z listu se do systému neukládají.</p>" + ds.map(card).join("") + (terms ? '<h2 class="grp">Sazby a podmínky (list sazby)</h2>' + terms : "");
+  return '<p class="sub">' + (ved ? "Slevy a obchodní podmínky vidí jen vedení. " : "") + "Hesla z listu se do systému neukládají.</p>" + ds.map(card).join("");   // sazby a podmínky zůstávají jen v Google Sheetu (list sazby) – 29.11.2026
 }
 
 
