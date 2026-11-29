@@ -66,7 +66,7 @@
         + '<td class="zk-d zk-dm">' + (o.loading_weeks ? "<div>&nbsp;</div>" : "") + oc.map(x => "<div>" + (esc(x.pkg || "") || "&nbsp;") + "</div>").join("") + "</td>"
         + '<td class="zk-mont">' + ((mont || {})[o.id] || []).map(m => { const d = new Date(m.day + "T00:00:00"), past = m.day < new Date().toISOString().slice(0, 10);
             return '<div' + (past ? ' class="zk-past"' : "") + '><a href="#" data-montday="' + esc(m.day) + '" data-montid="' + esc(m.id) + '" title="' + esc(m.text) + '">' + d.getDate() + "." + (d.getMonth() + 1) + "." + String(d.getFullYear()).slice(2) + "</a></div>"; }).join("")
-          + '<button type="button" class="zk-up" data-montadd="' + esc(o.id) + '" title="Naplánovat montáž – zapíše se do kalendáře">+ termín</button></td>'
+          + '<button type="button" class="zk-up" data-montadd="' + esc(o.id) + '" title="Naplánovat montáž – zapíše se do kalendáře">+ termín</button>' + (((mont || {})[o.id] || []).length ? '<br><button type="button" class="zk-up" data-proto="' + esc(o.id) + '" title="Předávací protokol (PDF) – předvyplní se z montáže">protokol</button>' : "") + '</td>'
         + '<td class="zk-note' + (o.highlight === "svetle" ? " zk-light" : "") + '">' + esc(o.notes || "").replace(/ \| /g, "<br>") + "</td>"
         + '<td class="zk-files zk-obj' + (((files || {})[o.id] || []).some(f => f.kind === "objednavka") ? " zk-has" : " zk-miss") + '">' + ((files || {})[o.id] || []).filter(f => f.kind === "objednavka").map((f, i) => '<a class="zk-pdf" href="#" data-filepath="' + esc(f.path) + '" title="' + esc(f.name + " – " + (f.by || "automat") + " " + new Date(f.at).toLocaleDateString("cs-CZ")) + '">OBJ' + (i + 1) + "</a>").join(" ")
           + '<button type="button" class="zk-up" data-upload="' + esc(o.id) + '" data-kind="objednavka" title="Nahrát PDF objednávky">+</button></td>'
@@ -223,6 +223,7 @@
     const u = e.target.closest("[data-upload]"); if (u) { e.preventDefault(); e.stopPropagation(); upload(u.dataset.upload, u.dataset.kind); return; }
     const md = e.target.closest("[data-montday]"); if (md) { e.preventDefault(); e.stopPropagation(); const k = state.kal || (state.kal = {}); k.jump = md.dataset.montday.slice(0, 7); k.all = null; state.tab = "kal"; A.render(); return; }
     const sp = e.target.closest("[data-sup]"); if (sp) { e.preventDefault(); e.stopPropagation(); editSup(sp.dataset.sup); return; }
+    const pr = e.target.closest("[data-proto]"); if (pr) { e.preventDefault(); e.stopPropagation(); window.__protocol(pr.dataset.proto); return; }
     const ma = e.target.closest("[data-montadd]"); if (ma) { e.preventDefault(); e.stopPropagation(); addMontaz(ma.dataset.montadd); }
   }, true);
   window.newOrder = () => editZak(null);
