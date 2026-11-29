@@ -52,7 +52,7 @@ h1{font-size:clamp(26px,4vw,36px);line-height:1.05;letter-spacing:-.02em;margin:
 .tabs button,.btn{height:44px;padding:0 16px;border:1px solid var(--ink);background:var(--bg);color:var(--ink);font:inherit;font-size:15px;cursor:pointer}
 .tabs button[aria-selected=true],.btn.dark{background:var(--ink);color:var(--bg)}
 .row.o-done{background:#8ab047}.row.o-prob{background:#ff0000}.row.o-done .sub,.row.o-prob .sub{color:#111}.chip.o-wait{background:#b13b3c;color:#fff;border-color:#b13b3c}
-.subtabs{display:flex;flex-wrap:wrap;gap:0;margin:0 0 14px;border-bottom:1px solid var(--line,#ddd)}.subtabs button{all:unset;cursor:pointer;padding:9px 16px 8px;font-size:15px;border-bottom:3px solid transparent}.subtabs button[aria-selected=true]{border-bottom-color:var(--ink);font-weight:700}.subtabs button:focus-visible{outline:2px solid var(--acc)}
+.subtabs{display:none;flex-wrap:wrap;gap:0;margin:0 0 14px;border-bottom:1px solid var(--line,#ddd)}.subtabs button{all:unset;cursor:pointer;padding:9px 16px 8px;font-size:15px;border-bottom:3px solid transparent}.subtabs button[aria-selected=true]{border-bottom-color:var(--ink);font-weight:700}.subtabs button:focus-visible{outline:2px solid var(--acc)}
 .btn:focus-visible,.tabs button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,.st:focus-visible,.row:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 .tools{display:flex;flex-wrap:wrap;gap:8px;margin-left:auto}
 input,select,textarea{font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1px solid var(--line);padding:9px 10px;min-height:44px;width:100%}
@@ -383,7 +383,7 @@ function renderBase() {
   if (state.fak) { const od = state.fak.inv.filter(i => i.overdue).length; $("#t-fak").textContent = "Fakturace" + (od ? " (" + od + " po splatnosti)" : ""); }
   for (const t of ["nav", "leads", "loans", "orders", "real", "inv", "sales", "show", "dod", "some", "fak", "zis", "pro"]) $("#t-" + t).setAttribute("aria-selected", state.tab === t);
   const zak = ["orders", "leads", "loans"].includes(state.tab);
-  $("#t-zak").setAttribute("aria-selected", zak); $("#subtabs").style.display = zak ? "" : "none";
+  $("#t-zak").setAttribute("aria-selected", zak); $("#subtabs").style.display = zak ? "flex" : "none";
   $("#t-inv").textContent = "Faktury" + (state.inv.length ? " (" + state.inv.length + ")" : "");
   $("#t-nav").textContent = "Návrhy" + ((state.sugg || []).length ? " (" + state.sugg.length + ")" : "");
   $("#title").textContent = {pro: "LAGO – nákupy, prodeje a ziskovost", zis: "Ziskovost zakázek", fak: "Vydané faktury a úhrady", nav: "Návrhy ke schválení", leads: "Rozpracované případy", loans: "Zápůjčky", orders: "Objednávky – zakázky v běhu", real: "Přehled – realizované zakázky", inv: "Faktury k rozdělení", sales: "Co prodáváme", show: "LAGO showhouse Praha – vystavené kusy a výprodej", dod: "Dodavatelé, partneři a sazby", some: "Marketing – newslettery a sociální sítě (LAGO / air-lux)"}[state.tab];
