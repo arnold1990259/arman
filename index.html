@@ -275,7 +275,7 @@ const SG = {
   termin_montaz: {h: "Termín dodání bez naplánované montáže", ok: "Vyřešeno", f: []}
 };
 const dlChip = window.__dlChip = id => { const d = (state.dl || {})[id]; if (!d) return ""; const late = !d.has_install && d.days_left <= 28;
-  return ' <span class="chip"' + (late ? ' style="background:transparent;border:1px solid var(--warn);color:var(--warn)"' : "") + ' title="Uhrazeno ' + esc(cz(d.paid_on)) + ', dodat do (10–15 týdnů)' + (d.next_install ? ", montáž " + esc(cz(d.next_install)) : ", montáž zatím neplánována") + '" title2="">' + esc(ddKT(d.deadline_to)) + "</span>"; };
+  return ' <span class="chip"' + (late ? ' style="background:transparent;border:1px solid var(--warn);color:var(--warn)"' : "") + ' title="Uhrazeno ' + esc(cz(d.paid_on)) + ', termín dodání (10–15 týdnů)' + (d.next_install ? ", montáž " + esc(cz(d.next_install)) : ", montáž zatím neplánována") + '">' + esc(ddKT(d.deadline_to)) + "</span>"; };
 // datum ve tvaru 10.3.27 / KT 10 (kalendářní týden podle ISO)
 function ddKT(iso) { const x = pd(iso); if (!x) return ""; const t = new Date(Date.UTC(x.getFullYear(), x.getMonth(), x.getDate())); const n = t.getUTCDay() || 7; t.setUTCDate(t.getUTCDate() + 4 - n); const kt = Math.ceil(((t - Date.UTC(t.getUTCFullYear(), 0, 1)) / 86400000 + 1) / 7); return x.getDate() + "." + (x.getMonth() + 1) + "." + String(x.getFullYear()).slice(2) + " / KT " + kt; }
 const sgChip = id => (state.sugg || []).some(s => s.target_id === id) ? ' <span class="chip ai" title="Systém k tomu má návrh – záložka Návrhy">návrh</span>' : "";
