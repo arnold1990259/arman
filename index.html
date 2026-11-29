@@ -10,6 +10,7 @@
 .cal-d{min-height:92px;border:1px solid #e3e3e3;padding:4px;display:flex;flex-direction:column;gap:3px;background:#fff}.cal-d.out{opacity:.45}.cal-d.now{border-color:#111}.cal-d b{font-size:12px}
 .cal-p{all:unset;cursor:pointer;font-size:12px;line-height:1.3;padding:2px 4px;border-left:3px solid #999;background:#f4f4f4;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.cal-p:focus-visible{outline:2px solid #111}
 .cal-p.st-navrh{border-color:#c9a227}.cal-p.st-schvaleno{border-color:#2f7d4f}.cal-p.st-naplanovano{border-color:#2457a6}.cal-p.st-zverejneno{border-color:#111;background:#e9e9e9}.cal-p.st-zruseno{text-decoration:line-through;opacity:.6}
+.chip.mt-nl{background:#d6e4fb}.chip.mt-post{background:#d7f0db}.chip.mt-story{background:#fde3c8}.chip.mt-reel{background:#eadcfa}.row.mt-nl{border-left:5px solid #4a7fd6}.row.mt-post{border-left:5px solid #3f9a55}.row.mt-story{border-left:5px solid #e8892b}.row.mt-reel{border-left:5px solid #8a55c9}.cal-p.mt-nl{background:#d6e4fb}.cal-p.mt-post{background:#d7f0db}.cal-p.mt-story{background:#fde3c8}.cal-p.mt-reel{background:#eadcfa}.mt-leg{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0 10px}
 .seg{display:inline-flex;gap:4px}.cal-p.mk-nl{background:#eef2f8}.chip.mk-nl{background:#eef2f8}.chks{display:flex;gap:14px}.chk{display:inline-flex;gap:6px;align-items:center}.sost-q{display:flex;flex-wrap:wrap;gap:6px}select.sost{width:auto}
 .grp{margin:18px 0 6px;font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:#666}
 .sales{display:grid;gap:16px}.shead{display:flex;gap:16px;align-items:center;flex-wrap:wrap}.shead select{width:auto}
@@ -497,6 +498,8 @@ function renderDod() {
 
 const SOST = {navrh: "návrh", schvaleno: "schváleno", naplanovano: "naplánováno", zverejneno: "zveřejněno", zruseno: "zrušeno"};
 const SOTYPE = {post: "příspěvek", carousel: "carousel", story: "story", reel: "reel"};
+// barvy typů v marketingu: newsletter modře, příspěvek zeleně, story oranžově, reel fialově (29.11.2026)
+const MTLEG = '<div class="mt-leg"><span class="chip mt-nl">newsletter</span> <span class="chip mt-post">příspěvek / carousel</span> <span class="chip mt-story">story</span> <span class="chip mt-reel">reel</span></div>';
 const SOBRANDS = ["LAGO", "air-lux"];
 const p2 = n => String(n).padStart(2, "0");
 const soDay = s => { const d = new Date(s); return d.getFullYear() + "-" + p2(d.getMonth() + 1) + "-" + p2(d.getDate()); };
@@ -516,8 +519,8 @@ const MGRP = {otevrene: ["navrh", "planovano", "koncept", "ke_schvaleni"], pripr
 const MGRPN = {otevrene: "k řešení", pripravene: "schváleno / naplánováno", hotove: "zveřejněno / odesláno", zrusene: "zrušeno / odloženo"};
 function nlAt(n) { if (!n.send_date) return null; const [hh, mm] = String(n.send_time || "").split(":"); const d = new Date(n.send_date + "T00:00:00"); if (hh) d.setHours(+hh, +(mm || 0)); return d.toISOString(); }
 function mktItems() {
-  const so = (state.some || []).map(p => ({k: "so", id: p.id, brand: p.brand, at: p.publish_at, timed: !!p.publish_at, title: p.title, status: p.status, stl: SOST[p.status], type: SOTYPE[p.post_type] || p.post_type, ch: (p.channels || []).join(" + ").toUpperCase(), text: p.caption || "", p}));
-  const nl = (state.nl || []).map(n => ({k: "nl", id: n.id, brand: n.brand, at: nlAt(n), timed: !!n.send_time, title: (n.number ? "#" + n.number + " " : "") + (n.title || n.subject || "bez názvu"), status: n.status, stl: NLST[n.status], type: "newsletter", ch: "E-MAIL", text: n.subject && n.subject !== n.title ? "Předmět: " + n.subject : (n.preheader || ""), p: n}));
+  const so = (state.some || []).map(p => ({k: "so", id: p.id, brand: p.brand, at: p.publish_at, timed: !!p.publish_at, title: p.title, status: p.status, stl: SOST[p.status], type: SOTYPE[p.post_type] || p.post_type, mt: p.post_type === "carousel" ? "post" : (p.post_type || "post"), ch: (p.channels || []).join(" + ").toUpperCase(), text: p.caption || "", p}));
+  const nl = (state.nl || []).map(n => ({k: "nl", id: n.id, brand: n.brand, at: nlAt(n), timed: !!n.send_time, title: (n.number ? "#" + n.number + " " : "") + (n.title || n.subject || "bez názvu"), status: n.status, stl: NLST[n.status], type: "newsletter", mt: "nl", ch: "E-MAIL", text: n.subject && n.subject !== n.title ? "Předmět: " + n.subject : (n.preheader || ""), p: n}));
   return [...so, ...nl];
 }
 function renderSome() {
@@ -529,7 +532,7 @@ function renderSome() {
   const head = '<div class="shead"><label>Typ <select id="so-k"><option value="">vše</option><option value="nl"' + (f.k === "nl" ? " selected" : "") + '>newslettery</option><option value="so"' + (f.k === "so" ? " selected" : "") + '>sociální sítě</option></select></label><label>Značka <select id="so-b"><option value="">vše</option>' + brands.map(b => "<option" + (f.b === b ? " selected" : "") + ">" + esc(b) + "</option>").join("") + '</select></label><label>Stav <select id="so-s"><option value="">vše</option>' + opt(Object.entries(MGRPN), f.s || "") + '</select></label><span class="seg"><button type="button" class="btn' + (view === "list" ? " dark" : "") + '" data-sov="list">Seznam</button><button type="button" class="btn' + (view === "cal" ? " dark" : "") + '" data-sov="cal">Kalendář</button></span><span>' + ps.length + " záznamů</span></div>";
   const stSel = x => '<select class="sost" data-' + (x.k === "nl" ? "nlst" : "sost") + '="' + esc(x.id) + '" aria-label="Stav">' + opt(Object.entries(x.k === "nl" ? NLST : SOST), x.status) + "</select>";
   const when = x => x.at ? (x.timed ? soWhen(x.at) : new Date(x.at).toLocaleDateString("cs-CZ", {weekday: "short", day: "numeric", month: "numeric", year: "numeric"}) + " (čas neurčen)") : "bez termínu";
-  const row = x => '<div class="row" tabindex="0" data-mk="' + x.k + ":" + esc(x.id) + '"><div><div class="nm">' + esc(x.title) + '</div><div class="sub">' + esc(when(x)) + " · " + esc(x.brand) + '</div></div><div class="c2 sub">' + esc(x.text.slice(0, 110)) + (x.text.length > 110 ? "…" : "") + '</div><div class="c3"><span class="chip mk-' + x.k + '">' + esc(x.type) + '</span> <span class="chip">' + esc(x.ch) + '</span></div><div class="c4">' + stSel(x) + "</div></div>";
+  const row = x => '<div class="row mt-' + x.mt + '" tabindex="0" data-mk="' + x.k + ":" + esc(x.id) + '"><div><div class="nm">' + esc(x.title) + '</div><div class="sub">' + esc(when(x)) + " · " + esc(x.brand) + '</div></div><div class="c2 sub">' + esc(x.text.slice(0, 110)) + (x.text.length > 110 ? "…" : "") + '</div><div class="c3"><span class="chip mt-' + x.mt + '">' + esc(x.type) + '</span> <span class="chip">' + esc(x.ch) + '</span></div><div class="c4">' + stSel(x) + "</div></div>";
   if (view === "list") {
     const t0 = new Date(); t0.setHours(0, 0, 0, 0);
     const up = ps.filter(x => x.at && new Date(x.at) >= t0), past = ps.filter(x => x.at && new Date(x.at) < t0).reverse(), none = ps.filter(x => !x.at);
@@ -537,7 +540,7 @@ function renderSome() {
     for (const x of up) { const d = soDay(x.at); if (d !== day) { day = d; out += '<h3 class="grp">' + esc(new Date(x.at).toLocaleDateString("cs-CZ", {weekday: "long", day: "numeric", month: "long"})) + "</h3>"; } out += row(x); }
     if (none.length) out += '<h3 class="grp">Bez termínu</h3>' + none.map(row).join("");
     if (past.length) out += '<h3 class="grp">Proběhlé</h3>' + past.slice(0, 40).map(row).join("") + (past.length > 40 ? '<div class="sub">… a dalších ' + (past.length - 40) + " starších</div>" : "");
-    return head + (out || '<div class="empty">Nic nenalezeno.</div>');
+    return head + MTLEG + (out || '<div class="empty">Nic nenalezeno.</div>');
   }
   const m = f.m ? new Date(f.m + "-01T00:00:00") : new Date(); m.setDate(1); m.setHours(0, 0, 0, 0);
   const start = new Date(m); start.setDate(1 - ((m.getDay() + 6) % 7));
@@ -548,10 +551,10 @@ function renderSome() {
     const d = new Date(start); d.setDate(start.getDate() + i);
     if (i >= 35 && d.getMonth() !== m.getMonth()) break;
     const k = soDay(d);
-    cells += '<div class="cal-d' + (d.getMonth() !== m.getMonth() ? " out" : "") + (k === tk ? " now" : "") + '"><b>' + d.getDate() + "</b>" + (byDay[k] || []).map(x => '<button type="button" class="cal-p mk-' + x.k + " st-" + esc(x.status) + '" data-mk="' + x.k + ":" + esc(x.id) + '" title="' + esc(x.type + " · " + x.brand + " · " + x.title + " – " + x.stl) + '">' + (x.timed ? esc(soTime(x.at)) + " " : "") + (x.k === "nl" ? "✉ " : "") + esc(x.title) + "</button>").join("") + "</div>";
+    cells += '<div class="cal-d' + (d.getMonth() !== m.getMonth() ? " out" : "") + (k === tk ? " now" : "") + '"><b>' + d.getDate() + "</b>" + (byDay[k] || []).map(x => '<button type="button" class="cal-p mk-' + x.k + " mt-" + x.mt + " st-" + esc(x.status) + '" data-mk="' + x.k + ":" + esc(x.id) + '" title="' + esc(x.type + " · " + x.brand + " · " + x.title + " – " + x.stl) + '">' + (x.timed ? esc(soTime(x.at)) + " " : "") + (x.k === "nl" ? "✉ " : "") + esc(x.title) + "</button>").join("") + "</div>";
   }
   const none = ps.filter(x => !x.at);
-  return head + '<div class="shead"><button type="button" class="btn" data-som="-1" aria-label="Předchozí měsíc">‹</button><b>' + esc(m.toLocaleDateString("cs-CZ", {month: "long", year: "numeric"})) + '</b><button type="button" class="btn" data-som="1" aria-label="Další měsíc">›</button><span class="sub">✉ = newsletter · barva proužku = stav</span></div><div class="cal">' + cells + "</div>" + (none.length ? '<h3 class="grp">Bez termínu</h3>' + none.map(row).join("") : "");
+  return head + MTLEG + '<div class="shead"><button type="button" class="btn" data-som="-1" aria-label="Předchozí měsíc">‹</button><b>' + esc(m.toLocaleDateString("cs-CZ", {month: "long", year: "numeric"})) + '</b><button type="button" class="btn" data-som="1" aria-label="Další měsíc">›</button><span class="sub">✉ = newsletter · barva proužku = stav</span></div><div class="cal">' + cells + "</div>" + (none.length ? '<h3 class="grp">Bez termínu</h3>' + none.map(row).join("") : "");
 }
 function newMkt() {
   $("#ed").innerHTML = '<h2>Nový záznam</h2><div class="full acts" style="justify-content:flex-start"><button type="button" class="btn dark" id="nm-so">Příspěvek na sociální sítě</button><button type="button" class="btn dark" id="nm-nl">Newsletter</button><button type="button" class="btn" id="x">Zavřít</button></div>';
