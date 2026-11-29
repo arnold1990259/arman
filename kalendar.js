@@ -53,35 +53,31 @@
     const by = {}; k.all.forEach(r => ((by[r.day] = by[r.day] || {})[r.kind] = by[r.day][r.kind] || []).push(r));
     const today = iso(new Date()), cols = KINDS.length + 1;
     let body = "", mob = "";
-    // od nejnovějšího: měsíce, týdny i dny sestupně (nahoře budoucí, pondělí týdne dole)
-    const months = []; for (let m = k.from; m <= k.to; m = addM(m, 1)) months.unshift(m);
-    for (const m of months) {
-      body += '<tr class="kal-month" id="kal-' + m + '"><th colspan="' + cols + '">' + esc(monthName(m)) + "</th></tr>";
-      mob += '<h3 class="kal-mmonth" id="kalm-' + m + '">' + esc(monthName(m)) + "</h3>";
-      const first = new Date(m + "-01T00:00:00"), last = new Date(lastDay(m) + "T00:00:00");
-      const weeks = []; let cur = null;
-      for (let d = new Date(first); d <= last; d.setDate(d.getDate() + 1)) {
-        const wd = d.getDay();
-        if (!cur || wd === 1) { cur = []; weeks.push(cur); }
-        cur.push(new Date(d));
-      }
-      weeks.reverse().forEach((wk, wi) => {
-        if (wi) body += '<tr class="kal-gap"><td colspan="' + cols + '"></td></tr>';
-        let zebra = 0;
-        const thisWeek = wk.some(d => iso(d) === today) || (wk[0] <= new Date(today + "T00:00:00") && new Date(today + "T00:00:00") <= wk[wk.length - 1]);
-        for (const d of [...wk].reverse()) {   // i dny od nejnovějšího: pátek nahoře, pondělí dole
-          const key = iso(d), wd = d.getDay(), we = wd === 0 || wd === 6;
-          if (we && !by[key] && key !== today) continue;   // víkend jen se záznamem – nebo když je dnes
-          const all = Object.values(by[key] || {}).flat(), hol = holiday(key, d, all);
-          zebra++;
-          const anchor = thisWeek && zebra === 1 ? ' id="kal-today"' : "";
-          body += '<tr class="' + (key === today ? "kal-now " : "") + (zebra % 2 ? "kal-odd " : "") + (we ? "kal-we " : "") + hol + '"' + anchor + '><th scope="row"><b class="kal-wk">' + (zebra === 1 ? weekNo(d) : "") + "</b><span>" + WD[wd] + "</span> " + d.getDate() + ". " + (d.getMonth() + 1) + "." + (key === today ? ' <em class="kal-dnes">DNES</em>' : "") + "</th>"
-            + KINDS.map(([kk]) => '<td class="' + (kk === "montaz" && (by[key] || {})[kk] ? "kal-m" : "") + '" data-kalday="' + key + '" data-kalkind="' + kk + '">' + ((by[key] || {})[kk] || []).map(r => '<button type="button" class="kal-e k-' + kk + '" data-kalid="' + esc(r.id) + '"' + (r.by ? ' title="' + esc(r.by + ", " + new Date(r.at).toLocaleString("cs-CZ")) + '"' : "") + '>' + esc(r.text) + "</button>").join("") + "</td>").join("") + "</tr>";
-          const items = KINDS.filter(([kk]) => (by[key] || {})[kk]).map(([kk, n]) => '<div class="kal-mi"><small>' + esc(n) + '</small>' + by[key][kk].map(r => '<button type="button" class="kal-e k-' + kk + '" data-kalid="' + esc(r.id) + '">' + esc(r.text) + "</button>").join("") + "</div>").join("");
-          mob += '<div class="kal-md ' + hol + (key === today ? " kal-now" : "") + '"' + (thisWeek && zebra === 1 ? ' id="kalm-today"' : "") + '><button type="button" class="kal-mh" data-kalday="' + key + '" data-kalkind="schuzka">' + WD[wd] + " " + d.getDate() + ". " + (d.getMonth() + 1) + "." + (key === today ? ' <em class="kal-dnes">DNES</em>' : "") + ' <span>+</span></button>' + (items || '<div class="kal-mi kal-none">–</div>') + "</div>";
-        }
-      });
+    // od nejnovějšího: týdny i dny sestupně (nahoře budoucí); týden se nedělí podle měsíců – měsíc je vidět z data
+    const weeks = []; let cur = null;
+    for (let d = new Date(lastDay(k.to) + "T00:00:00"); d >= new Date(k.from + "-01T00:00:00"); d.setDate(d.getDate() - 1)) {
+      if (!cur || d.getDay() === 0) { cur = []; weeks.push(cur); }   // neděle = konec týdne (řazeno sestupně)
+      cur.push(new Date(d));
     }
+    const seenM = new Set();
+    weeks.forEach((wk, wi) => {
+      if (wi) body += '<tr class="kal-gap"><td colspan="' + cols + '"></td></tr>';
+      let zebra = 0;
+      const t0 = new Date(today + "T00:00:00"), thisWeek = wk[wk.length - 1] <= t0 && t0 <= wk[0];
+      for (const d of wk) {   // pátek nahoře, pondělí dole
+        const key = iso(d), wd = d.getDay(), we = wd === 0 || wd === 6, m = key.slice(0, 7);
+        if (we && !by[key] && key !== today) continue;
+        const all = Object.values(by[key] || {}).flat(), hol = holiday(key, d, all);
+        zebra++;
+        let ids = "", idm = "";
+        if (!seenM.has(m)) { seenM.add(m); ids = ' data-mid="kal-' + m + '"'; idm = ' data-mid="kalm-' + m + '"'; }
+        const anchor = thisWeek && zebra === 1 ? ' id="kal-today"' : "";
+        body += '<tr class="' + (key === today ? "kal-now " : "") + (zebra % 2 ? "kal-odd " : "") + (we ? "kal-we " : "") + hol + '"' + anchor + ids + '><th scope="row"><b class="kal-wk">' + (zebra === 1 ? weekNo(d) : "") + "</b><span>" + WD[wd] + "</span> " + d.getDate() + ". " + (d.getMonth() + 1) + "." + (key === today ? ' <em class="kal-dnes">DNES</em>' : "") + "</th>"
+          + KINDS.map(([kk]) => '<td class="' + (kk === "montaz" && (by[key] || {})[kk] ? "kal-m" : "") + '" data-kalday="' + key + '" data-kalkind="' + kk + '">' + ((by[key] || {})[kk] || []).map(r => '<button type="button" class="kal-e k-' + kk + '" data-kalid="' + esc(r.id) + '"' + (r.by ? ' title="' + esc(r.by + ", " + new Date(r.at).toLocaleString("cs-CZ")) + '"' : "") + '>' + esc(r.text) + "</button>").join("") + "</td>").join("") + "</tr>";
+        const items = KINDS.filter(([kk]) => (by[key] || {})[kk]).map(([kk, n]) => '<div class="kal-mi"><small>' + esc(n) + '</small>' + by[key][kk].map(r => '<button type="button" class="kal-e k-' + kk + '" data-kalid="' + esc(r.id) + '">' + esc(r.text) + "</button>").join("") + "</div>").join("");
+        mob += '<div class="kal-md ' + hol + (key === today ? " kal-now" : "") + '"' + (thisWeek && zebra === 1 ? ' id="kalm-today"' : "") + idm + '><button type="button" class="kal-mh" data-kalday="' + key + '" data-kalkind="schuzka">' + WD[wd] + " " + d.getDate() + ". " + (d.getMonth() + 1) + "." + (key === today ? ' <em class="kal-dnes">DNES</em>' : "") + ' <span>+</span></button>' + (items || '<div class="kal-mi kal-none">–</div>') + "</div>";
+      }
+    });
     const more = (dir, lab) => '<p class="kal-more"><button type="button" class="btn" data-kalmore="' + dir + '">' + lab + "</button></p>";
     return nav + '<div id="kal-scroll">' + more("1", "Načíst další (budoucí) měsíce") + '<div class="kal-mob">' + mob + '</div><div class="kal-wrap"><table class="kal"><thead><tr><th>den</th>' + KINDS.map(([, n]) => "<th>" + esc(n) + "</th>").join("") + "</tr></thead><tbody>" + body + "</tbody></table></div>" + more("-1", "Načíst starší měsíce") + '</div>';
   }
@@ -92,13 +88,13 @@
   function fitBox() { const b = box(); if (b) b.style.height = Math.max(320, window.innerHeight - b.getBoundingClientRect().top - 12) + "px"; }
   window.addEventListener("resize", () => { if (state.tab === "kal") fitBox(); });
   function scrollToId(id) {
-    const b = box(), el = document.getElementById((mobile() ? "kalm-" : "kal-") + id); if (!b || !el) return false;
+    const b = box(), pre = (mobile() ? "kalm-" : "kal-") + id, el = document.getElementById(pre) || document.querySelector('[data-mid="' + pre + '"]'); if (!b || !el) return false;
     const head = mobile() ? 0 : (b.querySelector(".kal thead") || {offsetHeight: 0}).offsetHeight;
     b.scrollTop += el.getBoundingClientRect().top - b.getBoundingClientRect().top - head - 4; return true;
   }
   function visibleMonth() {   // měsíc, jehož nadpis je naposledy nad horním okrajem okna
-    let cur = K().from;
-    document.querySelectorAll(mobile() ? ".kal-mmonth" : ".kal-month").forEach(h => { if (h.getBoundingClientRect().top < box().getBoundingClientRect().top + 60) cur = h.id.replace(/^kalm?-/, ""); });
+    let cur = K().to;
+    document.querySelectorAll("[data-mid^=" + (mobile() ? "kalm-" : "kal-") + "]").forEach(h => { if (h.getBoundingClientRect().top < box().getBoundingClientRect().top + 60) cur = h.dataset.mid.replace(/^kalm?-/, ""); });
     return cur;
   }
   async function goMonth(m) {
@@ -152,7 +148,7 @@
 
   // záložka a napojení na hlavní vykreslení
   const css = document.createElement("style");
-  css.textContent = "#kal-scroll{overflow:auto;border-top:1px solid var(--line,#ddd);-webkit-overflow-scrolling:touch}.kal{border-collapse:collapse;width:100%;font-size:13px}.kal th,.kal td{border:1px solid var(--line,#ddd);padding:4px 6px;vertical-align:top;text-align:left}.kal thead th{position:sticky;top:0;z-index:2;background:var(--bg,#fff);font-size:12px;text-transform:uppercase;letter-spacing:.04em}.kal tbody th{white-space:nowrap;font-weight:600}.kal tbody th span{display:inline-block;width:1.6em;color:#777;font-weight:400}.kal td{min-width:140px;cursor:pointer}.kal td:hover{background:rgba(0,0,0,.03)}.kal tr.kal-odd th,.kal tr.kal-odd td{background:#f3f3f3}.kal tr.kal-gap td{height:14px;border-left:0;border-right:0;background:#fff;cursor:default}.kal tr.kal-hcz td,.kal tr.kal-hcz th{background:#7ff7f7}.kal tr.kal-hit td,.kal tr.kal-hit th{background:#a4c2e8}.kal tr td.kal-m{background:#7cf55a}.kal tbody th .kal-wk{display:inline-block;width:1.6em;font-weight:700}.kal tr.kal-we{opacity:.6}.kal tr.kal-now{opacity:1}.kal-md.kal-hcz{background:#7ff7f7}.kal-md.kal-hit{background:#a4c2e8}.kal tr.kal-now th,.kal tr.kal-now td{border-top:3px solid #d9213a;border-bottom:3px solid #d9213a}.kal tr.kal-now th{background:#d9213a;color:#fff}.kal tr.kal-now th span{color:#fff}.kal tr.kal-now td{background:#fdecee}.kal tr.kal-now td.kal-m{background:#7cf55a}.kal-dnes{font-style:normal;font-size:10px;font-weight:700;letter-spacing:.08em;background:#fff;color:#d9213a;padding:1px 4px;margin-left:4px}.kal-md.kal-now{border:3px solid #d9213a;background:#fdecee}.kal-md.kal-now .kal-dnes{background:#d9213a;color:#fff}.kal-e{all:unset;display:block;cursor:pointer;padding:1px 0;line-height:1.35}.kal-e:hover{text-decoration:underline}.kal-e:focus-visible{outline:2px solid #111}.kal-e.k-montaz{font-weight:600}.kal-mob{display:none}.kal tr.kal-month th{position:static;background:#fff;font-size:20px;font-weight:700;text-transform:none;letter-spacing:0;padding:22px 6px 8px;border-left:0;border-right:0;text-align:left}.kal-mmonth{margin:22px 0 6px;font-size:20px}.kal-nav{padding:6px 0}.kal-more{margin:10px 0}.kal-log{list-style:none;padding:0;margin:0;max-height:60vh;overflow:auto;font-size:13px}.kal-log li{padding:6px 0;border-bottom:1px solid var(--line,#ddd)}.kal-log small{color:#777}@media (max-width:760px){.kal-wrap{display:none}.kal-mob{display:block}.kal-md{border-bottom:1px solid var(--line,#ddd);padding:8px 0}.kal-mh{all:unset;display:flex;justify-content:space-between;width:100%;box-sizing:border-box;font-weight:600;padding:4px 6px;cursor:pointer}.kal-mi{padding:2px 6px}.kal-mi small{display:block;color:#777;font-size:11px;text-transform:uppercase;letter-spacing:.04em}.kal-mi .kal-e{padding:3px 0}.kal-none{color:#aaa}.shead{flex-wrap:wrap;gap:6px}}";
+  css.textContent = "#kal-scroll{overflow:auto;border-top:1px solid var(--line,#ddd);-webkit-overflow-scrolling:touch}.kal{border-collapse:collapse;width:100%;font-size:13px}.kal th,.kal td{border:1px solid var(--line,#ddd);padding:4px 6px;vertical-align:top;text-align:left}.kal thead th{position:sticky;top:0;z-index:2;background:var(--bg,#fff);font-size:12px;text-transform:uppercase;letter-spacing:.04em}.kal tbody th{white-space:nowrap;font-weight:600}.kal tbody th span{display:inline-block;width:1.6em;color:#777;font-weight:400}.kal td{min-width:140px;cursor:pointer}.kal td:hover{background:rgba(0,0,0,.03)}.kal tr.kal-odd th,.kal tr.kal-odd td{background:#f3f3f3}.kal tr.kal-gap td{height:14px;border-left:0;border-right:0;background:#fff;cursor:default}.kal tr.kal-hcz td,.kal tr.kal-hcz th{background:#7ff7f7}.kal tr.kal-hit td,.kal tr.kal-hit th{background:#a4c2e8}.kal tr td.kal-m{background:#7cf55a}.kal tbody th .kal-wk{display:inline-block;width:1.6em;font-weight:700}.kal tr.kal-we{opacity:.6}.kal tr.kal-now{opacity:1}.kal-md.kal-hcz{background:#7ff7f7}.kal-md.kal-hit{background:#a4c2e8}.kal tr.kal-now th,.kal tr.kal-now td{border-top:3px solid #d9213a;border-bottom:3px solid #d9213a}.kal tr.kal-now th{background:#d9213a;color:#fff}.kal tr.kal-now th span{color:#fff}.kal tr.kal-now td{background:#fdecee}.kal tr.kal-now td.kal-m{background:#7cf55a}.kal-dnes{font-style:normal;font-size:10px;font-weight:700;letter-spacing:.08em;background:#fff;color:#d9213a;padding:1px 4px;margin-left:4px}.kal-md.kal-now{border:3px solid #d9213a;background:#fdecee}.kal-md.kal-now .kal-dnes{background:#d9213a;color:#fff}.kal-e{all:unset;display:block;cursor:pointer;padding:1px 0;line-height:1.35}.kal-e:hover{text-decoration:underline}.kal-e:focus-visible{outline:2px solid #111}.kal-e.k-montaz{font-weight:600}.kal-mob{display:none}.kal tr.kal-month td{padding:0;height:14px;border-left:0;border-right:0;background:#fff;cursor:default}.kal-mmonth{height:10px}.kal-nav{padding:6px 0}.kal-more{margin:10px 0}.kal-log{list-style:none;padding:0;margin:0;max-height:60vh;overflow:auto;font-size:13px}.kal-log li{padding:6px 0;border-bottom:1px solid var(--line,#ddd)}.kal-log small{color:#777}@media (max-width:760px){.kal-wrap{display:none}.kal-mob{display:block}.kal-md{border-bottom:1px solid var(--line,#ddd);padding:8px 0}.kal-mh{all:unset;display:flex;justify-content:space-between;width:100%;box-sizing:border-box;font-weight:600;padding:4px 6px;cursor:pointer}.kal-mi{padding:2px 6px}.kal-mi small{display:block;color:#777;font-size:11px;text-transform:uppercase;letter-spacing:.04em}.kal-mi .kal-e{padding:3px 0}.kal-none{color:#aaa}.shead{flex-wrap:wrap;gap:6px}}";
   document.head.appendChild(css);
   const tabs = document.querySelector(".tabs"), tools = tabs && tabs.querySelector(".tools");
   let kb = document.getElementById("t-kal");
