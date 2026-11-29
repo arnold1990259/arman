@@ -5,12 +5,12 @@
   const $ = A.$, esc = A.esc, rpc = A.rpc, msg = A.msg, fld = A.fld, inp = A.inp, opt = A.opt;
   const STATUS = [["bez barvy", "Rozpracováno (bílá)"], ["čeká na LAGO", "Čeká na LAGO – nakládka (tmavě červená)"], ["problém", "Problém (červená)"], ["hotovo", "Hotovo – realizováno (zelená)"]];
   const HL = [["", "bez zvýraznění"], ["zluta", "Žlutá – upozornění / reklamace"], ["svetle", "Světle žlutá – poznámka k vyúčtování"]];
-  const costsEditor = window.editOrder;   // původní okno: náklady a předávací protokol
+  const costsEditor = id => window.__editOrderCosts(id);   // původní okno: náklady a předávací protokol
 
   const q = () => (state.q || "").toLowerCase();
   const hit = o => !q() || [o.number, o.client_label, o.bracket_note, o.spec, o.notes, o.arch, o.loading_weeks, (o.oc_lines || []).map(x => x.oc + " " + x.pkg).join(" ")].join(" ").toLowerCase().includes(q());
 
-  window.renderOrders = function () {
+  window.__renderOrders = function () {
     const real = state.tab === "real";
     const ls = state.orders.filter(o => (real ? o.status === "hotovo" : o.status !== "hotovo") && hit(o));
     if (!ls.length) return '<div class="empty">Nic nenalezeno.</div>';
@@ -88,7 +88,7 @@
     $("#back").onclick = () => editZak(o.id);
   }
 
-  window.editOrder = editZak;
+  window.__editOrder = editZak;
   window.newOrder = () => editZak(null);
 
   const css = document.createElement("style");
