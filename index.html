@@ -149,7 +149,7 @@ const today = () => { const d = new Date(); return new Date(d.getFullYear(), d.g
 const iso = d => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
 const pd = s => s ? new Date(s + "T00:00:00") : null;
 const cz = s => { const d = pd(s); return d ? d.getDate() + ". " + (d.getMonth() + 1) + ". " + d.getFullYear() : ""; };
-window.ARMAN = {get state() { return state; }, $: s => $(s), rpc: (...a) => rpc(...a), render: () => render(), esc: x => esc(x), fld: (...a) => fld(...a), inp: (...a) => inp(...a), opt: (...a) => opt(...a), msg: x => msg(x)};
+window.ARMAN = {get state() { return state; }, $: s => $(s), rpc: (...a) => rpc(...a), render: () => render(), esc: x => esc(x), fld: (...a) => fld(...a), inp: (...a) => inp(...a), opt: (...a) => opt(...a), msg: x => msg(x), load: () => load()};
 let mcp = null, dl = null, state = {tab: "kal", stage: null, q: "", leads: [], loans: [], orders: [], arch: [], inv: []};
 const CATS = [["montaz","Montáž"],["doprava","Doprava"],["sklad","Sklad"],["material","Materiál"],["sluzby","Služby"],["ostatni","Ostatní"]];
 
@@ -272,7 +272,7 @@ const SG = {
   zapujcka_vratit: {h: "Zápůjčky po termínu", ok: "Označit jako vrácené", f: [["returned_on", "Vráceno dne", "date"]]},
   termin_montaz: {h: "Termín dodání bez naplánované montáže", ok: "Vyřešeno", f: []}
 };
-const dlChip = id => { const d = (state.dl || {})[id]; if (!d) return ""; const late = !d.has_install && d.days_left <= 28;
+const dlChip = window.__dlChip = id => { const d = (state.dl || {})[id]; if (!d) return ""; const late = !d.has_install && d.days_left <= 28;
   return ' <span class="chip"' + (late ? ' style="background:transparent;border:1px solid var(--warn);color:var(--warn)"' : "") + ' title="Uhrazeno ' + esc(cz(d.paid_on)) + ', dodání 10–15 týdnů' + (d.next_install ? ", montáž " + esc(cz(d.next_install)) : ", montáž zatím neplánována") + '">dodat do ' + esc(cz(d.deadline_to)) + "</span>"; };
 const sgChip = id => (state.sugg || []).some(s => s.target_id === id) ? ' <span class="chip ai" title="Systém k tomu má návrh – záložka Návrhy">návrh</span>' : "";
 function renderSugg() {
@@ -386,8 +386,8 @@ function renderBase() {
   $("#t-inv").textContent = "Faktury" + (state.inv.length ? " (" + state.inv.length + ")" : "");
   $("#t-nav").textContent = "Návrhy" + ((state.sugg || []).length ? " (" + state.sugg.length + ")" : "");
   $("#title").textContent = {pro: "LAGO – nákupy, prodeje a ziskovost", zis: "Ziskovost zakázek", fak: "Vydané faktury a úhrady", nav: "Návrhy ke schválení", leads: "Rozpracované případy", loans: "Zápůjčky", orders: "Objednávky – zakázky v běhu", real: "Přehled – realizované zakázky", inv: "Faktury k rozdělení", sales: "Co prodáváme", show: "LAGO showhouse Praha – vystavené kusy a výprodej", dod: "Dodavatelé, partneři a sazby", some: "Marketing – newslettery a sociální sítě (LAGO / air-lux)"}[state.tab];
-  $("#add").hidden = !["leads", "loans", "some"].includes(state.tab);
-  $("#add").textContent = state.tab === "loans" ? "Nová zápůjčka" : state.tab === "some" ? "Nový záznam" : "Nový případ";
+  $("#add").hidden = !["leads", "loans", "some", "orders"].includes(state.tab);
+  $("#add").textContent = state.tab === "orders" ? "Nová zakázka" : state.tab === "loans" ? "Nová zápůjčka" : state.tab === "some" ? "Nový záznam" : "Nový případ";
   renderTop();
   $("#list").innerHTML = state.tab === "pro" ? window.renderPro() : state.tab === "zis" ? renderZis() : state.tab === "fak" ? renderFak() : state.tab === "nav" ? renderSugg() : state.tab === "leads" ? renderLeads() : state.tab === "loans" ? renderLoans() : state.tab === "inv" ? renderInv() : state.tab === "sales" ? renderSales() : state.tab === "show" ? renderShow() : state.tab === "dod" ? renderDod() : state.tab === "some" ? renderSome() : renderOrders();
 }
@@ -771,7 +771,7 @@ $("#list").addEventListener("click", e => {
 });
 $("#list").addEventListener("change", e => { if (e.target.id === "sp") { state.sf = {...(state.sf || {}), period: e.target.value || null}; render(); } });
 $("#q").oninput = e => { state.q = e.target.value; render(); };
-$("#add").onclick = () => state.tab === "loans" ? editLoan(null) : state.tab === "some" ? newMkt() : editLead(null);
+$("#add").onclick = () => state.tab === "orders" ? window.newOrder() : state.tab === "loans" ? editLoan(null) : state.tab === "some" ? newMkt() : editLead(null);
 $("#funnel").onclick = e => { const b = e.target.closest("[data-st]"); if (!b) return; state.stage = state.stage === b.dataset.st ? null : b.dataset.st; render(); };
 $("#list").onclick = async e => {
   if (e.target.id === "sg-refresh") { try { const n = await rpc("app_refresh_suggestions"); msg("Nové návrhy: " + (n || 0)); await load(); } catch (x) { msg("Nepovedlo se: " + (x.message || x)); } return; }
@@ -802,7 +802,7 @@ $("#list").onclick = async e => {
   const r = e.target.closest("[data-ret]");
   if (r) { e.stopPropagation(); try { await rpc("app_return_loan", {p_id: r.dataset.ret}); msg("Označeno jako vrácené."); await load(); } catch (x) { msg("Nepovedlo se: " + (x.message || x)); } return; }
   const a = e.target.closest("[data-lead]"), b = e.target.closest("[data-loan]"), c = e.target.closest("[data-order]"), i = e.target.closest("[data-inv]");
-  if (a) editLead(a.dataset.lead); else if (b) editLoan(b.dataset.loan); else if (c) editOrder(c.dataset.order); else if (i) editInv(i.dataset.inv);
+  if (a) editLead(a.dataset.lead); else if (b) editLoan(b.dataset.loan); else if (c) window.editOrder(c.dataset.order); else if (i) editInv(i.dataset.inv);
 };
 $("#list").onkeydown = e => { if (e.key === "Enter") e.target.click(); };
 
@@ -856,6 +856,6 @@ function showLogin(note) {
 }
 </script>
 <script src="kalendar.js?v=8"></script>
-<script src="prodeje.js?v=2"></script><script src="sekce.js?v=2"></script><script src="zajemci.js"></script>
+<script src="prodeje.js?v=2"></script><script src="zakazky.js?v=1"></script><script src="sekce.js?v=2"></script><script src="zajemci.js"></script>
 </body>
 </html>
