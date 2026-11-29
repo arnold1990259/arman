@@ -51,6 +51,7 @@ h1{font-size:clamp(26px,4vw,36px);line-height:1.05;letter-spacing:-.02em;margin:
 .tabs{display:flex;flex-wrap:wrap;gap:6px;margin:22px 0 12px;align-items:center}
 .tabs button,.btn{height:44px;padding:0 16px;border:1px solid var(--ink);background:var(--bg);color:var(--ink);font:inherit;font-size:15px;cursor:pointer}
 .tabs button[aria-selected=true],.btn.dark{background:var(--ink);color:var(--bg)}
+.row.o-done{background:#8ab047}.row.o-prob{background:#ff0000}.row.o-done .sub,.row.o-prob .sub{color:#111}.chip.o-wait{background:#b13b3c;color:#fff;border-color:#b13b3c}
 .subtabs{display:flex;flex-wrap:wrap;gap:0;margin:0 0 14px;border-bottom:1px solid var(--line,#ddd)}.subtabs button{all:unset;cursor:pointer;padding:9px 16px 8px;font-size:15px;border-bottom:3px solid transparent}.subtabs button[aria-selected=true]{border-bottom-color:var(--ink);font-weight:700}.subtabs button:focus-visible{outline:2px solid var(--acc)}
 .btn:focus-visible,.tabs button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,.st:focus-visible,.row:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 .tools{display:flex;flex-wrap:wrap;gap:8px;margin-left:auto}
@@ -257,7 +258,10 @@ function renderLoans() {
 function renderOrders() {
   const ls = state.orders.filter(o => (state.tab === "real" ? o.status === "hotovo" : o.status !== "hotovo") && match(o, ["number", "client_label", "spec", "notes", "arch", "status"])).slice(0, 200);
   if (!ls.length) return '<div class="empty">Nic nenalezeno.</div>';
-  return ls.map(o => '<div class="row" tabindex="0" data-order="' + esc(o.id) + '"><div><div class="nm">' + esc(o.number) + " · " + esc(o.client_label || "") + sgChip(o.id) + dlChip(o.id) + '</div><div class="sub">' + esc(o.spec || "") + (o.arch ? " · " + esc(o.arch) : "") + '</div></div><div class="c2 sub">' + esc(o.notes || "") + '</div><div class="c3"><span class="chip">' + esc(o.status || "") + '</span></div><div class="c4 num">' + (+o.costs ? "náklady " + esc(kc(o.costs)) : "") + (+o.proposals ? '<div class="sub">' + esc(o.proposals) + " k potvrzení</div>" : "") + '</div><div class="sub">' + esc((o.lago_oc_refs || []).length ? "OC " + o.lago_oc_refs.length : "") + "</div></div>").join("")
+  // barvy jako v listu „obj. 26+“: zelená = hotovo, červená = problém, tmavě červená nakládka = čeká na LAGO
+  const cls = o => o.status === "hotovo" ? " o-done" : o.status === "problém" ? " o-prob" : "";
+  const wk = o => o.loading_weeks ? ' <span class="chip' + (o.status === "čeká na LAGO" ? " o-wait" : "") + '" title="nakládka v Itálii (týden)">nakl. ' + esc(o.loading_weeks) + "</span>" : "";
+  return ls.map(o => '<div class="row' + cls(o) + '" tabindex="0" data-order="' + esc(o.id) + '"><div><div class="nm">' + esc(o.number) + wk(o) + " · " + esc(o.client_label || "") + sgChip(o.id) + dlChip(o.id) + '</div><div class="sub">' + esc(o.spec || "") + (o.arch ? " · " + esc(o.arch) : "") + '</div></div><div class="c2 sub">' + esc(o.notes || "") + '</div><div class="c3"><span class="chip">' + esc(o.status || "") + '</span></div><div class="c4 num">' + (+o.costs ? "náklady " + esc(kc(o.costs)) : "") + (+o.proposals ? '<div class="sub">' + esc(o.proposals) + " k potvrzení</div>" : "") + '</div><div class="sub">' + esc((o.lago_oc_refs || []).length ? "OC " + o.lago_oc_refs.length : "") + "</div></div>").join("")
     + (ls.length >= 200 && !state.q ? '<div class="empty">Zobrazeno 200 nejnovějších z ' + state.orders.length + '. Pro starší použijte hledání.</div>' : "");
 }
 
