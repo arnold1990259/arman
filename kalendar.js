@@ -169,9 +169,10 @@
     const sub = document.getElementById("subtabs"); if (sub) sub.style.display = "none";
     $("#title").textContent = "Kalendář showhouse a montáží";
     $("#add").hidden = true;
-    const k = K(), keepY = box() ? box().scrollTop : 0;
+    const k = K(), keepY = box() ? box().scrollTop : k.scroll;   // návrat z jiné záložky: stejné místo jako naposledy
     $("#list").innerHTML = renderKal(); fitBox();
-    if (k.all && k.jump) { const j = k.jump; k.jump = null; setTimeout(() => { if (j === "today") { if (!scrollToId("today")) scrollToId(thisM()); } else goMonth(j); }, 0); }
-    else if (box()) box().scrollTop = keepY;
+    const b = box(); if (b) b.addEventListener("scroll", () => { k.scroll = b.scrollTop; }, {passive: true});
+    if (k.all && (k.jump || keepY == null)) { const j = k.jump || "today"; k.jump = null; setTimeout(() => { if (j === "today") { if (!scrollToId("today")) scrollToId(thisM()); } else goMonth(j); k.scroll = box() ? box().scrollTop : null; }, 0); }
+    else if (b) b.scrollTop = keepY;
   });
 })();
