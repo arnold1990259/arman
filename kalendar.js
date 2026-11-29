@@ -41,7 +41,7 @@
     k.from = addM(k.from, -back); k.to = addM(k.to, fwd);
     const y = window.scrollY, h = document.documentElement.scrollHeight;
     await fetchRange();
-    if (back) window.scrollTo(0, y + document.documentElement.scrollHeight - h);   // zůstat na stejném místě
+    if (fwd) window.scrollTo(0, y + document.documentElement.scrollHeight - h);   // nové měsíce přibyly nahoře – zůstat na stejném místě
   }
 
   const monthName = m => new Date(m + "-01T00:00:00").toLocaleDateString("cs-CZ", {month: "long", year: "numeric"});
@@ -53,25 +53,37 @@
     const by = {}; k.all.forEach(r => ((by[r.day] = by[r.day] || {})[r.kind] = by[r.day][r.kind] || []).push(r));
     const today = iso(new Date()), cols = KINDS.length + 1;
     let body = "", mob = "";
-    for (let m = k.from; m <= k.to; m = addM(m, 1)) {
+    // od nejnovějšího: měsíce i týdny sestupně (nahoře budoucí), dny v týdnu po–pá vzestupně
+    const months = []; for (let m = k.from; m <= k.to; m = addM(m, 1)) months.unshift(m);
+    for (const m of months) {
       body += '<tr class="kal-month" id="kal-' + m + '"><th colspan="' + cols + '">' + esc(monthName(m)) + "</th></tr>";
       mob += '<h3 class="kal-mmonth" id="kalm-' + m + '">' + esc(monthName(m)) + "</h3>";
       const first = new Date(m + "-01T00:00:00"), last = new Date(lastDay(m) + "T00:00:00");
-      let zebra = 0;
+      const weeks = []; let cur = null;
       for (let d = new Date(first); d <= last; d.setDate(d.getDate() + 1)) {
-        const key = iso(d), wd = d.getDay(), we = wd === 0 || wd === 6;
-        if (we && !by[key]) continue;
-        const all = Object.values(by[key] || {}).flat(), hol = holiday(key, d, all);
-        if (wd === 1 && zebra) body += '<tr class="kal-gap"><td colspan="' + cols + '"></td></tr>';
-        zebra++;
-        body += '<tr class="' + (key === today ? "kal-now " : "") + (zebra % 2 ? "kal-odd " : "") + (we ? "kal-we " : "") + hol + '"' + (key === today ? ' id="kal-today"' : "") + '><th scope="row"><b class="kal-wk">' + (wd === 1 || zebra === 1 ? weekNo(d) : "") + "</b><span>" + WD[wd] + "</span> " + d.getDate() + ". " + (d.getMonth() + 1) + ".</th>"
-          + KINDS.map(([kk]) => '<td class="' + (kk === "montaz" && (by[key] || {})[kk] ? "kal-m" : "") + '" data-kalday="' + key + '" data-kalkind="' + kk + '">' + ((by[key] || {})[kk] || []).map(r => '<button type="button" class="kal-e k-' + kk + '" data-kalid="' + esc(r.id) + '"' + (r.by ? ' title="' + esc(r.by + ", " + new Date(r.at).toLocaleString("cs-CZ")) + '"' : "") + '>' + esc(r.text) + "</button>").join("") + "</td>").join("") + "</tr>";
-        const items = KINDS.filter(([kk]) => (by[key] || {})[kk]).map(([kk, n]) => '<div class="kal-mi"><small>' + esc(n) + '</small>' + by[key][kk].map(r => '<button type="button" class="kal-e k-' + kk + '" data-kalid="' + esc(r.id) + '">' + esc(r.text) + "</button>").join("") + "</div>").join("");
-        mob += '<div class="kal-md ' + hol + (key === today ? " kal-now" : "") + '"' + (key === today ? ' id="kalm-today"' : "") + '><button type="button" class="kal-mh" data-kalday="' + key + '" data-kalkind="schuzka">' + WD[wd] + " " + d.getDate() + ". " + (d.getMonth() + 1) + '. <span>+</span></button>' + (items || '<div class="kal-mi kal-none">–</div>') + "</div>";
+        const wd = d.getDay();
+        if (!cur || wd === 1) { cur = []; weeks.push(cur); }
+        cur.push(new Date(d));
       }
+      weeks.reverse().forEach((wk, wi) => {
+        if (wi) body += '<tr class="kal-gap"><td colspan="' + cols + '"></td></tr>';
+        let zebra = 0;
+        const thisWeek = wk.some(d => iso(d) === today) || (wk[0] <= new Date(today + "T00:00:00") && new Date(today + "T00:00:00") <= wk[wk.length - 1]);
+        for (const d of wk) {
+          const key = iso(d), wd = d.getDay(), we = wd === 0 || wd === 6;
+          if (we && !by[key]) continue;
+          const all = Object.values(by[key] || {}).flat(), hol = holiday(key, d, all);
+          zebra++;
+          const anchor = thisWeek && zebra === 1 ? ' id="kal-today"' : "";
+          body += '<tr class="' + (key === today ? "kal-now " : "") + (zebra % 2 ? "kal-odd " : "") + (we ? "kal-we " : "") + hol + '"' + anchor + '><th scope="row"><b class="kal-wk">' + (zebra === 1 ? weekNo(d) : "") + "</b><span>" + WD[wd] + "</span> " + d.getDate() + ". " + (d.getMonth() + 1) + ".</th>"
+            + KINDS.map(([kk]) => '<td class="' + (kk === "montaz" && (by[key] || {})[kk] ? "kal-m" : "") + '" data-kalday="' + key + '" data-kalkind="' + kk + '">' + ((by[key] || {})[kk] || []).map(r => '<button type="button" class="kal-e k-' + kk + '" data-kalid="' + esc(r.id) + '"' + (r.by ? ' title="' + esc(r.by + ", " + new Date(r.at).toLocaleString("cs-CZ")) + '"' : "") + '>' + esc(r.text) + "</button>").join("") + "</td>").join("") + "</tr>";
+          const items = KINDS.filter(([kk]) => (by[key] || {})[kk]).map(([kk, n]) => '<div class="kal-mi"><small>' + esc(n) + '</small>' + by[key][kk].map(r => '<button type="button" class="kal-e k-' + kk + '" data-kalid="' + esc(r.id) + '">' + esc(r.text) + "</button>").join("") + "</div>").join("");
+          mob += '<div class="kal-md ' + hol + (key === today ? " kal-now" : "") + '"' + (thisWeek && zebra === 1 ? ' id="kalm-today"' : "") + '><button type="button" class="kal-mh" data-kalday="' + key + '" data-kalkind="schuzka">' + WD[wd] + " " + d.getDate() + ". " + (d.getMonth() + 1) + '. <span>+</span></button>' + (items || '<div class="kal-mi kal-none">–</div>') + "</div>";
+        }
+      });
     }
     const more = (dir, lab) => '<p class="kal-more"><button type="button" class="btn" data-kalmore="' + dir + '">' + lab + "</button></p>";
-    return nav + more("-1", "Načíst starší měsíce") + '<div class="kal-mob">' + mob + '</div><div class="kal-wrap"><table class="kal"><thead><tr><th>den</th>' + KINDS.map(([, n]) => "<th>" + esc(n) + "</th>").join("") + "</tr></thead><tbody>" + body + "</tbody></table></div>" + more("1", "Načíst další měsíce");
+    return nav + more("1", "Načíst další (budoucí) měsíce") + '<div class="kal-mob">' + mob + '</div><div class="kal-wrap"><table class="kal"><thead><tr><th>den</th>' + KINDS.map(([, n]) => "<th>" + esc(n) + "</th>").join("") + "</tr></thead><tbody>" + body + "</tbody></table></div>" + more("-1", "Načíst starší měsíce");
   }
 
   const mobile = () => window.matchMedia("(max-width:760px)").matches;
