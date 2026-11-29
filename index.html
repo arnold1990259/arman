@@ -51,6 +51,7 @@ h1{font-size:clamp(26px,4vw,36px);line-height:1.05;letter-spacing:-.02em;margin:
 .tabs{display:flex;flex-wrap:wrap;gap:6px;margin:22px 0 12px;align-items:center}
 .tabs button,.btn{height:44px;padding:0 16px;border:1px solid var(--ink);background:var(--bg);color:var(--ink);font:inherit;font-size:15px;cursor:pointer}
 .tabs button[aria-selected=true],.btn.dark{background:var(--ink);color:var(--bg)}
+.subtabs{display:flex;flex-wrap:wrap;gap:0;margin:0 0 14px;border-bottom:1px solid var(--line,#ddd)}.subtabs button{all:unset;cursor:pointer;padding:9px 16px 8px;font-size:15px;border-bottom:3px solid transparent}.subtabs button[aria-selected=true]{border-bottom-color:var(--ink);font-weight:700}.subtabs button:focus-visible{outline:2px solid var(--acc)}
 .btn:focus-visible,.tabs button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,.st:focus-visible,.row:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 .tools{display:flex;flex-wrap:wrap;gap:8px;margin-left:auto}
 input,select,textarea{font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1px solid var(--line);padding:9px 10px;min-height:44px;width:100%}
@@ -104,19 +105,24 @@ header h1 .app{font-weight:700;letter-spacing:.08em;margin-right:.5em}
 <div id="err"></div>
 <div class="funnel" id="funnel" aria-label="Fáze obchodních případů"></div>
 <div class="tabs" role="tablist">
-  <button role="tab" id="t-nav" aria-selected="false">Návrhy</button>
-  <button role="tab" id="t-leads" aria-selected="true">Případy</button>
-  <button role="tab" id="t-loans" aria-selected="false">Zápůjčky</button>
-  <button role="tab" id="t-orders" aria-selected="false">Zakázky</button>
-  <button role="tab" id="t-inv" aria-selected="false">Faktury</button>
-  <button role="tab" id="t-sales" aria-selected="false">Prodeje</button>
+  <button role="tab" id="t-kal" aria-selected="true">Kalendář</button>
+  <button role="tab" id="t-zak" aria-selected="false">Zakázky</button>
+  <button role="tab" id="t-real" aria-selected="false">Přehled</button>
   <button role="tab" id="t-show" aria-selected="false">Showhouse</button>
   <button role="tab" id="t-dod" aria-selected="false">Dodavatelé</button>
+  <button role="tab" id="t-nav" aria-selected="false">Návrhy</button>
+  <button role="tab" id="t-inv" aria-selected="false">Faktury</button>
+  <button role="tab" id="t-sales" aria-selected="false">Prodeje</button>
   <button role="tab" id="t-some" aria-selected="false" hidden>Marketing</button>
   <button role="tab" id="t-fak" aria-selected="false" hidden>Fakturace</button>
   <button role="tab" id="t-zis" aria-selected="false" hidden>Ziskovost</button>
   <button role="tab" id="t-pro" aria-selected="false" hidden>Výsledky</button>
   <div class="tools"><input class="search" id="q" type="search" placeholder="Hledat jméno, produkt, architekta…" aria-label="Hledat"><button class="btn dark" id="add">Nový případ</button></div>
+</div>
+<div class="subtabs" id="subtabs" role="tablist" aria-label="Zakázky">
+  <button role="tab" id="t-orders" aria-selected="false">Objednávky</button>
+  <button role="tab" id="t-leads" aria-selected="false">Rozpracované</button>
+  <button role="tab" id="t-loans" aria-selected="false">Zápůjčky</button>
 </div>
 <div class="list" id="list"><div class="empty">Načítám…</div></div>
 <p class="note" id="fresh"></p>
@@ -143,7 +149,7 @@ const iso = d => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0
 const pd = s => s ? new Date(s + "T00:00:00") : null;
 const cz = s => { const d = pd(s); return d ? d.getDate() + ". " + (d.getMonth() + 1) + ". " + d.getFullYear() : ""; };
 window.ARMAN = {get state() { return state; }, $: s => $(s), rpc: (...a) => rpc(...a), render: () => render(), esc: x => esc(x), fld: (...a) => fld(...a), inp: (...a) => inp(...a), opt: (...a) => opt(...a), msg: x => msg(x)};
-let mcp = null, dl = null, state = {tab: "leads", stage: null, q: "", leads: [], loans: [], orders: [], arch: [], inv: []};
+let mcp = null, dl = null, state = {tab: "kal", stage: null, q: "", leads: [], loans: [], orders: [], arch: [], inv: []};
 const CATS = [["montaz","Montáž"],["doprava","Doprava"],["sklad","Sklad"],["material","Materiál"],["sluzby","Služby"],["ostatni","Ostatní"]];
 
 function msg(t) { const m = $("#msg"); m.textContent = t; m.style.display = "block"; clearTimeout(msg.t); msg.t = setTimeout(() => m.style.display = "none", 2600); }
@@ -249,10 +255,10 @@ function renderLoans() {
 }
 
 function renderOrders() {
-  const ls = state.orders.filter(o => match(o, ["number", "client_label", "spec", "notes", "arch", "status"])).slice(0, 200);
+  const ls = state.orders.filter(o => (state.tab === "real" ? o.status === "hotovo" : o.status !== "hotovo") && match(o, ["number", "client_label", "spec", "notes", "arch", "status"])).slice(0, 200);
   if (!ls.length) return '<div class="empty">Nic nenalezeno.</div>';
   return ls.map(o => '<div class="row" tabindex="0" data-order="' + esc(o.id) + '"><div><div class="nm">' + esc(o.number) + " · " + esc(o.client_label || "") + sgChip(o.id) + dlChip(o.id) + '</div><div class="sub">' + esc(o.spec || "") + (o.arch ? " · " + esc(o.arch) : "") + '</div></div><div class="c2 sub">' + esc(o.notes || "") + '</div><div class="c3"><span class="chip">' + esc(o.status || "") + '</span></div><div class="c4 num">' + (+o.costs ? "náklady " + esc(kc(o.costs)) : "") + (+o.proposals ? '<div class="sub">' + esc(o.proposals) + " k potvrzení</div>" : "") + '</div><div class="sub">' + esc((o.lago_oc_refs || []).length ? "OC " + o.lago_oc_refs.length : "") + "</div></div>").join("")
-    + (state.orders.length > 200 && !state.q ? '<div class="empty">Zobrazeno 200 nejnovějších z ' + state.orders.length + '. Pro starší použijte hledání.</div>' : "");
+    + (ls.length >= 200 && !state.q ? '<div class="empty">Zobrazeno 200 nejnovějších z ' + state.orders.length + '. Pro starší použijte hledání.</div>' : "");
 }
 
 const SG = {
@@ -370,10 +376,12 @@ function renderBase() {
   $("#t-fak").hidden = !state.fak; $("#t-zis").hidden = !state.zis; $("#t-pro").hidden = !state.pro; if (state.tab === "pro" && !state.pro) state.tab = "leads"; $("#t-some").hidden = !state.some;
   if (state.tab === "some" && !state.some) state.tab = "leads";
   if (state.fak) { const od = state.fak.inv.filter(i => i.overdue).length; $("#t-fak").textContent = "Fakturace" + (od ? " (" + od + " po splatnosti)" : ""); }
-  for (const t of ["nav", "leads", "loans", "orders", "inv", "sales", "show", "dod", "some", "fak", "zis", "pro"]) $("#t-" + t).setAttribute("aria-selected", state.tab === t);
+  for (const t of ["nav", "leads", "loans", "orders", "real", "inv", "sales", "show", "dod", "some", "fak", "zis", "pro"]) $("#t-" + t).setAttribute("aria-selected", state.tab === t);
+  const zak = ["orders", "leads", "loans"].includes(state.tab);
+  $("#t-zak").setAttribute("aria-selected", zak); $("#subtabs").style.display = zak ? "" : "none";
   $("#t-inv").textContent = "Faktury" + (state.inv.length ? " (" + state.inv.length + ")" : "");
   $("#t-nav").textContent = "Návrhy" + ((state.sugg || []).length ? " (" + state.sugg.length + ")" : "");
-  $("#title").textContent = {pro: "LAGO – nákupy, prodeje a ziskovost", zis: "Ziskovost zakázek", fak: "Vydané faktury a úhrady", nav: "Návrhy ke schválení", leads: "Obchodní případy", loans: "Zápůjčky", orders: "Zakázky", inv: "Faktury k rozdělení", sales: "Co prodáváme", show: "LAGO showhouse Praha – vystavené kusy a výprodej", dod: "Dodavatelé, partneři a sazby", some: "Marketing – newslettery a sociální sítě (LAGO / air-lux)"}[state.tab];
+  $("#title").textContent = {pro: "LAGO – nákupy, prodeje a ziskovost", zis: "Ziskovost zakázek", fak: "Vydané faktury a úhrady", nav: "Návrhy ke schválení", leads: "Rozpracované případy", loans: "Zápůjčky", orders: "Objednávky – zakázky v běhu", real: "Přehled – realizované zakázky", inv: "Faktury k rozdělení", sales: "Co prodáváme", show: "LAGO showhouse Praha – vystavené kusy a výprodej", dod: "Dodavatelé, partneři a sazby", some: "Marketing – newslettery a sociální sítě (LAGO / air-lux)"}[state.tab];
   $("#add").hidden = !["leads", "loans", "some"].includes(state.tab);
   $("#add").textContent = state.tab === "loans" ? "Nová zápůjčka" : state.tab === "some" ? "Nový záznam" : "Nový případ";
   renderTop();
@@ -747,7 +755,8 @@ document.addEventListener("change", async e => {
     try { await rpc("app_social_status", {p_id: t.dataset.sost, p_status: t.value}); msg("Stav změněn: " + SOST[t.value] + "."); await load(); } catch (x) { msg("Nepovedlo se: " + (x.message || x)); }
   }
 });
-for (const t of ["nav", "leads", "loans", "orders", "inv", "sales", "show", "dod", "some", "fak", "zis", "pro"]) $("#t-" + t).onclick = () => { state.tab = t; state.stage = null; render(); };
+$("#t-zak").onclick = () => { state.tab = "orders"; state.stage = null; render(); };
+for (const t of ["nav", "leads", "loans", "orders", "real", "inv", "sales", "show", "dod", "some", "fak", "zis", "pro"]) $("#t-" + t).onclick = () => { state.tab = t; state.stage = null; render(); };
 $("#list").addEventListener("click", e => {
   const b = e.target.closest("[data-sf]"); if (!b) return;
   const [k, v] = [b.dataset.sf, b.dataset.v];
@@ -842,7 +851,7 @@ function showLogin(note) {
 })();
 }
 </script>
-<script src="kalendar.js?v=3"></script>
-<script src="prodeje.js?v=2"></script><script src="sekce.js"></script><script src="zajemci.js"></script>
+<script src="kalendar.js?v=4"></script>
+<script src="prodeje.js?v=2"></script><script src="sekce.js?v=2"></script><script src="zajemci.js"></script>
 </body>
 </html>

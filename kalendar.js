@@ -106,16 +106,18 @@
   css.textContent = ".kal-wrap{overflow-x:auto}.kal{border-collapse:collapse;width:100%;font-size:13px}.kal th,.kal td{border:1px solid var(--line,#ddd);padding:4px 6px;vertical-align:top;text-align:left}.kal thead th{position:sticky;top:0;background:var(--bg,#fff);font-size:12px;text-transform:uppercase;letter-spacing:.04em}.kal tbody th{white-space:nowrap;font-weight:600}.kal tbody th span{display:inline-block;width:1.6em;color:#777;font-weight:400}.kal td{min-width:140px;cursor:pointer}.kal td:hover{background:rgba(0,0,0,.03)}.kal tr.kal-odd th,.kal tr.kal-odd td{background:#f3f3f3}.kal tr.kal-gap td{height:14px;border-left:0;border-right:0;background:#fff;cursor:default}.kal tr.kal-hcz td,.kal tr.kal-hcz th{background:#7ff7f7}.kal tr.kal-hit td,.kal tr.kal-hit th{background:#a4c2e8}.kal tr td.kal-m{background:#7cf55a}.kal tbody th .kal-wk{display:inline-block;width:1.6em;font-weight:700}.kal tr.kal-we{opacity:.6}.kal-md.kal-hcz{background:#7ff7f7}.kal-md.kal-hit{background:#a4c2e8}.kal tr.kal-now th{background:var(--ink,#111);color:#fff}.kal-e{all:unset;display:block;cursor:pointer;padding:1px 0;line-height:1.35}.kal-e:hover{text-decoration:underline}.kal-e:focus-visible{outline:2px solid #111}.kal-e.k-montaz{font-weight:600}.kal-mob{display:none}.kal-log{list-style:none;padding:0;margin:0;max-height:60vh;overflow:auto;font-size:13px}.kal-log li{padding:6px 0;border-bottom:1px solid var(--line,#ddd)}.kal-log small{color:#777}@media (max-width:760px){.kal-wrap{display:none}.kal-mob{display:block}.kal-md{border-bottom:1px solid var(--line,#ddd);padding:8px 0}.kal-md.kal-now .kal-mh{background:var(--ink,#111);color:#fff}.kal-mh{all:unset;display:flex;justify-content:space-between;width:100%;box-sizing:border-box;font-weight:600;padding:4px 6px;cursor:pointer}.kal-mi{padding:2px 6px}.kal-mi small{display:block;color:#777;font-size:11px;text-transform:uppercase;letter-spacing:.04em}.kal-mi .kal-e{padding:3px 0}.kal-none{color:#aaa}.shead{flex-wrap:wrap;gap:6px}}";
   document.head.appendChild(css);
   const tabs = document.querySelector(".tabs"), tools = tabs && tabs.querySelector(".tools");
-  if (tabs && !document.getElementById("t-kal")) {
-    const b = document.createElement("button"); b.setAttribute("role", "tab"); b.id = "t-kal"; b.setAttribute("aria-selected", "false"); b.textContent = "Kalendář";
-    tabs.insertBefore(b, tools || null);
-    b.onclick = () => { state.tab = "kal"; render(); };
+  let kb = document.getElementById("t-kal");
+  if (tabs && !kb) {
+    kb = document.createElement("button"); kb.setAttribute("role", "tab"); kb.id = "t-kal"; kb.setAttribute("aria-selected", "false"); kb.textContent = "Kalendář";
+    tabs.insertBefore(kb, tools || null);
   }
+  if (kb) kb.onclick = () => { state.tab = "kal"; render(); };
   (window.ARMAN_POST = window.ARMAN_POST || []).push(() => {
     const on = state.tab === "kal", t = document.getElementById("t-kal");
     if (t) t.setAttribute("aria-selected", on);
     if (!on) return;
     document.querySelectorAll('.tabs [role=tab]:not(#t-kal)').forEach(x => x.setAttribute("aria-selected", "false"));
+    const sub = document.getElementById("subtabs"); if (sub) sub.style.display = "none";
     $("#title").textContent = "Kalendář showhouse a montáží";
     $("#add").hidden = true;
     $("#list").innerHTML = renderKal();
