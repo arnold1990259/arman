@@ -10,7 +10,11 @@
   const q = () => (state.q || "").toLowerCase();
   const hit = o => !q() || [o.number, o.client_label, o.bracket_note, o.spec, o.notes, o.arch, o.loading_weeks, (o.oc_lines || []).map(x => x.oc + " " + x.pkg).join(" ")].join(" ").toLowerCase().includes(q());
 
-  let ocMap = null, files = null, pay = null, mont = null, loadingX = false;
+  let ocMap = null, files = null, pay = null, mont = null, sup = null, loadingX = false;
+  const SUPPLIERS = ["LAGO", "Miele", "Franke", "Favia", "Quooker", "Blanco", "Gaggenau", "Siemens", "Bora", "Grohe"];
+  const todayIso = () => new Date().toISOString().slice(0, 10);
+  const nextMont = id => ((mont || {})[id] || []).map(m => m.day).filter(d => d >= todayIso()).sort()[0];
+  const daysTo = d => Math.round((new Date(d + "T00:00:00") - new Date(todayIso() + "T00:00:00")) / 86400000);
   // montážní podklady potřeba? ručně (needs_podklady) nebo odhad: sestavy/kuchyně/skříně/interiér ano, jeden solitér ne
   const BIG = /kuchy|linka|šatn|walk-in|skří|skrin|knihov|koupel|kompozic|interi|obývac|obyvac|byt|rezidenc|n\.o\.w|36e8|et voil|pracovn|vestav|stěn|sten|showhouse|vybaven/i;
   const SMALL = /^(\s*(\d+\s*(x|ks)\s*)?(stůl|stul|stolek|židle|zidle|křeslo|kreslo|postel|matrace|sedačka|sedacka|sedací|pouf|koberec|lavice|zrcadlo|police|deska|sklo|krycí|náhradní|nahradni|reklamace|kování|úchytk|víko|dvířka|dvirka|výprodej|vyprodej|montážní práce|vzorky|lampa|svítidlo)\b)/i;
@@ -27,6 +31,7 @@
     try { files = await rpc("app_order_files", {}) || {}; } catch (e) { files = {}; }
     try { pay = await rpc("app_order_pay", {}) || {}; } catch (e) { pay = {}; }
     try { mont = await rpc("app_order_montaze", {}) || {}; } catch (e) { mont = {}; }
+    try { sup = await rpc("app_order_supplies", {}) || {}; } catch (e) { sup = {}; }
     loadingX = false; if (["orders", "real"].includes(state.tab)) A.render();
   }
   const PORTAL = "https://my.lago.it/businessportal/s/ordini";
@@ -41,11 +46,11 @@
     if (!ls.length) return '<div class="empty">Nic nenalezeno.</div>';
     const lim = real && !q() ? 300 : 1000, shown = ls.slice(0, lim);
     let html = '<div class="zk-legend"><span class="zk-sw" style="background:#fff"></span>rozpracováno <span class="zk-sw" style="background:#b13b3c"></span>čeká na LAGO (nakládka) <span class="zk-sw" style="background:#ff0000"></span>problém <span class="zk-sw" style="background:#ffff00"></span>upozornění <span class="zk-sw" style="background:#8ab047"></span>hotovo · jméno klienta: <span class="zk-sw" style="background:#8ab047"></span>zaplaceno <span class="zk-sw" style="background:#ff0000"></span>po splatnosti · podklady: <span class="zk-sw" style="background:#8ab047"></span>nahrány <span class="zk-sw" style="background:#ff0000"></span>chybí</div>'
-      + '<div class="zk-wrap"><table class="zk"><thead><tr><th>zakázka</th><th>akce</th><th>specifikace</th><th>nakládka It<br>ref. číslo LAGO</th><th class="zk-thdm">D + M<br>balení</th><th>montáž<br>(kalendář)</th><th>poznámka</th><th class="zk-thn" title="montážní podklady">podkl.</th></tr></thead><tbody>';
+      + '<div class="zk-wrap"><table class="zk"><thead><tr><th>zakázka</th><th>akce</th><th>specifikace</th><th>nakládka It<br>ref. číslo LAGO</th><th class="zk-thdm">D + M<br>balení</th><th>montáž<br>(kalendář)</th><th>poznámka</th><th class="zk-thn" title="montážní podklady">podkl.</th><th class="zk-thsup">dodávky<br>do skladu</th></tr></thead><tbody>';
     let per = null;
     for (const o of shown) {
       const p = o.sheet_period || "";
-      if (p !== per) { per = p; html += '<tr class="zk-per"><td colspan="8">' + esc(p || "bez období") + "</td></tr>"; }
+      if (p !== per) { per = p; html += '<tr class="zk-per"><td colspan="9">' + esc(p || "bez období") + "</td></tr>"; }
       const cls = "zk-o" + (o.status === "hotovo" ? " zk-done" : o.status === "problém" ? " zk-prob" : "") + (o.highlight === "zluta" ? " zk-hl" : "");
       const oc = (o.oc_lines || []);
       const dl = window.__dlChip ? window.__dlChip(o.id) : "";
@@ -60,7 +65,8 @@
           + '<button type="button" class="zk-up" data-montadd="' + esc(o.id) + '" title="Naplánovat montáž – zapíše se do kalendáře">+ termín</button></td>'
         + '<td class="zk-note' + (o.highlight === "svetle" ? " zk-light" : "") + '">' + esc(o.notes || "").replace(/ \| /g, "<br>") + "</td>"
         + '<td class="zk-files' + (((files || {})[o.id] || []).length ? " zk-has" : needsPodklady(o) && o.status !== "hotovo" ? " zk-miss" : "") + '">' + ((files || {})[o.id] || []).map((f, i) => '<a class="zk-pdf" href="#" data-filepath="' + esc(f.path) + '" title="' + esc(f.name + " – " + (f.by || "") + " " + new Date(f.at).toLocaleDateString("cs-CZ")) + '">PDF' + (i + 1) + "</a>").join(" ")
-        + '<button type="button" class="zk-up" data-upload="' + esc(o.id) + '" title="Nahrát PDF s montážními podklady">+</button></td></tr>';
+        + '<button type="button" class="zk-up" data-upload="' + esc(o.id) + '" title="Nahrát PDF s montážními podklady">+</button></td>'
+        + supCell(o) + "</tr>";
     }
     html += "</tbody></table></div>";
     if (ls.length > lim) html += '<div class="empty">Zobrazeno ' + lim + " z " + ls.length + ". Starší najdete hledáním.</div>";
@@ -122,6 +128,40 @@
 
   window.__editOrder = editZak;
 
+  // dodávky do skladu (víc dodavatelů): zeleně dodáno, červeně chybí; 2 týdny před montáží chybějící = upozornění
+  function supWarn(o) { const its = (sup || {})[o.id] || [], nm = nextMont(o.id); const miss = its.filter(x => !x.delivered); return nm && miss.length && daysTo(nm) <= 14 ? {days: daysTo(nm), miss} : null; }
+  function supCell(o) {
+    const its = (sup || {})[o.id] || [], w = supWarn(o);
+    return '<td class="zk-sup' + (w ? " zk-supwarn" : "") + '"' + (w ? ' title="Montáž za ' + w.days + " dní – chybí: " + esc(w.miss.map(x => x.supplier).join(", ")) + '"' : "") + ">"
+      + (w ? '<div class="zk-warn">⚠ montáž za ' + w.days + " d.</div>" : "")
+      + its.map(x => '<span class="zk-s ' + (x.delivered ? "ok" : "no") + '" title="' + esc((x.note || "") + (x.delivered ? " – dodáno " + (x.delivered_on || "") : " – zatím nedodáno")) + '">' + esc(x.supplier) + "</span>").join("")
+      + '<button type="button" class="zk-up" data-sup="' + esc(o.id) + '" title="Dodávky do skladu – odškrtnout, přidat dodavatele">' + (its.length ? "✎" : "+") + "</button></td>";
+  }
+  function editSup(orderId) {
+    const o = state.orders.find(x => x.id === orderId); if (!o) return;
+    const its = (sup || {})[orderId] || [];
+    $("#ed").innerHTML = "<h2>Dodávky do skladu – " + esc(o.number) + " " + esc(o.client_label || "") + "</h2>"
+      + '<p class="sub full">Odškrtněte, co už je ve skladu. Co nebude dodáno 2 týdny před montáží, svítí červeně s upozorněním.' + (nextMont(orderId) ? " Montáž: " + esc(new Date(nextMont(orderId) + "T00:00:00").toLocaleDateString("cs-CZ")) + "." : " Montáž zatím není v kalendáři.") + "</p>"
+      + '<div class="full">' + (its.length ? its.map(x => '<label class="zk-supl"><input type="checkbox" data-supid="' + esc(x.id) + '"' + (x.delivered ? " checked" : "") + "> <b>" + esc(x.supplier) + "</b> " + esc(x.note || "") + (x.delivered_on ? ' <span class="sub">dodáno ' + esc(new Date(x.delivered_on + "T00:00:00").toLocaleDateString("cs-CZ")) + "</span>" : "") + ' <button type="button" class="zk-up" data-supdel="' + esc(x.id) + '" title="Odebrat">×</button></label>').join("") : '<p class="sub">Zatím žádné dodávky.</p>') + "</div>"
+      + fld("Přidat dodavatele", '<input id="sp-sup" list="sp-list" placeholder="Miele, Franke, Favia…"><datalist id="sp-list">' + SUPPLIERS.map(x => '<option value="' + x + '">').join("") + "</datalist>")
+      + fld("Co (spotřebiče, dřez, baterie…)", inp("sp-note", ""))
+      + '<div class="acts"><button type="button" class="btn" id="x">Zavřít</button><button type="button" class="btn dark" id="sp-add">Přidat</button></div>';
+    const refresh = async () => { try { sup = await rpc("app_order_supplies", {}) || {}; } catch (e) {} editSup(orderId); A.render(); };
+    $("#x").onclick = () => $("#dlg").close();
+    document.querySelectorAll("[data-supid]").forEach(cb => cb.onchange = async () => {
+      const {error} = await A.sb.from("order_supplies").update({delivered: cb.checked, delivered_on: cb.checked ? todayIso() : null, updated_at: new Date().toISOString()}).eq("id", cb.dataset.supid);
+      if (error) msg("Nepovedlo se: " + error.message); refresh();
+    });
+    document.querySelectorAll("[data-supdel]").forEach(b => b.onclick = async e => { e.preventDefault(); const {error} = await A.sb.from("order_supplies").delete().eq("id", b.dataset.supdel); if (error) msg("Nepovedlo se: " + error.message); refresh(); });
+    $("#sp-add").onclick = async () => {
+      const s1 = $("#sp-sup").value.trim(); if (!s1) { msg("Vyplňte dodavatele."); return; }
+      const {error} = await A.sb.from("order_supplies").insert({client_order_id: orderId, supplier: s1, note: $("#sp-note").value.trim() || null});
+      if (error) { msg("Nepovedlo se: " + error.message); return; } refresh();
+    };
+    if (!$("#dlg").open) $("#dlg").showModal();
+  }
+
+
   // nový termín montáže = nový záznam v kalendáři (sloupec Montáž / akce) propojený se zakázkou
   function addMontaz(orderId) {
     const o = state.orders.find(x => x.id === orderId); if (!o) return;
@@ -174,11 +214,12 @@
     const f = e.target.closest("[data-filepath]"); if (f) { e.preventDefault(); e.stopPropagation(); openSigned("zakazky", f.dataset.filepath); return; }
     const u = e.target.closest("[data-upload]"); if (u) { e.preventDefault(); e.stopPropagation(); upload(u.dataset.upload); return; }
     const md = e.target.closest("[data-montday]"); if (md) { e.preventDefault(); e.stopPropagation(); const k = state.kal || (state.kal = {}); k.jump = md.dataset.montday.slice(0, 7); k.all = null; state.tab = "kal"; A.render(); return; }
+    const sp = e.target.closest("[data-sup]"); if (sp) { e.preventDefault(); e.stopPropagation(); editSup(sp.dataset.sup); return; }
     const ma = e.target.closest("[data-montadd]"); if (ma) { e.preventDefault(); e.stopPropagation(); addMontaz(ma.dataset.montadd); }
   }, true);
   window.newOrder = () => editZak(null);
 
   const css = document.createElement("style");
-  css.textContent = ".zk-wrap{overflow-x:auto}.zk{border-collapse:collapse;width:100%;font-size:13px}.zk th,.zk td{border:1px solid #cfcfcf;padding:4px 6px;vertical-align:top;text-align:left}.zk thead th{font-size:11px;text-transform:uppercase;letter-spacing:.04em;background:var(--bg,#fff);text-align:center}.zk tr.zk-per td{background:#6c4e91;color:#fff;font-weight:700;font-size:12px;padding:3px 6px}.zk tr.zk-o{cursor:pointer}.zk tr.zk-o:hover td{filter:brightness(.97)}.zk tr.zk-o:focus-visible{outline:2px solid #111}.zk td.zk-n{white-space:nowrap;font-weight:600}.zk td.zk-d{white-space:nowrap}.zk td.zk-d div{min-height:1.35em}.zk tr.zk-done td{background:#8ab047}.zk tr.zk-prob td{background:#ff0000}.zk tr.zk-hl td{background:#ffff00}.zk td.zk-light{background:#fff2cc!important}.zk .zk-wk{font-weight:700}.zk .zk-wk.zk-wait{background:#b13b3c;color:#fff;padding:0 4px;display:inline-block}.zk td:nth-child(3){min-width:200px}.zk td.zk-note{min-width:240px}.zk a.zk-oc{color:inherit;text-decoration:underline;text-underline-offset:2px}.zk a.zk-oc:hover{color:#d9213a}.zk a.zk-portal{text-decoration-style:dotted}.zk tr.zk-o td.zk-paid{background:#8ab047}.zk tr.zk-o td.zk-over{background:#ff0000;color:#fff}.zk tr.zk-o td.zk-over .sub{color:#fff}.zk tr.zk-o td.zk-has{background:#8ab047}.zk tr.zk-o td.zk-miss{background:#ff0000}.zk td.zk-dm{white-space:normal;font-size:11px;width:92px;max-width:100px;word-break:break-word}.zk th.zk-thdm{width:92px}.zk td.zk-mont{white-space:nowrap;font-size:12px}.zk td.zk-mont a{color:inherit;font-weight:700}.zk td.zk-mont .zk-past a{font-weight:400;color:#666}.zk td.zk-files{width:52px;max-width:60px;font-size:11px;text-align:center}.zk td.zk-files a.zk-pdf{color:inherit;font-weight:700;display:inline-block;margin:1px 0}.zk th.zk-thn{width:52px}.zk .zk-up{all:unset;cursor:pointer;font-size:11px;font-weight:700;border:1px solid #999;padding:1px 6px;margin-top:3px;background:#fff;color:#111}.zk .zk-up:hover{border-color:#111}.zk-legend{font-size:12px;margin:0 0 8px;display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center}.zk-sw{display:inline-block;width:14px;height:14px;border:1px solid #999;vertical-align:-2px;margin-right:3px}";
+  css.textContent = ".zk-wrap{overflow-x:auto}.zk{border-collapse:collapse;width:100%;font-size:13px}.zk th,.zk td{border:1px solid #cfcfcf;padding:4px 6px;vertical-align:top;text-align:left}.zk thead th{font-size:11px;text-transform:uppercase;letter-spacing:.04em;background:var(--bg,#fff);text-align:center}.zk tr.zk-per td{background:#6c4e91;color:#fff;font-weight:700;font-size:12px;padding:3px 6px}.zk tr.zk-o{cursor:pointer}.zk tr.zk-o:hover td{filter:brightness(.97)}.zk tr.zk-o:focus-visible{outline:2px solid #111}.zk td.zk-n{white-space:nowrap;font-weight:600}.zk td.zk-d{white-space:nowrap}.zk td.zk-d div{min-height:1.35em}.zk tr.zk-done td{background:#8ab047}.zk tr.zk-prob td{background:#ff0000}.zk tr.zk-hl td{background:#ffff00}.zk td.zk-light{background:#fff2cc!important}.zk .zk-wk{font-weight:700}.zk .zk-wk.zk-wait{background:#b13b3c;color:#fff;padding:0 4px;display:inline-block}.zk td:nth-child(3){min-width:200px}.zk td.zk-note{min-width:240px}.zk a.zk-oc{color:inherit;text-decoration:underline;text-underline-offset:2px}.zk a.zk-oc:hover{color:#d9213a}.zk a.zk-portal{text-decoration-style:dotted}.zk tr.zk-o td.zk-paid{background:#8ab047}.zk tr.zk-o td.zk-over{background:#ff0000;color:#fff}.zk tr.zk-o td.zk-over .sub{color:#fff}.zk tr.zk-o td.zk-has{background:#8ab047}.zk tr.zk-o td.zk-miss{background:#ff0000}.zk td.zk-dm{white-space:normal;font-size:11px;width:92px;max-width:100px;word-break:break-word}.zk th.zk-thdm{width:92px}.zk td.zk-sup{width:96px;font-size:11px}.zk th.zk-thsup{width:96px}.zk .zk-s{display:inline-block;padding:0 4px;margin:1px 2px 1px 0;font-weight:700}.zk .zk-s.ok{background:#8ab047}.zk .zk-s.no{background:#ff0000;color:#fff}.zk tr.zk-o td.zk-supwarn{background:#ffd6d6}.zk .zk-warn{color:#c00;font-weight:700}.zk-supl{display:flex;gap:6px;align-items:center;padding:4px 0;border-bottom:1px solid #eee}.zk td.zk-mont{white-space:nowrap;font-size:12px}.zk td.zk-mont a{color:inherit;font-weight:700}.zk td.zk-mont .zk-past a{font-weight:400;color:#666}.zk td.zk-files{width:52px;max-width:60px;font-size:11px;text-align:center}.zk td.zk-files a.zk-pdf{color:inherit;font-weight:700;display:inline-block;margin:1px 0}.zk th.zk-thn{width:52px}.zk .zk-up{all:unset;cursor:pointer;font-size:11px;font-weight:700;border:1px solid #999;padding:1px 6px;margin-top:3px;background:#fff;color:#111}.zk .zk-up:hover{border-color:#111}.zk-legend{font-size:12px;margin:0 0 8px;display:flex;flex-wrap:wrap;gap:4px 10px;align-items:center}.zk-sw{display:inline-block;width:14px;height:14px;border:1px solid #999;vertical-align:-2px;margin-right:3px}";
   document.head.appendChild(css);
 })();
