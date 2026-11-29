@@ -20,7 +20,7 @@
       state.sec = b.dataset.sec;
       if (state.sec === "airvilla") state.tab = "avz";
       if (state.sec === "airlux") { state.tab = "some"; state.sof = {...(state.sof || {}), b: "air-lux"}; }
-      if (state.sec === "lago") { state.sof = {...(state.sof || {}), b: (state.sof || {}).b === "air-lux" ? "" : (state.sof || {}).b}; if (!state.tab || state.tab === "none" || OWN.includes(state.tab)) state.tab = "leads"; }
+      if (state.sec === "lago") { state.sof = {...(state.sof || {}), b: (state.sof || {}).b === "air-lux" ? "" : (state.sof || {}).b}; if (!state.tab || state.tab === "none" || OWN.includes(state.tab)) state.tab = "kal"; }
       render();
     };
   }
@@ -35,7 +35,9 @@
     const bar = document.querySelector(".secs"); if (bar) bar.style.display = (state.me || window.claude) && !ved() ? "none" : "";
     document.querySelectorAll(".secs [data-sec]").forEach(b => b.setAttribute("aria-selected", b.dataset.sec === sec));
     const all = [...document.querySelectorAll(".tabs [role=tab]")];
-    ["#figs", "#funnel", "#q"].forEach(q => { const el = document.querySelector(q); if (el) el.style.display = sec === "lago" ? "" : "none"; });   // čísla a hledání jsou o LAGO případech
+    ["#figs", "#funnel"].forEach(q => { const el = document.querySelector(q); if (el) el.style.display = sec === "lago" && state.tab === "leads" ? "" : "none"; });   // čísla a fáze jsou o rozpracovaných případech
+    { const el = document.querySelector("#q"); if (el) el.style.display = sec === "lago" && state.tab !== "kal" ? "" : "none"; }
+    const sub = document.getElementById("subtabs"); if (sub && sec !== "lago") sub.style.display = "none";
     if (sec === "lago") { all.forEach(t => t.style.display = OWN.includes(t.id.slice(2)) ? "none" : ""); return; }
     const mine = SEC_TABS[sec] || [];
     all.forEach(t => t.style.display = (mine.includes(t.id.slice(2)) && !t.hidden) ? "" : "none");
