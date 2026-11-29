@@ -27,7 +27,8 @@
   const addM = (m, n) => { const d = new Date(m + "-01T00:00:00"); d.setMonth(d.getMonth() + n); return iso(d).slice(0, 7); };
   const thisM = () => iso(new Date()).slice(0, 7);
   // plynulé rolování: načtený rozsah měsíců [from, to] v jedné tabulce, měsíce oddělené nadpisem
-  const K = () => (state.kal = state.kal || {from: addM(thisM(), -1), to: addM(thisM(), 5), all: null, loading: false, jump: "today"});
+  const K = () => { const k = state.kal = state.kal || {jump: "today"}; if (!k.from) Object.assign(k, {from: addM(thisM(), -1), to: addM(thisM(), 5), all: null, loading: false});
+    if (k.jump && /^\d{4}-\d{2}$/.test(k.jump)) { if (k.jump < k.from) k.from = k.jump; if (k.jump > k.to) k.to = k.jump; } return k; };
   const lastDay = m => { const d = new Date(m + "-01T00:00:00"); d.setMonth(d.getMonth() + 1); d.setDate(0); return iso(d); };
 
   async function fetchRange() {
@@ -73,7 +74,7 @@
         if (!seenM.has(m)) { seenM.add(m); ids = ' data-mid="kal-' + m + '"'; idm = ' data-mid="kalm-' + m + '"'; }
         const anchor = thisWeek && zebra === 1 ? ' id="kal-today"' : "";
         body += '<tr class="' + (key === today ? "kal-now " : "") + (zebra % 2 ? "kal-odd " : "") + (we ? "kal-we " : "") + hol + '"' + anchor + ids + '><th scope="row"><b class="kal-wk">' + (zebra === 1 ? weekNo(d) : "") + "</b><span>" + WD[wd] + "</span> " + d.getDate() + ". " + (d.getMonth() + 1) + "." + (key === today ? ' <em class="kal-dnes">DNES</em>' : "") + "</th>"
-          + KINDS.map(([kk]) => '<td class="' + (kk === "montaz" && (by[key] || {})[kk] ? "kal-m" : "") + '" data-kalday="' + key + '" data-kalkind="' + kk + '">' + ((by[key] || {})[kk] || []).map(r => '<button type="button" class="kal-e k-' + kk + '" data-kalid="' + esc(r.id) + '"' + (r.by ? ' title="' + esc(r.by + ", " + new Date(r.at).toLocaleString("cs-CZ")) + '"' : "") + '>' + esc(r.text) + "</button>").join("") + "</td>").join("") + "</tr>";
+          + KINDS.map(([kk]) => '<td class="' + (kk === "montaz" && (by[key] || {})[kk] ? "kal-m" : "") + '" data-kalday="' + key + '" data-kalkind="' + kk + '">' + ((by[key] || {})[kk] || []).map(r => '<button type="button" class="kal-e k-' + kk + '" data-kalid="' + esc(r.id) + '"' + ((r.by || r.order_no) ? ' title="' + esc((r.order_no ? "zakázka " + r.order_no + (r.by ? " · " : "") : "") + (r.by ? r.by + ", " + new Date(r.at).toLocaleString("cs-CZ") : "")) + '"' : "") + '>' + esc(r.text) + "</button>").join("") + "</td>").join("") + "</tr>";
         const items = KINDS.filter(([kk]) => (by[key] || {})[kk]).map(([kk, n]) => '<div class="kal-mi"><small>' + esc(n) + '</small>' + by[key][kk].map(r => '<button type="button" class="kal-e k-' + kk + '" data-kalid="' + esc(r.id) + '">' + esc(r.text) + "</button>").join("") + "</div>").join("");
         mob += '<div class="kal-md ' + hol + (key === today ? " kal-now" : "") + '"' + (thisWeek && zebra === 1 ? ' id="kalm-today"' : "") + idm + '><button type="button" class="kal-mh" data-kalday="' + key + '" data-kalkind="schuzka">' + WD[wd] + " " + d.getDate() + ". " + (d.getMonth() + 1) + "." + (key === today ? ' <em class="kal-dnes">DNES</em>' : "") + ' <span>+</span></button>' + (items || '<div class="kal-mi kal-none">–</div>') + "</div>";
       }
@@ -109,6 +110,7 @@
     $("#ed").innerHTML = "<h2>" + (r.id ? "Upravit záznam" : "Nový záznam v kalendáři") + "</h2>"
       + fld("Den", inp("k-day", r.day, "date")) + fld("Sloupec", '<select id="k-kind">' + opt(KINDS, r.kind) + "</select>")
       + fld("Text", '<textarea id="k-text" rows="3">' + esc(r.text || "") + "</textarea>", true)
+      + fld("Zakázka (u montáže – propojí termín se zakázkou)", '<input id="k-ord" list="k-ords" placeholder="např. 08113" value="' + esc(r.order_no || "") + '"><datalist id="k-ords">' + (state.orders || []).filter(o => o.status !== "hotovo").map(o => '<option value="' + esc(o.number) + '">' + esc(o.client_label || "") + "</option>").join("") + "</datalist>")
       + (r.id && r.by ? '<p class="sub">Naposledy: ' + esc(r.by) + ", " + esc(new Date(r.at).toLocaleString("cs-CZ")) + "</p>" : "")
       + '<div class="acts">' + (r.id ? '<button type="button" class="btn" id="k-del">Smazat</button>' : "") + '<button type="button" class="btn" id="x">Zavřít</button><button type="button" class="btn dark" id="save">Uložit</button></div>';
     $("#x").onclick = () => $("#dlg").close();
@@ -116,7 +118,9 @@
       try { await rpc("app_delete_cal_entry", {p_id: r.id}); $("#dlg").close(); msg("Smazáno."); k.jump = null; fetchRange(); } catch (e) { msg("Nepovedlo se: " + (e.message || e)); }
     };
     $("#save").onclick = async () => {
-      const v = {day: $("#k-day").value, kind: $("#k-kind").value, text: $("#k-text").value};
+      const on = $("#k-ord").value.trim(), oo = on ? (state.orders || []).find(o => o.number === on) : null;
+      if (on && !oo) { msg("Zakázka " + on + " neexistuje."); return; }
+      const v = {day: $("#k-day").value, kind: $("#k-kind").value, text: $("#k-text").value, client_order_id: oo ? oo.id : ""};
       if (!v.text.trim()) { msg("Vyplňte text."); return; }
       try { await rpc("app_save_cal_entry", {p_id: r.id || null, v}); $("#dlg").close(); msg("Uloženo."); k.jump = v.day.slice(0, 7); fetchRange(); } catch (e) { msg("Uložení se nepovedlo: " + (e.message || e)); }
     };
