@@ -46,11 +46,11 @@
     if (!ls.length) return '<div class="empty">Nic nenalezeno.</div>';
     const lim = real && !q() ? 300 : 1000, shown = ls.slice(0, lim);
     let html = '<div class="zk-legend"><span class="zk-sw" style="background:#fff"></span>rozpracováno <span class="zk-sw" style="background:#b13b3c"></span>čeká na LAGO (nakládka) <span class="zk-sw" style="background:#ff0000"></span>problém <span class="zk-sw" style="background:#ffff00"></span>upozornění <span class="zk-sw" style="background:#8ab047"></span>hotovo · jméno klienta: <span class="zk-sw" style="background:#8ab047"></span>zaplaceno <span class="zk-sw" style="background:#ff0000"></span>po splatnosti · podklady: <span class="zk-sw" style="background:#8ab047"></span>nahrány <span class="zk-sw" style="background:#ff0000"></span>chybí</div>'
-      + '<div class="zk-wrap"><table class="zk"><thead><tr><th>zakázka</th><th>akce</th><th>specifikace</th><th>nakládka It<br>ref. číslo LAGO</th><th class="zk-thdm">D + M<br>balení</th><th>montáž<br>(kalendář)</th><th>poznámka</th><th class="zk-thn" title="montážní podklady">podkl.</th><th class="zk-thsup">dodávky<br>do skladu</th></tr></thead><tbody>';
+      + '<div class="zk-wrap"><table class="zk"><thead><tr><th>zakázka</th><th>akce</th><th>specifikace</th><th>nakládka It<br>ref. číslo LAGO</th><th class="zk-thdm">D + M<br>balení</th><th>montáž<br>(kalendář)</th><th>poznámka</th><th class="zk-thn" title="objednávka od klienta / architekta">obj.</th><th class="zk-thn" title="montážní podklady">podkl.</th><th class="zk-thsup">dodávky<br>do skladu</th></tr></thead><tbody>';
     let per = null;
     for (const o of shown) {
       const p = o.sheet_period || "";
-      if (p !== per) { per = p; html += '<tr class="zk-per"><td colspan="9">' + esc(p || "bez období") + "</td></tr>"; }
+      if (p !== per) { per = p; html += '<tr class="zk-per"><td colspan="10">' + esc(p || "bez období") + "</td></tr>"; }
       const cls = "zk-o" + (o.status === "hotovo" ? " zk-done" : o.status === "problém" ? " zk-prob" : "") + (o.highlight === "zluta" ? " zk-hl" : "");
       const oc = (o.oc_lines || []);
       const dl = window.__dlChip ? window.__dlChip(o.id) : "";
@@ -64,7 +64,9 @@
             return '<div' + (past ? ' class="zk-past"' : "") + '><a href="#" data-montday="' + esc(m.day) + '" data-montid="' + esc(m.id) + '" title="' + esc(m.text) + '">' + d.getDate() + "." + (d.getMonth() + 1) + "." + String(d.getFullYear()).slice(2) + "</a></div>"; }).join("")
           + '<button type="button" class="zk-up" data-montadd="' + esc(o.id) + '" title="Naplánovat montáž – zapíše se do kalendáře">+ termín</button></td>'
         + '<td class="zk-note' + (o.highlight === "svetle" ? " zk-light" : "") + '">' + esc(o.notes || "").replace(/ \| /g, "<br>") + "</td>"
-        + '<td class="zk-files' + (((files || {})[o.id] || []).length ? " zk-has" : needsPodklady(o) && o.status !== "hotovo" ? " zk-miss" : "") + '">' + ((files || {})[o.id] || []).map((f, i) => '<a class="zk-pdf" href="#" data-filepath="' + esc(f.path) + '" title="' + esc(f.name + " – " + (f.by || "") + " " + new Date(f.at).toLocaleDateString("cs-CZ")) + '">PDF' + (i + 1) + "</a>").join(" ")
+        + '<td class="zk-files zk-obj">' + ((files || {})[o.id] || []).filter(f => f.kind === "objednavka").map((f, i) => '<a class="zk-pdf" href="#" data-filepath="' + esc(f.path) + '" title="' + esc(f.name + " – " + (f.by || "automat") + " " + new Date(f.at).toLocaleDateString("cs-CZ")) + '">OBJ' + (i + 1) + "</a>").join(" ")
+          + '<button type="button" class="zk-up" data-upload="' + esc(o.id) + '" data-kind="objednavka" title="Nahrát PDF objednávky">+</button></td>'
+        + '<td class="zk-files' + (((files || {})[o.id] || []).filter(f => f.kind !== "objednavka").length ? " zk-has" : needsPodklady(o) && o.status !== "hotovo" ? " zk-miss" : "") + '">' + ((files || {})[o.id] || []).filter(f => f.kind !== "objednavka").map((f, i) => '<a class="zk-pdf" href="#" data-filepath="' + esc(f.path) + '" title="' + esc(f.name + " – " + (f.by || "") + " " + new Date(f.at).toLocaleDateString("cs-CZ")) + '">PDF' + (i + 1) + "</a>").join(" ")
         + '<button type="button" class="zk-up" data-upload="' + esc(o.id) + '" title="Nahrát PDF s montážními podklady">+</button></td>'
         + supCell(o) + "</tr>";
     }
@@ -188,7 +190,7 @@
       if (w) w.location = data.signedUrl; else location.href = data.signedUrl;
     } catch (e) { if (w) w.close(); msg("Soubor se nepodařilo otevřít: " + (e.message || e)); }
   }
-  async function upload(orderId) {
+  async function upload(orderId, kind) {
     const inpF = document.createElement("input"); inpF.type = "file"; inpF.accept = "application/pdf"; inpF.multiple = true;
     inpF.onchange = async () => {
       for (const f of inpF.files) {
@@ -198,7 +200,7 @@
         try {
           const {error} = await A.sb.storage.from("zakazky").upload(path, f, {contentType: "application/pdf"});
           if (error) throw error;
-          const {error: e2} = await A.sb.from("order_files").insert({client_order_id: orderId, kind: "montaz", filename: f.name, storage_path: path});
+          const {error: e2} = await A.sb.from("order_files").insert({client_order_id: orderId, kind: kind || "montaz", filename: f.name, storage_path: path});
           if (e2) throw e2;
           msg("Nahráno: " + f.name);
         } catch (e) { msg("Nahrání se nepovedlo: " + (e.message || e)); }
@@ -212,7 +214,7 @@
     const a = e.target.closest("[data-ocpath]"); if (a) { e.preventDefault(); e.stopPropagation(); openSigned("doklady", a.dataset.ocpath); return; }
     const p = e.target.closest(".zk-portal"); if (p) { e.stopPropagation(); return; }
     const f = e.target.closest("[data-filepath]"); if (f) { e.preventDefault(); e.stopPropagation(); openSigned("zakazky", f.dataset.filepath); return; }
-    const u = e.target.closest("[data-upload]"); if (u) { e.preventDefault(); e.stopPropagation(); upload(u.dataset.upload); return; }
+    const u = e.target.closest("[data-upload]"); if (u) { e.preventDefault(); e.stopPropagation(); upload(u.dataset.upload, u.dataset.kind); return; }
     const md = e.target.closest("[data-montday]"); if (md) { e.preventDefault(); e.stopPropagation(); const k = state.kal || (state.kal = {}); k.jump = md.dataset.montday.slice(0, 7); k.all = null; state.tab = "kal"; A.render(); return; }
     const sp = e.target.closest("[data-sup]"); if (sp) { e.preventDefault(); e.stopPropagation(); editSup(sp.dataset.sup); return; }
     const ma = e.target.closest("[data-montadd]"); if (ma) { e.preventDefault(); e.stopPropagation(); addMontaz(ma.dataset.montadd); }
