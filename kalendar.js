@@ -47,7 +47,7 @@
       const all = Object.values(by[key] || {}).flat(), hol = holiday(key, d, all);
       if (wd === 1 && body) body += '<tr class="kal-gap"><td colspan="' + (KINDS.length + 1) + '"></td></tr>';
       zebra++;
-      body += '<tr class="' + (key === today ? "kal-now " : "") + (zebra % 2 ? "kal-odd " : "") + (we ? "kal-we " : "") + hol + '"><th scope="row"><b class="kal-wk">' + (wd === 1 ? weekNo(d) : "") + "</b><span>" + WD[wd] + "</span> " + d.getDate() + ". " + (d.getMonth() + 1) + ".</th>"
+      body += '<tr class="' + (key === today ? "kal-now " : "") + (zebra % 2 ? "kal-odd " : "") + (we ? "kal-we " : "") + hol + '"><th scope="row"><b class="kal-wk">' + (wd === 1 || zebra === 1 ? weekNo(d) : "") + "</b><span>" + WD[wd] + "</span> " + d.getDate() + ". " + (d.getMonth() + 1) + ".</th>"
         + KINDS.map(([kk]) => '<td class="' + (kk === "montaz" && (by[key] || {})[kk] ? "kal-m" : "") + '" data-kalday="' + key + '" data-kalkind="' + kk + '">' + ((by[key] || {})[kk] || []).map(r => '<button type="button" class="kal-e k-' + kk + '" data-kalid="' + esc(r.id) + '"' + (r.by ? ' title="' + esc(r.by + ", " + new Date(r.at).toLocaleString("cs-CZ")) + '"' : "") + '>' + esc(r.text) + "</button>").join("") + "</td>").join("") + "</tr>";
     }
     let mob = "";
