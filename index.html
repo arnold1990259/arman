@@ -208,7 +208,7 @@ async function load() {
     $("#fresh").textContent = "Načteno " + new Date().toLocaleTimeString("cs-CZ", {hour: "2-digit", minute: "2-digit"}) + " přímo z databáze systému. Změny se ukládají okamžitě.";
     $("#err").innerHTML = "";
     render();
-  } catch (e) { fail("Data se nepodařilo načíst: " + (e.code || "") + " " + (e.message || e)); }
+  } catch (e) { state.loadFailed = true; fail("Data se nepodařilo načíst: " + (e.code || "") + " " + (e.message || e) + " – zkuste stránku obnovit; přihlášení zůstává."); }
 }
 
 function dueClass(d) { const x = pd(d); if (!x) return ""; const t = today(); return x < t ? "late" : (+x === +t ? "today" : ""); }
@@ -810,13 +810,37 @@ $("#list").onkeydown = e => { if (e.key === "Enter") e.target.click(); };
 function loadScript(src) { return new Promise((ok, ko) => { const x = document.createElement("script"); x.src = src; x.onload = ok; x.onerror = ko; document.head.appendChild(x); }); }
 function showLogin(note) {
   document.body.classList.add("nologin");
-  $("#list").innerHTML = '<form class="login" id="login"><h2>Přihlášení</h2><p class="sub">Zadejte svůj pracovní e-mail. Pošleme vám odkaz pro přihlášení.</p><input id="lg-mail" type="email" required autocomplete="email" placeholder="jmeno@lago.cz"><button class="btn dark" type="submit">Poslat odkaz</button><p class="sub" id="lg-note">' + esc(note || "") + "</p></form>";
+  $("#list").innerHTML = '<form class="login" id="login"><h2>Přihlášení</h2><input id="lg-mail" type="email" required autocomplete="username" placeholder="jmeno@lago.cz"><input id="lg-pw" type="password" autocomplete="current-password" placeholder="heslo"><button class="btn dark" type="submit">Přihlásit</button>'
+    + '<p class="sub"><a href="#" id="lg-set">Nemám heslo / zapomněl(a) jsem heslo</a> · <a href="#" id="lg-link">Poslat odkaz pro přihlášení e-mailem</a></p><p class="sub" id="lg-note">' + esc(note || "") + "</p></form>";
   $("#funnel").innerHTML = ""; $("#figs").innerHTML = "";
+  const mail = () => $("#lg-mail").value.trim().toLowerCase();
+  const back = location.origin + location.pathname;
   $("#login").onsubmit = async e => {
     e.preventDefault();
-    const email = $("#lg-mail").value.trim().toLowerCase();
-    const {error} = await sb.auth.signInWithOtp({email, options: {emailRedirectTo: location.origin + location.pathname}});
+    if (!$("#lg-pw").value) { $("#lg-note").textContent = "Zadejte heslo, nebo si ho nastavte odkazem níže."; return; }
+    const {error} = await sb.auth.signInWithPassword({email: mail(), password: $("#lg-pw").value});
+    if (error) { $("#lg-note").textContent = "Přihlášení se nepovedlo: špatný e-mail nebo heslo (nebo heslo ještě není nastavené)."; return; }
+    location.reload();
+  };
+  $("#lg-set").onclick = async e => {
+    e.preventDefault(); if (!mail()) { $("#lg-note").textContent = "Nejdřív vyplňte e-mail."; return; }
+    const {error} = await sb.auth.resetPasswordForEmail(mail(), {redirectTo: back});
+    $("#lg-note").textContent = error ? "Nepovedlo se: " + error.message : "Poslali jsme e-mail s odkazem na nastavení hesla. Otevřete ho v tomto prohlížeči.";
+  };
+  $("#lg-link").onclick = async e => {
+    e.preventDefault(); if (!mail()) { $("#lg-note").textContent = "Nejdřív vyplňte e-mail."; return; }
+    const {error} = await sb.auth.signInWithOtp({email: mail(), options: {emailRedirectTo: back}});
     $("#lg-note").textContent = error ? "Nepovedlo se: " + error.message : "Hotovo – otevřete e-mail od ARMAN a klikněte na odkaz (platí 1 hodinu).";
+  };
+}
+function setPassword() {
+  $("#list").innerHTML = '<form class="login" id="pwf"><h2>Nastavení hesla</h2><p class="sub">Heslo si zvolte sami (aspoň 8 znaků). Příště se přihlásíte e-mailem a heslem, prohlížeč si ho může zapamatovat.</p><input id="pw1" type="password" autocomplete="new-password" placeholder="nové heslo" minlength="8" required><input id="pw2" type="password" autocomplete="new-password" placeholder="heslo znovu" minlength="8" required><button class="btn dark" type="submit">Uložit heslo</button><p class="sub" id="pw-note"></p></form>';
+  $("#pwf").onsubmit = async e => {
+    e.preventDefault();
+    if ($("#pw1").value !== $("#pw2").value) { $("#pw-note").textContent = "Hesla se neshodují."; return; }
+    const {error} = await sb.auth.updateUser({password: $("#pw1").value});
+    if (error) { $("#pw-note").textContent = "Nepovedlo se: " + error.message; return; }
+    location.replace(location.origin + location.pathname);
   };
 }
 (async () => {
@@ -828,11 +852,15 @@ function showLogin(note) {
   }
   try { await loadScript("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"); }
   catch (e) { fail("Nepodařilo se načíst přihlášení. Zkontrolujte připojení k internetu."); return; }
-  sb = window.supabase.createClient(SB_URL, SB_KEY, {auth: {persistSession: true, detectSessionInUrl: true}});
+  const recovery = /type=recovery/.test(location.hash + location.search);
+  sb = window.supabase.createClient(SB_URL, SB_KEY, {auth: {persistSession: true, autoRefreshToken: true, detectSessionInUrl: true}});
   const {data: {session}} = await sb.auth.getSession();
   if (!session) { showLogin(); return; }
+  if (recovery) { setPassword(); return; }
   const out = document.createElement("button"); out.className = "btn"; out.textContent = "Odhlásit"; out.onclick = async () => { await sb.auth.signOut(); location.reload(); };
   $(".tools").appendChild(out);
+  const pwb = document.createElement("button"); pwb.className = "btn"; pwb.textContent = "Nastavit heslo"; pwb.onclick = () => { document.querySelectorAll(".tabs [role=tab]").forEach(t => t.setAttribute("aria-selected", "false")); setPassword(); };
+  $(".tools").insertBefore(pwb, out);
   try {   // náhled role pro vedení: databáze se chová jako pro zvolenou roli
     const {data: who} = await sb.rpc("app_whoami");
     if (who && who.role === "vedeni") {
@@ -851,6 +879,7 @@ function showLogin(note) {
     }
   } catch (e) { /* náhled role je jen doplněk */ }
   await load();
+  if (state.loadFailed) return;   // chyba načtení dat ≠ chybějící přístup – neodhlašovat
   if (!state.me || !state.me.role) { await sb.auth.signOut(); showLogin("Účet " + session.user.email + " zatím nemá přístup. Požádejte Antonína Arnolda o pozvánku."); return; }
   if (state.me.role === "architekt") { $("#t-inv").hidden = true; }
 })();
