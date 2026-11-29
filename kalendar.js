@@ -23,45 +23,72 @@
     return "";
   }
   const weekNo = d => { const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())); const n = t.getUTCDay() || 7; t.setUTCDate(t.getUTCDate() + 4 - n); const y0 = new Date(Date.UTC(t.getUTCFullYear(), 0, 1)); return Math.ceil(((t - y0) / 86400000 + 1) / 7); };
-  const K = () => (state.kal = state.kal || {m: iso(new Date()).slice(0, 7), rows: {}, loading: false});
+  const addM = (m, n) => { const d = new Date(m + "-01T00:00:00"); d.setMonth(d.getMonth() + n); return iso(d).slice(0, 7); };
+  const thisM = () => iso(new Date()).slice(0, 7);
+  // plynulé rolování: načtený rozsah měsíců [from, to] v jedné tabulce, měsíce oddělené nadpisem
+  const K = () => (state.kal = state.kal || {from: addM(thisM(), -1), to: addM(thisM(), 5), all: null, loading: false, jump: "today"});
+  const lastDay = m => { const d = new Date(m + "-01T00:00:00"); d.setMonth(d.getMonth() + 1); d.setDate(0); return iso(d); };
 
-  async function fetchMonth(m) {
+  async function fetchRange() {
     const k = K(); if (k.loading) return; k.loading = true;
-    const from = m + "-01", d = new Date(from + "T00:00:00"); d.setMonth(d.getMonth() + 1); d.setDate(0);
-    try { k.rows[m] = await rpc("app_calendar", {p_from: from, p_to: iso(d)}) || []; }
-    catch (e) { k.rows[m] = []; msg("Kalendář se nepodařilo načíst: " + (e.message || e)); }
+    try { k.all = await rpc("app_calendar", {p_from: k.from + "-01", p_to: lastDay(k.to)}) || []; }
+    catch (e) { k.all = []; msg("Kalendář se nepodařilo načíst: " + (e.message || e)); }
     k.loading = false; if (state.tab === "kal") render();
   }
+  async function extend(back, fwd) {
+    const k = K(); if (k.loading) return;
+    k.from = addM(k.from, -back); k.to = addM(k.to, fwd);
+    const y = window.scrollY, h = document.documentElement.scrollHeight;
+    await fetchRange();
+    if (back) window.scrollTo(0, y + document.documentElement.scrollHeight - h);   // zůstat na stejném místě
+  }
+
+  const monthName = m => new Date(m + "-01T00:00:00").toLocaleDateString("cs-CZ", {month: "long", year: "numeric"});
 
   function renderKal() {
-    const k = K(), m = k.m, rows = k.rows[m];
-    const nav = '<div class="shead"><button type="button" class="btn" data-kalm="-1" aria-label="Předchozí měsíc">‹</button><b>' + esc(new Date(m + "-01T00:00:00").toLocaleDateString("cs-CZ", {month: "long", year: "numeric"})) + '</b><button type="button" class="btn" data-kalm="1" aria-label="Další měsíc">›</button><button type="button" class="btn" data-kalm="0">Dnes</button><button type="button" class="btn" data-kallog="">Historie změn</button><button type="button" class="btn dark" data-kaladd="">Nový záznam</button></div>';
-    if (!rows) { fetchMonth(m); return nav + '<div class="empty">Načítám…</div>'; }
-    const by = {}; rows.forEach(r => ((by[r.day] = by[r.day] || {})[r.kind] = by[r.day][r.kind] || []).push(r));
-    const first = new Date(m + "-01T00:00:00"), last = new Date(first); last.setMonth(last.getMonth() + 1); last.setDate(0);
-    const today = iso(new Date());
-    let body = "", zebra = 0;
-    for (let d = new Date(first); d <= last; d.setDate(d.getDate() + 1)) {
-      const key = iso(d), wd = d.getDay(), we = wd === 0 || wd === 6;
-      if (we && !by[key]) continue;
-      const all = Object.values(by[key] || {}).flat(), hol = holiday(key, d, all);
-      if (wd === 1 && body) body += '<tr class="kal-gap"><td colspan="' + (KINDS.length + 1) + '"></td></tr>';
-      zebra++;
-      body += '<tr class="' + (key === today ? "kal-now " : "") + (zebra % 2 ? "kal-odd " : "") + (we ? "kal-we " : "") + hol + '"><th scope="row"><b class="kal-wk">' + (wd === 1 || zebra === 1 ? weekNo(d) : "") + "</b><span>" + WD[wd] + "</span> " + d.getDate() + ". " + (d.getMonth() + 1) + ".</th>"
-        + KINDS.map(([kk]) => '<td class="' + (kk === "montaz" && (by[key] || {})[kk] ? "kal-m" : "") + '" data-kalday="' + key + '" data-kalkind="' + kk + '">' + ((by[key] || {})[kk] || []).map(r => '<button type="button" class="kal-e k-' + kk + '" data-kalid="' + esc(r.id) + '"' + (r.by ? ' title="' + esc(r.by + ", " + new Date(r.at).toLocaleString("cs-CZ")) + '"' : "") + '>' + esc(r.text) + "</button>").join("") + "</td>").join("") + "</tr>";
+    const k = K();
+    const nav = '<div class="shead kal-nav"><button type="button" class="btn" data-kalm="-1" aria-label="Předchozí měsíc">‹</button><button type="button" class="btn" data-kalm="1" aria-label="Další měsíc">›</button><button type="button" class="btn" data-kalm="0">Dnes</button><button type="button" class="btn" data-kallog="">Historie změn</button><button type="button" class="btn dark" data-kaladd="">Nový záznam</button></div>';
+    if (!k.all) { fetchRange(); return nav + '<div class="empty">Načítám…</div>'; }
+    const by = {}; k.all.forEach(r => ((by[r.day] = by[r.day] || {})[r.kind] = by[r.day][r.kind] || []).push(r));
+    const today = iso(new Date()), cols = KINDS.length + 1;
+    let body = "", mob = "";
+    for (let m = k.from; m <= k.to; m = addM(m, 1)) {
+      body += '<tr class="kal-month" id="kal-' + m + '"><th colspan="' + cols + '">' + esc(monthName(m)) + "</th></tr>";
+      mob += '<h3 class="kal-mmonth" id="kalm-' + m + '">' + esc(monthName(m)) + "</h3>";
+      const first = new Date(m + "-01T00:00:00"), last = new Date(lastDay(m) + "T00:00:00");
+      let zebra = 0;
+      for (let d = new Date(first); d <= last; d.setDate(d.getDate() + 1)) {
+        const key = iso(d), wd = d.getDay(), we = wd === 0 || wd === 6;
+        if (we && !by[key]) continue;
+        const all = Object.values(by[key] || {}).flat(), hol = holiday(key, d, all);
+        if (wd === 1 && zebra) body += '<tr class="kal-gap"><td colspan="' + cols + '"></td></tr>';
+        zebra++;
+        body += '<tr class="' + (key === today ? "kal-now " : "") + (zebra % 2 ? "kal-odd " : "") + (we ? "kal-we " : "") + hol + '"' + (key === today ? ' id="kal-today"' : "") + '><th scope="row"><b class="kal-wk">' + (wd === 1 || zebra === 1 ? weekNo(d) : "") + "</b><span>" + WD[wd] + "</span> " + d.getDate() + ". " + (d.getMonth() + 1) + ".</th>"
+          + KINDS.map(([kk]) => '<td class="' + (kk === "montaz" && (by[key] || {})[kk] ? "kal-m" : "") + '" data-kalday="' + key + '" data-kalkind="' + kk + '">' + ((by[key] || {})[kk] || []).map(r => '<button type="button" class="kal-e k-' + kk + '" data-kalid="' + esc(r.id) + '"' + (r.by ? ' title="' + esc(r.by + ", " + new Date(r.at).toLocaleString("cs-CZ")) + '"' : "") + '>' + esc(r.text) + "</button>").join("") + "</td>").join("") + "</tr>";
+        const items = KINDS.filter(([kk]) => (by[key] || {})[kk]).map(([kk, n]) => '<div class="kal-mi"><small>' + esc(n) + '</small>' + by[key][kk].map(r => '<button type="button" class="kal-e k-' + kk + '" data-kalid="' + esc(r.id) + '">' + esc(r.text) + "</button>").join("") + "</div>").join("");
+        mob += '<div class="kal-md ' + hol + (key === today ? " kal-now" : "") + '"' + (key === today ? ' id="kalm-today"' : "") + '><button type="button" class="kal-mh" data-kalday="' + key + '" data-kalkind="schuzka">' + WD[wd] + " " + d.getDate() + ". " + (d.getMonth() + 1) + '. <span>+</span></button>' + (items || '<div class="kal-mi kal-none">–</div>') + "</div>";
+      }
     }
-    let mob = "";
-    for (let d = new Date(first); d <= last; d.setDate(d.getDate() + 1)) {
-      const key = iso(d), wd = d.getDay(), we = wd === 0 || wd === 6;
-      if (we && !by[key]) continue;
-      const items = KINDS.filter(([kk]) => (by[key] || {})[kk]).map(([kk, n]) => '<div class="kal-mi"><small>' + esc(n) + '</small>' + by[key][kk].map(r => '<button type="button" class="kal-e k-' + kk + '" data-kalid="' + esc(r.id) + '">' + esc(r.text) + "</button>").join("") + "</div>").join("");
-      mob += '<div class="kal-md ' + holiday(key, d, Object.values(by[key] || {}).flat()) + (key === today ? " kal-now" : "") + '"><button type="button" class="kal-mh" data-kalday="' + key + '" data-kalkind="schuzka">' + WD[wd] + " " + d.getDate() + ". " + (d.getMonth() + 1) + '. <span>+</span></button>' + (items || '<div class="kal-mi kal-none">–</div>') + "</div>";
-    }
-    return nav + '<div class="kal-mob">' + mob + '</div><div class="kal-wrap"><table class="kal"><thead><tr><th>den</th>' + KINDS.map(([, n]) => "<th>" + esc(n) + "</th>").join("") + "</tr></thead><tbody>" + body + "</tbody></table></div>";
+    const more = (dir, lab) => '<p class="kal-more"><button type="button" class="btn" data-kalmore="' + dir + '">' + lab + "</button></p>";
+    return nav + more("-1", "Načíst starší měsíce") + '<div class="kal-mob">' + mob + '</div><div class="kal-wrap"><table class="kal"><thead><tr><th>den</th>' + KINDS.map(([, n]) => "<th>" + esc(n) + "</th>").join("") + "</tr></thead><tbody>" + body + "</tbody></table></div>" + more("1", "Načíst další měsíce");
+  }
+
+  const mobile = () => window.matchMedia("(max-width:760px)").matches;
+  function scrollToId(id) { const el = document.getElementById((mobile() ? "kalm-" : "kal-") + id); if (el) window.scrollTo({top: el.getBoundingClientRect().top + window.scrollY - 70, behavior: "smooth"}); return !!el; }
+  function visibleMonth() {   // měsíc, jehož nadpis je naposledy nad horním okrajem okna
+    let cur = K().from;
+    document.querySelectorAll(mobile() ? ".kal-mmonth" : ".kal-month").forEach(h => { if (h.getBoundingClientRect().top < 120) cur = h.id.replace(/^kalm?-/, ""); });
+    return cur;
+  }
+  async function goMonth(m) {
+    const k = K();
+    if (m < k.from) await extend(Math.round((new Date(k.from + "-01") - new Date(m + "-01")) / 2629800000) + 1, 0);
+    if (m > k.to) await extend(0, Math.round((new Date(m + "-01") - new Date(k.to + "-01")) / 2629800000) + 2);
+    scrollToId(m);
   }
 
   function editKal(id, day, kind) {
-    const k = K(); const r = (k.rows[k.m] || []).find(x => x.id === id) || {day: day || iso(new Date()), kind: kind || "schuzka", text: ""};
+    const k = K(); const r = (k.all || []).find(x => x.id === id) || {day: day || iso(new Date()), kind: kind || "schuzka", text: ""};
     $("#ed").innerHTML = "<h2>" + (r.id ? "Upravit záznam" : "Nový záznam v kalendáři") + "</h2>"
       + fld("Den", inp("k-day", r.day, "date")) + fld("Sloupec", '<select id="k-kind">' + opt(KINDS, r.kind) + "</select>")
       + fld("Text", '<textarea id="k-text" rows="3">' + esc(r.text || "") + "</textarea>", true)
@@ -69,12 +96,12 @@
       + '<div class="acts">' + (r.id ? '<button type="button" class="btn" id="k-del">Smazat</button>' : "") + '<button type="button" class="btn" id="x">Zavřít</button><button type="button" class="btn dark" id="save">Uložit</button></div>';
     $("#x").onclick = () => $("#dlg").close();
     if (r.id) $("#k-del").onclick = async () => {
-      try { await rpc("app_delete_cal_entry", {p_id: r.id}); $("#dlg").close(); msg("Smazáno."); k.rows = {}; render(); } catch (e) { msg("Nepovedlo se: " + (e.message || e)); }
+      try { await rpc("app_delete_cal_entry", {p_id: r.id}); $("#dlg").close(); msg("Smazáno."); k.jump = null; fetchRange(); } catch (e) { msg("Nepovedlo se: " + (e.message || e)); }
     };
     $("#save").onclick = async () => {
       const v = {day: $("#k-day").value, kind: $("#k-kind").value, text: $("#k-text").value};
       if (!v.text.trim()) { msg("Vyplňte text."); return; }
-      try { await rpc("app_save_cal_entry", {p_id: r.id || null, v}); $("#dlg").close(); msg("Uloženo."); k.rows = {}; k.m = v.day.slice(0, 7); render(); } catch (e) { msg("Uložení se nepovedlo: " + (e.message || e)); }
+      try { await rpc("app_save_cal_entry", {p_id: r.id || null, v}); $("#dlg").close(); msg("Uloženo."); k.jump = v.day.slice(0, 7); fetchRange(); } catch (e) { msg("Uložení se nepovedlo: " + (e.message || e)); }
     };
     $("#dlg").showModal();
   }
@@ -94,7 +121,8 @@
   document.addEventListener("click", e => {
     if (state.tab !== "kal") return;
     const m = e.target.closest("[data-kalm]");
-    if (m) { const k = K(); if (m.dataset.kalm === "0") k.m = iso(new Date()).slice(0, 7); else { const d = new Date(k.m + "-01T00:00:00"); d.setMonth(d.getMonth() + (+m.dataset.kalm)); k.m = iso(d).slice(0, 7); } render(); return; }
+    if (m) { if (m.dataset.kalm === "0") { if (!scrollToId("today")) goMonth(thisM()); } else goMonth(addM(visibleMonth(), +m.dataset.kalm)); return; }
+    const mo = e.target.closest("[data-kalmore]"); if (mo) { mo.dataset.kalmore === "-1" ? extend(3, 0) : extend(0, 6); return; }
     if (e.target.closest("[data-kallog]")) { showLog(); return; }
     const a = e.target.closest("[data-kaladd]"); if (a) { editKal(null); return; }
     const b = e.target.closest("[data-kalid]"); if (b) { editKal(b.dataset.kalid); return; }
@@ -103,7 +131,7 @@
 
   // záložka a napojení na hlavní vykreslení
   const css = document.createElement("style");
-  css.textContent = ".kal-wrap{overflow-x:auto}.kal{border-collapse:collapse;width:100%;font-size:13px}.kal th,.kal td{border:1px solid var(--line,#ddd);padding:4px 6px;vertical-align:top;text-align:left}.kal thead th{position:sticky;top:0;background:var(--bg,#fff);font-size:12px;text-transform:uppercase;letter-spacing:.04em}.kal tbody th{white-space:nowrap;font-weight:600}.kal tbody th span{display:inline-block;width:1.6em;color:#777;font-weight:400}.kal td{min-width:140px;cursor:pointer}.kal td:hover{background:rgba(0,0,0,.03)}.kal tr.kal-odd th,.kal tr.kal-odd td{background:#f3f3f3}.kal tr.kal-gap td{height:14px;border-left:0;border-right:0;background:#fff;cursor:default}.kal tr.kal-hcz td,.kal tr.kal-hcz th{background:#7ff7f7}.kal tr.kal-hit td,.kal tr.kal-hit th{background:#a4c2e8}.kal tr td.kal-m{background:#7cf55a}.kal tbody th .kal-wk{display:inline-block;width:1.6em;font-weight:700}.kal tr.kal-we{opacity:.6}.kal-md.kal-hcz{background:#7ff7f7}.kal-md.kal-hit{background:#a4c2e8}.kal tr.kal-now th{background:var(--ink,#111);color:#fff}.kal-e{all:unset;display:block;cursor:pointer;padding:1px 0;line-height:1.35}.kal-e:hover{text-decoration:underline}.kal-e:focus-visible{outline:2px solid #111}.kal-e.k-montaz{font-weight:600}.kal-mob{display:none}.kal-log{list-style:none;padding:0;margin:0;max-height:60vh;overflow:auto;font-size:13px}.kal-log li{padding:6px 0;border-bottom:1px solid var(--line,#ddd)}.kal-log small{color:#777}@media (max-width:760px){.kal-wrap{display:none}.kal-mob{display:block}.kal-md{border-bottom:1px solid var(--line,#ddd);padding:8px 0}.kal-md.kal-now .kal-mh{background:var(--ink,#111);color:#fff}.kal-mh{all:unset;display:flex;justify-content:space-between;width:100%;box-sizing:border-box;font-weight:600;padding:4px 6px;cursor:pointer}.kal-mi{padding:2px 6px}.kal-mi small{display:block;color:#777;font-size:11px;text-transform:uppercase;letter-spacing:.04em}.kal-mi .kal-e{padding:3px 0}.kal-none{color:#aaa}.shead{flex-wrap:wrap;gap:6px}}";
+  css.textContent = ".kal-wrap{overflow-x:auto}.kal{border-collapse:collapse;width:100%;font-size:13px}.kal th,.kal td{border:1px solid var(--line,#ddd);padding:4px 6px;vertical-align:top;text-align:left}.kal thead th{position:sticky;top:0;background:var(--bg,#fff);font-size:12px;text-transform:uppercase;letter-spacing:.04em}.kal tbody th{white-space:nowrap;font-weight:600}.kal tbody th span{display:inline-block;width:1.6em;color:#777;font-weight:400}.kal td{min-width:140px;cursor:pointer}.kal td:hover{background:rgba(0,0,0,.03)}.kal tr.kal-odd th,.kal tr.kal-odd td{background:#f3f3f3}.kal tr.kal-gap td{height:14px;border-left:0;border-right:0;background:#fff;cursor:default}.kal tr.kal-hcz td,.kal tr.kal-hcz th{background:#7ff7f7}.kal tr.kal-hit td,.kal tr.kal-hit th{background:#a4c2e8}.kal tr td.kal-m{background:#7cf55a}.kal tbody th .kal-wk{display:inline-block;width:1.6em;font-weight:700}.kal tr.kal-we{opacity:.6}.kal-md.kal-hcz{background:#7ff7f7}.kal-md.kal-hit{background:#a4c2e8}.kal tr.kal-now th{background:var(--ink,#111);color:#fff}.kal-e{all:unset;display:block;cursor:pointer;padding:1px 0;line-height:1.35}.kal-e:hover{text-decoration:underline}.kal-e:focus-visible{outline:2px solid #111}.kal-e.k-montaz{font-weight:600}.kal-mob{display:none}.kal tr.kal-month th{background:#fff;font-size:20px;font-weight:700;text-transform:none;letter-spacing:0;padding:22px 6px 8px;border-left:0;border-right:0;text-align:left}.kal-mmonth{margin:22px 0 6px;font-size:20px}.kal-nav{position:sticky;top:0;z-index:3;background:var(--bg,#fff);padding:6px 0}.kal-more{margin:10px 0}.kal-log{list-style:none;padding:0;margin:0;max-height:60vh;overflow:auto;font-size:13px}.kal-log li{padding:6px 0;border-bottom:1px solid var(--line,#ddd)}.kal-log small{color:#777}@media (max-width:760px){.kal-wrap{display:none}.kal-mob{display:block}.kal-md{border-bottom:1px solid var(--line,#ddd);padding:8px 0}.kal-md.kal-now .kal-mh{background:var(--ink,#111);color:#fff}.kal-mh{all:unset;display:flex;justify-content:space-between;width:100%;box-sizing:border-box;font-weight:600;padding:4px 6px;cursor:pointer}.kal-mi{padding:2px 6px}.kal-mi small{display:block;color:#777;font-size:11px;text-transform:uppercase;letter-spacing:.04em}.kal-mi .kal-e{padding:3px 0}.kal-none{color:#aaa}.shead{flex-wrap:wrap;gap:6px}}";
   document.head.appendChild(css);
   const tabs = document.querySelector(".tabs"), tools = tabs && tabs.querySelector(".tools");
   let kb = document.getElementById("t-kal");
@@ -120,6 +148,9 @@
     const sub = document.getElementById("subtabs"); if (sub) sub.style.display = "none";
     $("#title").textContent = "Kalendář showhouse a montáží";
     $("#add").hidden = true;
+    const keepY = window.scrollY, k = K();
     $("#list").innerHTML = renderKal();
+    if (k.all && k.jump) { const j = k.jump; k.jump = null; setTimeout(() => { if (j === "today") { if (!scrollToId("today")) scrollToId(thisM()); } else goMonth(j); }, 0); }
+    else window.scrollTo(0, keepY);
   });
 })();
