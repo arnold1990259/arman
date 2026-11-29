@@ -74,7 +74,7 @@
   }
 
   const mobile = () => window.matchMedia("(max-width:760px)").matches;
-  function scrollToId(id) { const el = document.getElementById((mobile() ? "kalm-" : "kal-") + id); if (el) window.scrollTo({top: el.getBoundingClientRect().top + window.scrollY - 70, behavior: "smooth"}); return !!el; }
+  function scrollToId(id) { const el = document.getElementById((mobile() ? "kalm-" : "kal-") + id); if (el) window.scrollTo({top: el.getBoundingClientRect().top + window.scrollY - 70}); return !!el; }
   function visibleMonth() {   // měsíc, jehož nadpis je naposledy nad horním okrajem okna
     let cur = K().from;
     document.querySelectorAll(mobile() ? ".kal-mmonth" : ".kal-month").forEach(h => { if (h.getBoundingClientRect().top < 120) cur = h.id.replace(/^kalm?-/, ""); });
