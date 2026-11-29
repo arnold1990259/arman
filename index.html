@@ -60,7 +60,7 @@ input,select,textarea{font:inherit;font-size:16px;color:var(--ink);background:va
 textarea{min-height:76px;resize:vertical}
 .search{width:min(320px,100%)}
 .list{border-top:1px solid var(--line)}
-.row{display:grid;grid-template-columns:minmax(0,2.2fr) minmax(0,1fr) 7.5em 9em 3.2em;gap:12px;align-items:center;padding:12px 4px;border-bottom:1px solid var(--line);cursor:pointer}
+.row{display:grid;grid-template-columns:minmax(0,2.2fr) minmax(0,1fr) 7.5em 9em 3.2em;gap:12px;align-items:center;padding:12px 4px;border-bottom:1px solid var(--line);cursor:pointer}@media(min-width:721px){.row.zisr{grid-template-columns:minmax(0,2.2fr) minmax(0,1fr) 10em 7.5em 9em 3.2em}}
 .row:hover{background:var(--pane)}
 .row .nm{font-weight:600}
 .row .sub{font-size:13px;color:var(--mut);overflow-wrap:anywhere}
@@ -204,6 +204,7 @@ async function load() {
     if (!sb || (d.me && d.me.role === "vedeni")) {
       try { state.fak = await rpc("app_invoices"); } catch (e) { state.fak = null; }
       try { state.zis = await rpc("app_profit"); } catch (e) { state.zis = null; }
+      try { state.arw = Object.fromEntries((await rpc("app_arch_rewards") || []).map(r => [r.id, r])); } catch (e) { state.arw = {}; }
       try { state.pro = await rpc("app_sales_overview"); } catch (e) { state.pro = null; }
       try { state.some = await rpc("app_social_posts") || []; state.nl = await rpc("app_newsletters") || []; } catch (e) { state.some = null; state.nl = null; }
     }
@@ -338,6 +339,15 @@ function editFak(id) {
 }
 
 const yearOf = n => { const x = +String(n).slice(1); return x >= 8017 ? "2026" : x >= 7837 ? "2025" : x >= 7700 ? "2024" : x >= 7530 ? "2023" : "do 2022"; };
+// odměna interní architektky: 5 % z LAGO a 4 % z ostatních doplňků, vždy po slevě a skontu, bez DPH, bez dopravy a montáže
+function arwCell(z) {
+  const r = (state.arw || {})[z.id];
+  if (!r) return '<div class="codm sub"></div>';
+  if (!r.has_fa || (r.lago == null && r.dopl == null)) return '<div class="codm sub" title="Výpočet z vydané faktury – faktura zatím v ARMANu není">odměna ' + esc(r.kdo) + "<br>čeká na fakturu" + (r.numbers != null ? "<br>přehled " + esc(kc(r.numbers)) : "") + "</div>";
+  const calc = Math.round((+r.lago || 0) * 0.05 + (+r.dopl || 0) * 0.04), num = r.numbers != null ? +r.numbers : null, diff = num == null ? null : Math.round(num - calc);
+  const t = "LAGO po slevě a skontu " + kc(r.lago) + " × 5 %\nostatní doplňky " + kc(r.dopl) + " × 4 %\n\n" + (r.det || []).map(d => d.fa + ": " + d.t + " " + kc(d.z) + " [" + ({lago: "LAGO", dopl: "doplňky", dm: "doprava/montáž – bez odměny", skonto: "skonto"}[d.k] || d.k) + "]").join("\n") + (/,/.test(r.kdo) ? "\n\nodměna je společná – rozdělení zkontrolujte" : "");
+  return '<div class="codm sub" title="' + esc(t) + '">odměna ' + esc(r.kdo) + "<br><b>" + esc(kc(calc)) + "</b>" + (num == null ? "" : Math.abs(diff) <= 1 ? '<br><span style="color:#5a8a1f">přehled sedí</span>' : '<br><span style="color:var(--warn)">přehled ' + esc(kc(num)) + " (" + (diff > 0 ? "+" : "") + esc(kc(diff)) + ")</span>") + "</div>";
+}
 function renderZis() {
   const all = (state.zis || []).filter(z => match(z, ["number", "client", "spec", "odmena_kdo"]));
   const f = state.zf || {}, years = ["vše", "2026", "2025", "2024", "2023", "do 2022"];
@@ -355,10 +365,11 @@ function renderZis() {
   return out + ls.slice(0, 300).map(z => {
     const miss = (z.chybi || []).length ? ' <span class="chip ai" title="Chybí: ' + esc(z.chybi.join(", ")) + '">chybí ' + esc(z.chybi.join(", ")) + "</span>" : "";
     const low = z.pct != null && +z.pct < 20;
-    return '<div class="row" tabindex="0" data-zis="' + esc(z.id) + '"><div><div class="nm">' + esc(z.number) + " · " + esc(z.client || "") + miss + '</div><div class="sub">' + esc((z.spec || "").slice(0, 90)) + (z.odmena_kdo ? " · odměna " + esc(z.odmena_kdo) : "") + "</div></div>"
+    return '<div class="row zisr" tabindex="0" data-zis="' + esc(z.id) + '"><div><div class="nm">' + esc(z.number) + " · " + esc(z.client || "") + miss + '</div><div class="sub">' + esc((z.spec || "").slice(0, 90)) + (z.odmena_kdo ? " · odměna " + esc(z.odmena_kdo) : "") + "</div></div>"
       + '<div class="c2 sub">' + (z.trzba != null ? "příjem " + esc(kc(z.trzba_po)) + ((+z.sleva || +z.skonto) ? " (po slevě/skontu)" : "") : z.jen_zisk ? "jen zisk" : "") + (z.nakup_eur != null ? "<br>nákup " + esc(Math.round(z.nakup_eur).toLocaleString("cs-CZ")) + " EUR" : "")
         + ((+z.odmena || +z.provize) ? "<br>odměny/provize " + esc(kc((+z.odmena || 0) + (+z.provize || 0))) : "")
         + (z.dm_trzba != null || z.dm_naklad != null ? '<br><span' + (z.dm_ztrata ? ' style="color:var(--warn)"' : "") + ">montáž " + esc(z.dm_trzba != null ? kc(z.dm_trzba) : "?") + " / nákl. " + esc(z.dm_naklad != null ? kc(z.dm_naklad) : "?") + "</span>" : "") + "</div>"
+      + arwCell(z)
       + '<div class="c3"><span class="due' + (low ? " late" : "") + '">' + esc(pct(z.pct)) + '</span></div><div class="c4 num"><b>' + esc(kc(z.zisk)) + '</b></div><div class="sub">' + (z.source === "prehled" ? "přehled" : z.source === "rucne" ? "ručně" : "systém") + "</div></div>";
   }).join("") + (ls.length > 300 ? '<div class="empty">Zobrazeno 300 z ' + ls.length + ". Zužte výběr rokem nebo hledáním.</div>" : "");
 }
