@@ -57,6 +57,7 @@
       + fld("Kontakt / adresa", inp("z-ct", o.client_contact || ""))
       + fld("Zvýraznění", '<select id="z-hl">' + opt(HL, o.highlight || "") + "</select>")
       + fld("Období (nadpis skupiny)", inp("z-per", o.sheet_period || ""))
+      + fld("Termín dodání", '<label style="display:flex;gap:8px;align-items:center;font-weight:500"><input type="checkbox" id="z-nd"' + (o.no_delivery ? " checked" : "") + '> bez termínu dodání (např. kauce za návrh)</label>')
       + (o.updated_by_name ? '<p class="sub full">Naposledy upravil(a): ' + esc(o.updated_by_name) + ", " + esc(new Date(o.updated_at).toLocaleString("cs-CZ")) + "</p>" : "")
       + '<div class="acts">' + (id ? '<button type="button" class="btn" id="z-hist">Historie změn</button><button type="button" class="btn" id="z-costs">Náklady a protokol</button>' : "")
       + '<button type="button" class="btn" id="x">Zavřít</button><button type="button" class="btn dark" id="save">Uložit</button></div>';
@@ -69,14 +70,14 @@
       const v = {number: id ? o.number : $("#z-num").value.trim(), client_label: $("#z-cl").value, bracket_note: $("#z-br").value, spec: $("#z-spec").value,
         loading_weeks: $("#z-wk").value, status: $("#z-st").value, oc_lines: parseOc($("#z-oc").value),
         notes: $("#z-no").value.split("\n").map(s => s.trim()).filter(Boolean).join(" | "), client_contact: $("#z-ct").value,
-        highlight: $("#z-hl").value, sheet_period: $("#z-per").value};
+        highlight: $("#z-hl").value, sheet_period: $("#z-per").value, no_delivery: $("#z-nd").checked};
       if (!v.client_label.trim()) { msg("Vyplňte klienta."); return; }
       try { await rpc("app_save_order", {p_id: id || null, v}); $("#dlg").close(); msg("Uloženo."); await A.load(); } catch (e) { msg("Uložení se nepovedlo: " + (e.message || e)); }
     };
     if (!$("#dlg").open) $("#dlg").showModal();
   }
 
-  const FN = {client_label: "klient", bracket_note: "v závorce", spec: "specifikace", loading_weeks: "nakládka", status: "stav", oc_lines: "OC / balení", notes: "poznámka", client_contact: "kontakt", highlight: "zvýraznění", sheet_period: "období", lago_oc_refs: null, packages_note: null};
+  const FN = {client_label: "klient", bracket_note: "v závorce", spec: "specifikace", loading_weeks: "nakládka", status: "stav", oc_lines: "OC / balení", notes: "poznámka", client_contact: "kontakt", highlight: "zvýraznění", sheet_period: "období", no_delivery: "bez termínu dodání", lago_oc_refs: null, packages_note: null};
   async function showHist(o) {
     let rows = [];
     try { rows = await rpc("app_order_log", {p_order: o.id}) || []; } catch (e) { msg("Historii se nepodařilo načíst: " + (e.message || e)); return; }
