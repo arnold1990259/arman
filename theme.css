@@ -86,3 +86,4 @@ form.ed h2{font-weight:500}
 .st.on,.st[aria-pressed=true]{background:#111!important;color:#fff!important}
 .st b{font-size:17px!important}
 .kal tr.kal-now th{background:#d9213a!important;color:#fff!important}.kal tr.kal-now th span,.kal tr.kal-now th b{color:#fff!important}.kal tr.kal-now th .kal-dnes{color:#d9213a!important;background:#fff!important;padding:0 5px;border-radius:4px;font-style:normal}
+.zk tr.zk-o td.zk-supall,.zk td.zk-supall{background:#cde6ad!important}.zk-allok{font-size:11px;font-weight:600;color:#2f5d0a;margin-bottom:2px;white-space:nowrap}
