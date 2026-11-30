@@ -215,6 +215,44 @@
     $("#add").hidden = true;
     $("#list").innerHTML = renderVp(true);
   });
+  // záložka Vybavení (příslušenství, doplňky Air Villa I – soupis zima 2026) za Výprodejem; nákup jen vedení (30. 11. 2026)
+  let eq = null, eqLoading = false;
+  async function loadEq() {
+    if (eqLoading) return; eqLoading = true;
+    try {
+      const r = await A.sb.from("showhouse_equipment").select("*").order("pos"); if (r.error) throw r.error;
+      eq = r.data || [];
+      if (ved()) { const c = await A.sb.from("showhouse_equipment_costs").select("item_id,nc_czk"); const m = Object.fromEntries((c.data || []).map(x => [x.item_id, x.nc_czk])); eq.forEach(i => { i.nc = m[i.id]; }); }
+    } catch (e) { eq = []; msg("Vybavení se nepodařilo načíst: " + (e.message || e)); }
+    eqLoading = false; if (state.tab === "vyb") A.render();
+  }
+  function renderEq() {
+    if (!eq) { loadEq(); return '<div class="empty">Načítám…</div>'; }
+    const v = ved(), sum = eq.reduce((a, i) => a + (+i.price_czk || 0), 0), nsum = eq.reduce((a, i) => a + (+i.nc || 0), 0);
+    let out = "", sec = null, grp;
+    const head = '<tr class="shc-h"><th>Produkt</th><th>Rozměry / typ</th><th>Barvy / provedení</th><th class="r">Cena bez DPH</th>' + (v ? '<th class="r">Nákup</th>' : "") + "</tr>";
+    for (const i of eq) {
+      if (i.section !== sec) { if (sec !== null) out += "</tbody></table>"; sec = i.section; grp = undefined; out += '<h2 class="shc-floor">' + esc(sec) + '</h2><table class="shc"><thead>' + head + "</thead><tbody>"; }
+      if (i.grp !== grp) { grp = i.grp; if (grp) out += '<tr class="shc-room"><td colspan="' + (v ? 5 : 4) + '">' + esc(grp) + "</td></tr>"; }
+      out += '<tr class="shc-r"><td>' + esc(i.name || "") + (i.note ? ' <span class="sub">' + esc(i.note) + "</span>" : "") + "</td><td>" + esc(i.dims || "") + "</td><td>" + esc(i.finish || "") + '</td><td class="r">' + kc(i.price_czk) + "</td>" + (v ? '<td class="r">' + (i.nc != null ? kc(i.nc) : "–") + "</td>" : "") + "</tr>";
+    }
+    if (sec !== null) out += "</tbody></table>";
+    return '<div class="shead"><span class="sub">Příslušenství a doplňky (Air Villa I) · ' + eq.length + " položek · celkem " + esc(kc(sum)) + " bez DPH" + (v ? " · nákup " + esc(kc(nsum)) : "") + "</span></div>"
+      + '<p class="sub" style="margin:0 0 8px">Ze soupisu zima 2026 (list „AV I vybavení“), ceny bez DPH.</p><div class="shc-wrap">' + out + "</div>";
+  }
+  let eb = document.getElementById("t-vyb");
+  if (vb && !eb) { eb = document.createElement("button"); eb.setAttribute("role", "tab"); eb.id = "t-vyb"; eb.setAttribute("aria-selected", "false"); eb.textContent = "Vybavení"; vb.after(eb); }
+  if (eb) eb.onclick = () => { state.tab = "vyb"; A.render(); };
+  (window.ARMAN_POST = window.ARMAN_POST || []).push(() => {
+    const on = state.tab === "vyb", t = document.getElementById("t-vyb");
+    if (t) { t.setAttribute("aria-selected", on); t.style.display = (state.sec || "lago") === "lago" ? "" : "none"; }
+    if (!on) return;
+    document.querySelectorAll('.tabs [role=tab]:not(#t-vyb)').forEach(x => x.setAttribute("aria-selected", "false"));
+    const sub = document.getElementById("subtabs"); if (sub) sub.style.display = "none";
+    $("#title").textContent = "Vybavení – příslušenství a doplňky";
+    $("#add").hidden = true;
+    $("#list").innerHTML = renderEq();
+  });
   const css = document.createElement("style");
   css.textContent = ".shc-wrap{overflow-x:auto}.shc-floor{font-weight:400;font-size:26px;margin:22px 0 8px}table.shc{width:100%;border-collapse:collapse;font-size:13px;margin-bottom:10px}"
     + ".shc th{font-weight:400!important;font-size:10px;letter-spacing:.14em;text-transform:uppercase;text-align:left;border-bottom:1px solid #111;padding:6px 6px}.shc td{padding:5px 6px;border-bottom:1px solid #e3e3e3;vertical-align:top}"
