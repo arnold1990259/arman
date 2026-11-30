@@ -17,7 +17,7 @@
   async function load() {
     if (loading) return; loading = true;
     try { items = await rpc("app_showhouse_pricelist", {}) || []; } catch (e) { items = []; msg("Ceník showhouse se nepodařilo načíst: " + (e.message || e)); }
-    loading = false; if (state.tab === "show") A.render();
+    loading = false; if (state.tab === "show" || state.tab === "vyp") A.render();
   }
 
   function table(rows, forPrint) {
@@ -99,11 +99,11 @@
 
   window.__renderShow = () => (state.shf || "cenik") === "cenik" ? render() : state.shf === "vyprodej" ? renderVp() : null;
   // výprodej: položky z ceníku LAGO showhouse Praha se slevou, ceny bez DPH (30. 11. 2026)
-  function renderVp() {
+  function renderVp(own) {
     if (!items) { load(); return '<div class="empty">Načítám…</div>'; }
     const vp = items.filter(i => i.sale_price_czk != null && i.status !== "stazeno" && i.status !== "prodano");
     const sum = vp.reduce((a, i) => a + (+i.sale_price_czk || 0), 0);
-    return '<div class="shead">' + sel() + '<span class="sub">' + vp.length + " položek ve výprodeji · po slevě celkem " + esc(kc(sum)) + ' bez DPH</span><button type="button" class="btn dark" id="vp-pdf">Výprodej PDF</button></div>'
+    return '<div class="shead">' + (own ? "" : sel()) + '<span class="sub">' + vp.length + " položek ve výprodeji · po slevě celkem " + esc(kc(sum)) + ' bez DPH</span><button type="button" class="btn dark" id="vp-pdf">Výprodej PDF</button></div>'
       + '<p class="sub" style="margin:0 0 8px">Údaje a plné ceny z ceníku LAGO showhouse Praha, ceny bez DPH. Slevu a cenu po slevě měníte kliknutím na řádek (i v přehledu „vystavené“). Rezervace jsou podbarvené žlutě.</p>'
       + (vp.length ? '<div class="shc-wrap">' + table(vp) + "</div>" : '<div class="empty">Ve výprodeji teď nic není.</div>');
   }
@@ -121,13 +121,31 @@
     w.document.close();
   }
   document.addEventListener("click", e => {
-    if (state.tab !== "show") return;
+    if (state.tab !== "show" && state.tab !== "vyp") return;
     const r = e.target.closest("[data-shc]"); if (r) { edit(r.dataset.shc); return; }
     if (e.target.id === "shc-new") edit(null);
     if (e.target.id === "shc-pdf") pdf();
     if (e.target.id === "vp-pdf") vpPdf();
   });
   document.addEventListener("change", e => { if (e.target.id === "shf") { state.shf = e.target.value; A.render(); } }, true);
+  // samostatná záložka Výprodej za Showhouse (30. 11. 2026)
+  const tabsEl = document.querySelector(".tabs"), shb = document.getElementById("t-show");
+  let vb = document.getElementById("t-vyp");
+  if (tabsEl && shb && !vb) {
+    vb = document.createElement("button"); vb.setAttribute("role", "tab"); vb.id = "t-vyp"; vb.setAttribute("aria-selected", "false"); vb.textContent = "Výprodej";
+    shb.after(vb);
+  }
+  if (vb) vb.onclick = () => { state.tab = "vyp"; A.render(); };
+  (window.ARMAN_POST = window.ARMAN_POST || []).push(() => {
+    const on = state.tab === "vyp", t = document.getElementById("t-vyp");
+    if (t) { t.setAttribute("aria-selected", on); t.style.display = (state.sec || "lago") === "lago" ? "" : "none"; }
+    if (!on) return;
+    document.querySelectorAll('.tabs [role=tab]:not(#t-vyp)').forEach(x => x.setAttribute("aria-selected", "false"));
+    const sub = document.getElementById("subtabs"); if (sub) sub.style.display = "none";
+    $("#title").textContent = "Výprodej – LAGO showhouse Praha";
+    $("#add").hidden = true;
+    $("#list").innerHTML = renderVp(true);
+  });
   const css = document.createElement("style");
   css.textContent = ".shc-wrap{overflow-x:auto}.shc-floor{font-weight:400;font-size:26px;margin:22px 0 8px}table.shc{width:100%;border-collapse:collapse;font-size:13px;margin-bottom:10px}"
     + ".shc th{font-weight:400!important;font-size:10px;letter-spacing:.14em;text-transform:uppercase;text-align:left;border-bottom:1px solid #111;padding:6px 6px}.shc td{padding:5px 6px;border-bottom:1px solid #e3e3e3;vertical-align:top}"
