@@ -98,6 +98,7 @@ header h1 .app{font-weight:700;letter-spacing:.08em;margin-right:.5em}
 .nologin .tabs,.nologin .secs,.nologin .tools,.nologin #funnel,.nologin #figs{display:none!important}
 /* jemnější písmo v obsahu (30.11.2026): Helvetica Neue místo LAGO Sans Medium, tučné jen polotučně */
 #list,#list *,#dlg,#dlg *,.subtabs,.subtabs *{font-family:"Helvetica Neue",Helvetica,Arial,sans-serif!important;font-weight:400}#list b,#list strong,#list th,#list .nm,#dlg h2,#dlg b,#list .num b{font-weight:500!important}
+.row.lf-termin{box-shadow:inset 4px 0 0 #5a8a1f;background:#f1f8ea}.row.lf-bez_terminu{box-shadow:inset 4px 0 0 #e0b400;background:#fffbe8}.row.lf-neozyvat{box-shadow:inset 4px 0 0 #aaa;background:#f3f3f3;color:#888}.lf-bar .lf-termin{border-left:4px solid #5a8a1f}.lf-bar .lf-bez_terminu{border-left:4px solid #e0b400}.lf-bar .lf-neozyvat{border-left:4px solid #aaa}
 </style>
 </head>
 <body>
@@ -242,12 +243,17 @@ function match(o, keys) { const q = state.q.trim().toLowerCase(); return !q || k
 function renderLeads() {
   const t = today();
   let ls = state.leads.filter(l => (state.stage ? l.stage === state.stage : ACTIVE.includes(l.stage)) && match(l, ["name", "products", "architect_label", "arch_name", "contact", "notes", "next_step"]));
-  const key = l => l.next_step_date ? pd(l.next_step_date) - t : (l.last_contact ? 1e12 + (t - pd(l.last_contact)) * -1 : 2e12);
-  ls.sort((a, b) => key(a) - key(b) || (+b.estimate_czk || 0) - (+a.estimate_czk || 0));
-  if (!ls.length) return '<div class="empty">Žádný případ v tomto výběru.</div>';
-  return ls.map(l => {
+  // 3 kategorie (30.11.2026): ozvat se s termínem (připomínka) / ozvat se bez termínu / neozývat se; řazeno od nejaktuálnějšího
+  const FU = {termin: "ozvat se – s termínem", bez_terminu: "ozvat se – bez termínu", neozyvat: "neozývat se"};
+  const cnt = k => ls.filter(l => (l.followup || "bez_terminu") === k).length;
+  const fbar = '<div class="funnel lf-bar">' + [["", "vše (" + ls.length + ")"], ...Object.entries(FU).map(([k, n]) => [k, n + " (" + cnt(k) + ")"])].map(([k, n]) => '<button class="st lf-' + (k || "all") + '" data-lfu="' + k + '" aria-pressed="' + ((state.lfu || "") === k) + '">' + esc(n) + "</button>").join("") + "</div>";
+  if (state.lfu) ls = ls.filter(l => (l.followup || "bez_terminu") === state.lfu);
+  const recent = l => Math.max(l.last_contact ? +pd(l.last_contact) : 0, l.created_at ? +new Date(l.created_at) : 0);
+  ls.sort((a, b) => recent(b) - recent(a) || (+b.estimate_czk || 0) - (+a.estimate_czk || 0));
+  if (!ls.length) return fbar + '<div class="empty">Žádný případ v tomto výběru.</div>';
+  return fbar + ls.map(l => {
     const ns = l.next_step_date ? '<span class="due ' + dueClass(l.next_step_date) + '">' + esc(cz(l.next_step_date)) + "</span>" : '<span class="due">' + (l.last_contact ? "kontakt " + esc(cz(l.last_contact)) : esc(l.last_contact_text || "bez kontaktu")) + "</span>";
-    return '<div class="row" tabindex="0" data-lead="' + esc(l.id) + '"><div><div class="nm">' + esc(l.name) + sgChip(l.id) + '</div><div class="sub">' + esc(l.products || "") + ((l.arch_name || l.architect_label) ? " · " + esc(l.arch_name || l.architect_label) : "") + '</div></div><div class="c2 sub">' + esc(l.next_step || SL[l.stage]) + (l.owner ? ' <span class="chip">' + esc(l.owner) + "</span>" : "") + '</div><div class="c3">' + ns + '</div><div class="c4 num">' + esc(kc(l.estimate_czk)) + '</div><div><span class="ch' + (l.chance ? "" : " none") + '">' + esc(l.chance || "?") + "</span></div></div>";
+    return '<div class="row lf-' + esc(l.followup || "bez_terminu") + '" tabindex="0" data-lead="' + esc(l.id) + '" title="' + esc(FU[l.followup || "bez_terminu"]) + '"><div><div class="nm">' + esc(l.name) + sgChip(l.id) + '</div><div class="sub">' + esc(l.products || "") + ((l.arch_name || l.architect_label) ? " · " + esc(l.arch_name || l.architect_label) : "") + '</div></div><div class="c2 sub">' + esc(l.next_step || SL[l.stage]) + (l.owner ? ' <span class="chip">' + esc(l.owner) + "</span>" : "") + '</div><div class="c3">' + ns + '</div><div class="c4 num">' + esc(kc(l.estimate_czk)) + '</div><div><span class="ch' + (l.chance ? "" : " none") + '">' + esc(l.chance || "?") + "</span></div></div>";
   }).join("");
 }
 
@@ -425,6 +431,7 @@ function editLead(id) {
     + fld("Architekt", '<select id="f-arch">' + opt([["", "–"], ...state.arch.map(a => [a.id, a.name])], l.referrer_org_id) + "</select>")
     + fld("Poslední kontakt", inp("f-last", l.last_contact, "date"))
     + fld("Kdo má na starosti", '<select id="f-owner">' + opt(OWNERS.map(o => [o, o || "–"]), l.owner || "") + "</select>")
+    + fld("Ozvat se", '<select id="f-fu">' + opt([["termin", "ozvat se a nabídnout termín (připomenu)"], ["bez_terminu", "ozvat se – bez termínu"], ["neozyvat", "neozývat se"]], l.followup || "bez_terminu") + "</select>")
     + fld("Další krok", inp("f-next", l.next_step))
     + fld("Termín dalšího kroku", inp("f-nextd", l.next_step_date, "date"))
     + fld("Předpokládaná realizace", inp("f-real", l.expected_realization))
@@ -439,7 +446,8 @@ function editLead(id) {
   $("#save").onclick = async () => {
     const name = $("#f-name").value.trim(); if (!name) { msg("Vyplňte jméno klienta."); return; }
     const nv = x => (x === "" || x == null || isNaN(+String(x).replace(/\s/g, ""))) ? "" : String(+String(x).replace(/\s/g, ""));
-    const v = {name, products: $("#f-products").value, stage: $("#f-stage").value, chance: ch || "", estimate_czk: nv($("#f-est").value), referrer_org_id: $("#f-arch").value, last_contact: $("#f-last").value, owner: $("#f-owner").value, next_step: $("#f-next").value, next_step_date: $("#f-nextd").value, expected_realization: $("#f-real").value, contact: $("#f-contact").value, notes: $("#f-notes").value, order_no: $("#f-order").value};
+    const v = {name, products: $("#f-products").value, stage: $("#f-stage").value, chance: ch || "", estimate_czk: nv($("#f-est").value), referrer_org_id: $("#f-arch").value, last_contact: $("#f-last").value, owner: $("#f-owner").value, next_step: $("#f-next").value, next_step_date: $("#f-nextd").value, expected_realization: $("#f-real").value, contact: $("#f-contact").value, notes: $("#f-notes").value, order_no: $("#f-order").value, followup: $("#f-fu").value};
+    if (v.followup === "termin" && !v.next_step_date) { msg("U „ozvat se a nabídnout termín“ vyplňte termín dalšího kroku – v ten den připomenu."); return; }
     try { await rpc("app_save_lead", {p_id: l.id || null, v}); $("#dlg").close(); msg("Uloženo."); await load(); } catch (e) { msg("Uložení se nepovedlo: " + (e.message || e)); }
   };
   $("#dlg").showModal();
@@ -819,6 +827,7 @@ $("#list").onclick = async e => {
   const sm = e.target.closest("[data-som]"); if (sm) { const f = state.sof || {}; const d = f.m ? new Date(f.m + "-01T00:00:00") : new Date(); d.setDate(1); d.setMonth(d.getMonth() + (+sm.dataset.som)); state.sof = {...f, m: d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0")}; render(); return; }
   const mk = e.target.closest("[data-mk]"); if (mk) { const [k, id] = mk.dataset.mk.split(":"); k === "nl" ? editNl(id) : editSome(id); return; }
   const fk = e.target.closest("[data-fak]"); if (fk) { editFak(fk.dataset.fak); return; }
+  const lfu = e.target.closest("[data-lfu]"); if (lfu) { state.lfu = lfu.dataset.lfu; render(); return; }
   const zy = e.target.closest("[data-zy]"); if (zy) { state.zf = {...(state.zf || {}), y: zy.dataset.zy}; render(); return; }
   const zi = e.target.closest("[data-zinc]"); if (zi) { state.zf = {...(state.zf || {}), inc: !(state.zf || {}).inc}; render(); return; }
   const zr = e.target.closest("[data-zis]"); if (zr) { editZis(zr.dataset.zis); return; }
