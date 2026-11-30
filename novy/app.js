@@ -208,9 +208,9 @@ function viewKarta(id) {
 }
 
 /* ---------- vložené části z původního ARMANu ---------- */
-const frame = (tab, extra) => '<iframe class="frame" src="../?embed=' + encodeURIComponent(tab) + (extra || "") + '&v=' + BUILD + '" title="ARMAN"></iframe>';
+const frame = (tab, extra) => '<div class="fwrap"><div class="floading">Načítám…</div><iframe class="frame" onload="setTimeout(()=>this.previousElementSibling&&this.previousElementSibling.remove(),2500)" src="../?embed=' + encodeURIComponent(tab) + (extra || "") + '&v=' + BUILD + '" title="ARMAN"></iframe></div>';
 function openDlg(title, tab, extra) {
-  $("#dlg-body").innerHTML = '<div class="dlg-h"><b>' + esc(title) + '</b><button class="btn" id="dlg-x">Zavřít</button></div><div class="dlg-c">' + frame(tab, extra).replace('class="frame"', "") + "</div>";
+  $("#dlg-body").innerHTML = '<div class="dlg-h"><b>' + esc(title) + '</b><button class="btn" id="dlg-x">Zavřít</button></div><div class="dlg-c">' + frame(tab, extra).replace('class="frame"', 'style="width:100%;height:100%;border:0"').replace('class="fwrap"', 'class="fwrap" style="height:100%"') + "</div>";
   $("#dlg-x").onclick = () => { $("#dlg").close(); refresh(); };
   $("#dlg").showModal();
 }
