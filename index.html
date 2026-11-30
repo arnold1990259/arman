@@ -936,6 +936,12 @@ function setPassword() {
 </script>
 <script src="kalendar.js?v=19"></script>
 <script src="prodeje.js?v=2"></script><script src="zakazky.js?v=26"></script><script src="sekce.js?v=2"></script><script src="showhouse.js?v=14"></script><script src="zajemci.js"></script>
+<script>
+/* vložení do nového ARMANu (…/novy/): ?embed=<záložka> – bez hlavičky a záložek, jen obsah (30.11.2026) */
+(()=>{const q=new URLSearchParams(location.search),e=q.get("embed");if(!e)return;document.documentElement.classList.add("embed");
+ const st=document.createElement("style");st.textContent="html.embed header,html.embed .secs,html.embed .tabs>button,html.embed #funnel,html.embed #figs,html.embed .note{display:none!important}html.embed .tabs{position:static!important;border:0!important;padding:0!important;background:none!important;margin:0 0 8px!important}html.embed .tabs .tools{border:0!important;padding:0!important;margin:0!important}html.embed .tools button:not(#add){display:none!important}html.embed .tools select{display:none!important}html.embed body{background:#fff}html.embed .wrap{max-width:none;padding:8px 4px 24px}";document.head.appendChild(st);
+ let n=0;const iv=setInterval(()=>{const A=window.ARMAN;if(A&&A.state&&A.state.me){const b=document.getElementById("t-"+e);if(b){b.click();clearInterval(iv);const o=q.get("open"),k=q.get("act");if(o&&k==="costs"&&window.__editOrderCosts)setTimeout(()=>window.__editOrderCosts(o),400);if(o&&k==="protokol"&&window.__protocol)setTimeout(()=>window.__protocol(o),400);}}if(++n>80)clearInterval(iv);},250);})();
+</script>
 <link rel="stylesheet" href="theme.css?v=6">
 <script>
 /* písmo LAGO Sans z databáze (soubory písma nejsou ve veřejném repozitáři) */
