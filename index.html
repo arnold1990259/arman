@@ -899,6 +899,17 @@ function setPassword() {
   $(".tools").appendChild(out);
   const pwb = document.createElement("button"); pwb.className = "btn"; pwb.textContent = "Nastavit heslo"; pwb.onclick = () => { document.querySelectorAll(".tabs [role=tab]").forEach(t => t.setAttribute("aria-selected", "false")); setPassword(); };
   $(".tools").insertBefore(pwb, out);
+  // „Zpracovat poštu teď“ – spustí automat (stáhne nové e-maily, potvrzenky, faktury, objednávky) – 30.11.2026
+  const runb = document.createElement("button"); runb.className = "btn"; runb.textContent = "Zpracovat poštu teď"; runb.title = "Automat jinak běží sám každou hodinu (všední dny 7–19 h)";
+  runb.onclick = async () => {
+    runb.disabled = true; runb.textContent = "Spouštím…";
+    try { const {data, error} = await sb.functions.invoke("spust-automat", {method: "POST"});
+      let m = data && data.msg; if (error) { try { m = (await error.context.json()).msg; } catch (e) { m = m || ("Nepovedlo se: " + error.message); } }
+      msg(m || "Hotovo.");
+    } catch (e) { msg("Nepovedlo se: " + (e.message || e)); }
+    runb.disabled = false; runb.textContent = "Zpracovat poštu teď";
+  };
+  $(".tools").insertBefore(runb, pwb);
   try {   // náhled role pro vedení: databáze se chová jako pro zvolenou roli
     const {data: who} = await sb.rpc("app_whoami");
     if (who && who.role === "vedeni") {
