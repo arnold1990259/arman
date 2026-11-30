@@ -407,7 +407,7 @@ function renderBase() {
   $("#add").hidden = !["leads", "loans", "some", "orders"].includes(state.tab);
   $("#add").textContent = state.tab === "orders" ? "Nová zakázka" : state.tab === "loans" ? "Nová zápůjčka" : state.tab === "some" ? "Nový záznam" : "Nový případ";
   renderTop();
-  $("#list").innerHTML = state.tab === "pro" ? window.renderPro() : state.tab === "zis" ? renderZis() : state.tab === "fak" ? renderFak() : state.tab === "nav" ? renderSugg() : state.tab === "leads" ? renderLeads() : state.tab === "loans" ? renderLoans() : state.tab === "inv" ? renderInv() : state.tab === "sales" ? renderSales() : state.tab === "show" ? renderShow() : state.tab === "dod" ? renderDod() : state.tab === "some" ? renderSome() : (window.__renderOrders || renderOrders)();
+  $("#list").innerHTML = state.tab === "pro" ? window.renderPro() : state.tab === "zis" ? renderZis() : state.tab === "fak" ? renderFak() : state.tab === "nav" ? renderSugg() : state.tab === "leads" ? renderLeads() : state.tab === "loans" ? renderLoans() : state.tab === "inv" ? renderInv() : state.tab === "sales" ? renderSales() : state.tab === "show" ? ((window.__renderShow && window.__renderShow()) || renderShow()) : state.tab === "dod" ? renderDod() : state.tab === "some" ? renderSome() : (window.__renderOrders || renderOrders)();
 }
 
 const opt = (list, v) => list.map(([k, n]) => '<option value="' + esc(k) + '"' + (k === (v ?? "") ? " selected" : "") + ">" + esc(n) + "</option>").join("");
@@ -498,7 +498,7 @@ function renderShow() {
     const tot = k => (+i[k] || 0) + (kids[i.id] || []).reduce((b, c) => b + (+c[k] || 0), 0);
     out += '<div class="row"><div><div class="nm">' + esc(i.item_no ? i.item_no + ". " : "") + esc(i.name || "") + '</div><div class="sub">' + esc([i.code, i.dims, i.finish].filter(Boolean).join(" · ")) + (sub ? "<br>+ " + sub : "") + '</div></div><div class="c2 sub">' + esc(i.note || "") + '</div><div class="c3"><span class="chip">' + esc(SST[i.status] || i.status) + '</span></div><div class="c4 num">' + esc(kc(tot("moc_czk"))) + (i.sleva_pct ? '<div class="sub">sleva ' + esc(i.sleva_pct) + " % → " + esc(kc(i.cena_czk)) + "</div>" : "") + (nc ? '<div class="sub">NC ' + esc(kc(tot("nc_czk"))) + "</div>" : "") + "</div></div>";
   }
-  return '<div class="shead"><label>Seznam <select id="shf"><option value="sklad"' + (f === "sklad" ? " selected" : "") + '>sklad (vystaveno)</option><option value="výprodej zbytek"' + (f !== "sklad" ? " selected" : "") + ">výprodej zbytek</option></select></label><span>" + top.length + " položek · neprodáno " + act.length + " · MOC neprodaného " + esc(kc(sum(act, "moc_czk"))) + (nc ? " · NC neprodaného " + esc(kc(sum(act, "nc_czk"))) : "") + " · zdroj: Sheet LAGO store Praha (25. 11. 2026)</span></div>" + (out || '<div class="empty">Nic nenalezeno.</div>');
+  return '<div class="shead"><label>Seznam <select id="shf"><option value="cenik">vystavené (ceník)</option><option value="sklad"' + (f === "sklad" ? " selected" : "") + '>sklad (vystaveno)</option><option value="výprodej zbytek"' + (f !== "sklad" ? " selected" : "") + ">výprodej zbytek</option></select></label><span>" + top.length + " položek · neprodáno " + act.length + " · MOC neprodaného " + esc(kc(sum(act, "moc_czk"))) + (nc ? " · NC neprodaného " + esc(kc(sum(act, "nc_czk"))) : "") + " · zdroj: Sheet LAGO store Praha (25. 11. 2026)</span></div>" + (out || '<div class="empty">Nic nenalezeno.</div>');
 }
 function renderDod() {
   const ds = (state.dod || []).filter(o => match(o, ["name", "note", "terms"]) || (o.persons || []).some(p => match(p, ["name", "email", "phone"])));
@@ -915,6 +915,6 @@ function setPassword() {
 }
 </script>
 <script src="kalendar.js?v=19"></script>
-<script src="prodeje.js?v=2"></script><script src="zakazky.js?v=23"></script><script src="sekce.js?v=2"></script><script src="zajemci.js"></script>
+<script src="prodeje.js?v=2"></script><script src="zakazky.js?v=23"></script><script src="sekce.js?v=2"></script><script src="showhouse.js?v=1"></script><script src="zajemci.js"></script>
 </body>
 </html>
