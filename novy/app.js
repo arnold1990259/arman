@@ -77,7 +77,8 @@ function steps(o) {
   const next = mt.find(m => m.day >= tod), last = mt.filter(m => m.day < tod).pop();
   const missSup = sup.filter(s => !s.delivered);
   const S_ = [];
-  S_.push({k: "obj", n: "Objednávka", st: objs.length ? "ok" : "bad", v: objs.length ? objs.length + "× nahrána" : "chybí", files: objs});
+  const hasOc = oc && (oc.expected || []).length;
+  S_.push({k: "obj", n: "Objednávka", st: objs.length ? "ok" : hasOc ? "na" : "warn", v: objs.length ? objs.length + "× nahrána" : hasOc ? "jen potvrzenka LAGO" : "není nahraná", files: objs});
   S_.push({k: "oc", n: "Potvrzenka LAGO", st: !oc || !(oc.expected || []).length ? (small ? "na" : "warn") : (oc.missing || []).length ? "warn" : "ok",
            v: !oc || !(oc.expected || []).length ? (small ? "bez LAGO" : "zatím není") : (oc.missing || []).length ? "chybí PDF " + oc.missing.join(", ") : "OC " + oc.expected.join(", ")});
   S_.push({k: "ceny", n: "Nákupní ceny", st: !pc ? "na" : pc.ok ? "ok" : "bad", v: !pc ? "–" : pc.ok ? "sedí (" + pc.actual_pct + " %)" : pc.actual_pct + " % místo " + pc.expected_pct + " %"});
@@ -153,7 +154,7 @@ function viewDen() {
   const ts = tasks(), urg = ts.filter(s => s.urgent);
   const kp = urg.map(s => '<button class="kpi ' + (s.items.length ? (s.items.some(i => i.tag && i.tag[0] === "bad") ? "bad" : "warn") : "ok") + '" data-jump="' + s.k + '"><b>' + s.items.length + "</b><span>" + esc(s.h) + "</span></button>").join("");
   const card = s => '<div class="card" id="c-' + s.k + '"><h2>' + esc(s.h) + ' <span class="cnt">' + s.items.length + "</span></h2>"
-    + (s.items.length ? s.items.slice(0, 12).map(i => '<div class="item click" data-go="' + esc(i.go || "") + '"><div class="t">' + (i.tag ? '<span class="tag ' + i.tag[0] + '">' + esc(i.tag[1]) + "</span>" : "") + esc(i.t) + '</div><div class="s">' + esc(i.s || "") + "</div>"
+    + (s.items.length ? s.items.slice(0, 12).map(i => '<div class="item click" data-go="' + esc(i.go || "") + '"><div class="t">' + (i.tag ? '<span class="tag ' + i.tag[0] + '">' + esc(i.tag[1]) + "</span>" : "") + esc(i.t) + '</div><div class="s">' + esc((i.s || "").length > 220 ? i.s.slice(0, 220) + "…" : (i.s || "")) + "</div>"
       + (i.btn ? '<div class="a"><button class="btn sm" data-go="' + esc(i.go) + '">' + esc(i.btn) + "</button></div>" : "") + "</div>").join("") + (s.items.length > 12 ? '<div class="more">… a dalších ' + (s.items.length - 12) + "</div>" : "")
       : '<div class="empty">✓ ' + esc(s.empty) + "</div>") + "</div>";
   const lg = (S.d.log || [])[0];
