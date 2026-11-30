@@ -6,7 +6,7 @@
   const $ = A.$, esc = A.esc, rpc = A.rpc, msg = A.msg, fld = A.fld, inp = A.inp, opt = A.opt;
   const ST = [["k_prodeji", "k prodeji"], ["rezervace", "rezervace"], ["prodano", "prodáno"], ["stazeno", "staženo z ceníku"]];
   const STN = Object.fromEntries(ST);
-  const NOBOLD = /^(XGlass|Wildwood|LED|Display|Weightless|Cinema|Consolle|Niche|Centerpiece|Soft|Slim|Roundy|Glass|Y|U|N\.O\.W\.)$/;
+  const NOBOLD = /^(XGlass|Wildwood|LED|Display|Cinema|Consolle|Niche|Centerpiece|Soft|Slim|Roundy|Glass|Y|U)$/;
   let items = null, loading = false;
   const kc = n => n == null || n === "" ? "" : Math.round(+n).toLocaleString("cs-CZ").replace(/ /g, " ") + " Kč";
   const ved = () => state.me && state.me.role === "vedeni";
