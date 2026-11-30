@@ -85,3 +85,4 @@ form.ed h2{font-weight:500}
 .st:hover{background:#ecece8!important}
 .st.on,.st[aria-pressed=true]{background:#111!important;color:#fff!important}
 .st b{font-size:17px!important}
+.kal tr.kal-now th{background:#d9213a!important;color:#fff!important}.kal tr.kal-now th span,.kal tr.kal-now th b,.kal tr.kal-now th .kal-dnes{color:#fff!important}
