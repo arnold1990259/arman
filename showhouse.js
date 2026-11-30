@@ -97,9 +97,9 @@
     + 'table{width:100%;border-collapse:collapse;table-layout:fixed;font-size:8.4pt;line-height:1.28}col.c1{width:30.8%}col.c2{width:24.6%}col.c3{width:31.4%}col.c4{width:13.2%}'
     + 'th{font-weight:500;font-size:6.9pt;letter-spacing:.16em;text-transform:uppercase;color:#444;text-align:left;padding:4.3mm 0 2.6mm}th.r,td.r{text-align:right}'
     + 'tr.rm td{font-size:7.6pt;letter-spacing:.18em;text-transform:uppercase;color:#111;padding:3.4mm 0 1.4mm;border-bottom:.9pt solid #111}'
-    + 'tr.it td{padding:.85mm 2mm .85mm 0;border-bottom:.35pt solid #d6d6d6;vertical-align:top;color:#3a3a3a}tr.it td:first-child{color:#111}tr.it td.r{padding-right:0;color:#111;font-weight:700;white-space:nowrap}'
+    + 'tr.it td{padding:.75mm 2mm .75mm 0;border-bottom:.35pt solid #d6d6d6;vertical-align:top;color:#3a3a3a}tr.it td:first-child{color:#111}tr.it td.r{padding-right:0;color:#111;font-weight:700;white-space:nowrap}'
     + 'tr.sb td:first-child{padding-left:3.3mm;color:#444}b{font-weight:700}.old{color:#8a8a8a;text-decoration:line-through;font-weight:500}.pct{color:#8a8a8a;font-weight:500}.nt{display:block;color:#666;font-size:7.4pt;margin-top:.4mm}'
-    + '.ft{margin-top:auto;display:flex;justify-content:space-between;font-size:8pt;letter-spacing:.05em;color:#333;padding-top:3mm}.cond{border-top:.5pt solid #111;margin-top:6mm;padding-top:2.2mm;font-size:8.4pt;line-height:1.5}.cond div{display:flex}.cond .k{width:28mm}.cond .v{flex:1}.cond .p{font-weight:700;text-align:right}';
+    + '.ft{margin-top:auto;display:flex;justify-content:space-between;font-size:8pt;letter-spacing:.05em;color:#333;padding-top:3mm}.cond{border-top:.5pt solid #111;margin-top:4mm;padding-top:2.2mm;font-size:8.4pt;line-height:1.5}.cond div{display:flex}.cond .k{width:28mm}.cond .v{flex:1}.cond .p{font-weight:700;text-align:right}';
 
   async function printDoc(vyprodej) {
     const w = window.open("", "_blank"); if (!w) { msg("Prohlížeč zablokoval nové okno – povolte vyskakovací okna pro ARMAN."); return; }
