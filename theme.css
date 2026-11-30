@@ -1,0 +1,81 @@
+/* ARMAN – vzhled 2026-11-30: klidnější, přehlednější. Načítá se jako poslední (přebíjí starší styly). */
+:root{--line:#e6e6e3;--pane:#f6f6f4;--chip:#efefec;--mut:#707070;--r:10px}
+body{font-family:"Helvetica Neue",Helvetica,Arial,sans-serif;font-size:15px;background:#fafaf8}
+.wrap{max-width:1320px;padding:14px max(3vw,14px) 40px}
+
+/* hlavička */
+header{border-bottom:0;padding-bottom:6px;align-items:center}
+header>div:first-child{display:flex;align-items:center;gap:18px;flex-wrap:wrap}
+header img.lg-l,header img.lg-d{height:26px!important;margin:0!important}
+header h1{margin:0;font-size:22px!important;font-weight:500;letter-spacing:-.01em;font-family:"LAGO Sans","Helvetica Neue",Helvetica,Arial,sans-serif}
+header h1 .app{font-weight:700;letter-spacing:.1em;font-size:15px;margin-right:12px!important;padding:3px 8px;background:#111;color:#fff;border-radius:6px;vertical-align:3px}
+
+/* oblasti LAGO / AIR-LUX / AIR VILLA */
+.secs{margin:8px 0 10px!important;border-bottom:1px solid var(--line)!important}
+.secs button{font-size:12px!important;letter-spacing:.12em!important;padding:9px 16px 8px!important;color:#777}
+.secs button[aria-selected=true]{color:#111;border-bottom-width:2px!important}
+
+/* hlavní záložky: jedna řada „pilulek“ */
+.tabs{gap:4px!important;margin:6px 0 10px!important;padding:5px;background:#fff;border:1px solid var(--line);border-radius:14px;position:sticky;top:0;z-index:20;box-shadow:0 1px 0 rgba(0,0,0,.02)}
+.tabs>button{height:34px!important;padding:0 13px!important;border:0!important;border-radius:9px;background:transparent!important;color:#333!important;font-size:14px!important;font-weight:500;font-family:"Helvetica Neue",Helvetica,Arial,sans-serif!important;white-space:nowrap}
+.tabs>button:hover{background:var(--pane)!important;color:#111!important}
+.tabs>button[aria-selected=true]{background:#111!important;color:#fff!important}
+.tabs .tools{flex-basis:100%;justify-content:flex-end;align-items:center;gap:6px!important;margin:4px 0 0!important;padding-top:6px;border-top:1px solid var(--line)}
+.tabs .tools .search{width:min(300px,100%)!important}
+.tabs .tools select{width:auto!important;min-width:170px}
+
+/* tlačítka a pole */
+.btn,.tools button{height:36px!important;padding:0 14px!important;border-radius:9px!important;border:1px solid #d6d6d2!important;background:#fff;color:#111;font-size:14px!important;font-weight:500;font-family:"Helvetica Neue",Helvetica,Arial,sans-serif!important}
+.btn:hover,.tools button:hover{border-color:#111!important}
+.btn.dark,.tools button.dark{background:#111!important;color:#fff!important;border-color:#111!important}
+input,select,textarea{border-radius:9px;border-color:#d6d6d2;min-height:36px;padding:6px 10px;font-size:14px}
+.tools input,.tools select{height:36px}
+
+/* podzáložky */
+.subtabs{border-bottom:1px solid var(--line)!important;margin-bottom:12px!important}
+.subtabs button{font-size:14px!important;padding:8px 14px 7px!important;color:#777}
+.subtabs button[aria-selected=true]{color:#111;border-bottom-width:2px!important;font-weight:500!important}
+
+/* obsah jako karta */
+#list{background:#fff;border:1px solid var(--line);border-radius:var(--r);padding:12px 14px;border-top:1px solid var(--line)}
+#list:has(> .empty:only-child){padding:0 14px}
+.note{color:#999;font-size:12px}
+
+/* tabulky (zakázky, kalendář, showhouse, fakturace…) */
+.zk,.kal,.shc,#list table{font-size:13px}
+.zk th,.zk td,.kal th,.kal td{border-color:#e9e9e6!important}
+.zk thead th,.kal thead th,.shc thead th{background:#f6f6f4!important;color:#555;font-weight:500!important;font-size:11px!important;letter-spacing:.06em;position:sticky;top:0;z-index:3}
+.zk th,.zk td{padding:6px 7px!important}
+.zk tr.zk-per td{background:#efeaf6!important;color:#4b3870!important;font-size:12px;letter-spacing:.04em;padding:6px 8px!important}
+.zk tr.zk-o:hover td{filter:brightness(.98)}
+.zk-legend{font-size:12px!important;color:#555;gap:4px 10px!important}
+.zk-sw{border-radius:3px}
+
+/* barvy stavů – stejný význam, měkčí odstíny */
+.zk tr.zk-done td,.zk tr.zk-o td.zk-paid,.zk tr.zk-o td.zk-has,.zk .zk-s.ok,.row.o-done{background:#cde6ad!important}
+.zk tr.zk-prob td,.zk tr.zk-o td.zk-miss,.row.o-prob{background:#f7b9b2!important}
+.zk tr.zk-o td.zk-over{background:#e0574a!important}
+.zk .zk-s.no{background:#e0574a!important}
+.zk tr.zk-hl td{background:#fff1a6!important}
+.zk-sw[style*="#8ab047"]{background:#cde6ad!important}.zk-sw[style*="#ff0000"]{background:#f7b9b2!important}.zk-sw[style*="#ffff00"]{background:#fff1a6!important}
+
+/* kalendář */
+.kal tr.kal-odd th,.kal tr.kal-odd td{background:#fafaf8!important}
+.kal tr td.kal-m{background:#d9f2c9!important}
+.kal tr.kal-hcz td,.kal tr.kal-hcz th,.kal-md.kal-hcz{background:#d6f3f3!important}
+.kal tr.kal-hit td,.kal tr.kal-hit th,.kal-md.kal-hit{background:#dde8f6!important}
+.kal tr.kal-now td{background:#fdf0f1!important}
+.kal tr.kal-now td.kal-m{background:#d9f2c9!important}
+.kal tr.kal-gap td{background:#fafaf8!important;border:0!important}
+
+/* řádky seznamů */
+.row{padding:11px 6px;border-radius:8px;border-bottom-color:var(--line)}
+.chip{border-radius:999px;padding:1px 9px}
+
+/* dialogy */
+dialog{border:0;border-radius:14px;box-shadow:0 20px 60px rgba(0,0,0,.25)}
+form.ed h2{font-weight:500}
+
+/* mobil */
+@media(max-width:720px){.tabs{position:static;flex-wrap:nowrap;overflow-x:auto}.tabs .tools{flex-wrap:wrap;justify-content:flex-start}}
+@media print{.tabs,.secs,.subtabs{display:none!important}#list{border:0;padding:0}}

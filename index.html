@@ -925,5 +925,12 @@ function setPassword() {
 </script>
 <script src="kalendar.js?v=19"></script>
 <script src="prodeje.js?v=2"></script><script src="zakazky.js?v=25"></script><script src="sekce.js?v=2"></script><script src="showhouse.js?v=14"></script><script src="zajemci.js"></script>
+<link rel="stylesheet" href="theme.css?v=1">
+<script>
+/* písmo LAGO Sans z databáze (soubory písma nejsou ve veřejném repozitáři) */
+(async()=>{for(let i=0;i<40&&!(window.ARMAN&&ARMAN.sb&&ARMAN.state&&ARMAN.state.me);i++)await new Promise(r=>setTimeout(r,500));
+ try{const {data}=await ARMAN.sb.from("brand_fonts").select("name,b64");if(!data||!data.length)return;const st=document.createElement("style");
+ st.textContent=data.map(f=>'@font-face{font-family:"LAGO Sans";font-weight:'+(f.name==="Bold"?"700 900":"400 600")+';src:url(data:font/ttf;base64,'+f.b64+') format("truetype")}').join("");document.head.appendChild(st);}catch(e){}})();
+</script>
 </body>
 </html>
