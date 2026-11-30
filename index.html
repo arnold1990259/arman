@@ -506,7 +506,7 @@ function renderShow() {
     const tot = k => (+i[k] || 0) + (kids[i.id] || []).reduce((b, c) => b + (+c[k] || 0), 0);
     out += '<div class="row"><div><div class="nm">' + esc(i.item_no ? i.item_no + ". " : "") + esc(i.name || "") + '</div><div class="sub">' + esc([i.code, i.dims, i.finish].filter(Boolean).join(" · ")) + (sub ? "<br>+ " + sub : "") + '</div></div><div class="c2 sub">' + esc(i.note || "") + '</div><div class="c3"><span class="chip">' + esc(SST[i.status] || i.status) + '</span></div><div class="c4 num">' + esc(kc(tot("moc_czk"))) + (i.sleva_pct ? '<div class="sub">sleva ' + esc(i.sleva_pct) + " % → " + esc(kc(i.cena_czk)) + "</div>" : "") + (nc ? '<div class="sub">NC ' + esc(kc(tot("nc_czk"))) + "</div>" : "") + "</div></div>";
   }
-  return '<div class="shead"><label>Seznam <select id="shf"><option value="cenik">vystavené (ceník)</option><option value="sklad"' + (f === "sklad" ? " selected" : "") + '>sklad (vystaveno)</option><option value="výprodej zbytek"' + (f !== "sklad" ? " selected" : "") + ">výprodej zbytek</option></select></label><span>" + top.length + " položek · neprodáno " + act.length + " · MOC neprodaného " + esc(kc(sum(act, "moc_czk"))) + (nc ? " · NC neprodaného " + esc(kc(sum(act, "nc_czk"))) : "") + " · zdroj: Sheet LAGO store Praha (25. 11. 2026)</span></div>" + (out || '<div class="empty">Nic nenalezeno.</div>');
+  return '<div class="shead"><label>Seznam <select id="shf"><option value="cenik">vystavené (ceník)</option><option value="vyprodej">výprodej</option><option value="sklad"' + (f === "sklad" ? " selected" : "") + '>sklad (vystaveno)</option><option value="výprodej zbytek"' + (f !== "sklad" ? " selected" : "") + ">výprodej zbytek</option></select></label><span>" + top.length + " položek · neprodáno " + act.length + " · MOC neprodaného " + esc(kc(sum(act, "moc_czk"))) + (nc ? " · NC neprodaného " + esc(kc(sum(act, "nc_czk"))) : "") + " · zdroj: Sheet LAGO store Praha (25. 11. 2026)</span></div>" + (out || '<div class="empty">Nic nenalezeno.</div>');
 }
 function renderDod() {
   const ds = (state.dod || []).filter(o => match(o, ["name", "note", "terms"]) || (o.persons || []).some(p => match(p, ["name", "email", "phone"])));
@@ -924,6 +924,6 @@ function setPassword() {
 }
 </script>
 <script src="kalendar.js?v=19"></script>
-<script src="prodeje.js?v=2"></script><script src="zakazky.js?v=25"></script><script src="sekce.js?v=2"></script><script src="showhouse.js?v=3"></script><script src="zajemci.js"></script>
+<script src="prodeje.js?v=2"></script><script src="zakazky.js?v=25"></script><script src="sekce.js?v=2"></script><script src="showhouse.js?v=4"></script><script src="zajemci.js"></script>
 </body>
 </html>

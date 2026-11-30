@@ -48,7 +48,7 @@
       + '<p class="sub" style="margin:0 0 8px">Ve stylu ceníku LAGO showhouse Praha. Kliknutím na řádek upravíte položku, stav (prodáno / rezervace) i cenu' + (ved() ? "; nákup vidí jen vedení; položky ve výprodeji jsou zvýrazněné se slevou a cenou po slevě" : "") + ". „Ceník PDF“ vytvoří nový ceník z aktuálních položek k prodeji.</p>"
       + '<div class="shc-wrap">' + table(rows) + "</div>";
   }
-  const sel = () => '<label>Seznam <select id="shf"><option value="cenik"' + ((state.shf || "cenik") === "cenik" ? " selected" : "") + '>vystavené (ceník)</option><option value="sklad"' + (state.shf === "sklad" ? " selected" : "") + '>sklad</option><option value="výprodej zbytek"' + (state.shf === "výprodej zbytek" ? " selected" : "") + ">výprodej zbytek</option></select></label>";
+  const sel = () => '<label>Seznam <select id="shf"><option value="cenik"' + ((state.shf || "cenik") === "cenik" ? " selected" : "") + '>vystavené (ceník)</option><option value="vyprodej"' + (state.shf === "vyprodej" ? " selected" : "") + '>výprodej</option><option value="sklad"' + (state.shf === "sklad" ? " selected" : "") + ">sklad (starý list)</option></select></label>";
 
   function edit(id) {
     const i = (items || []).find(x => x.id === id) || {floor: (items || []).slice(-1)[0]?.floor || "1. patro", room: (items || []).slice(-1)[0]?.room || "", status: "k_prodeji", is_sub: false};
@@ -96,12 +96,35 @@
     w.document.close();
   }
 
-  window.__renderShow = () => (state.shf || "cenik") === "cenik" ? render() : null;
+  window.__renderShow = () => (state.shf || "cenik") === "cenik" ? render() : state.shf === "vyprodej" ? renderVp() : null;
+  // výprodej: položky z ceníku LAGO showhouse Praha se slevou, ceny bez DPH (30. 11. 2026)
+  function renderVp() {
+    if (!items) { load(); return '<div class="empty">Načítám…</div>'; }
+    const vp = items.filter(i => i.sale_price_czk != null && i.status !== "stazeno" && i.status !== "prodano");
+    const sum = vp.reduce((a, i) => a + (+i.sale_price_czk || 0), 0);
+    return '<div class="shead">' + sel() + '<span class="sub">' + vp.length + " položek ve výprodeji · po slevě celkem " + esc(kc(sum)) + ' bez DPH</span><button type="button" class="btn dark" id="vp-pdf">Výprodej PDF</button></div>'
+      + '<p class="sub" style="margin:0 0 8px">Údaje a plné ceny z ceníku LAGO showhouse Praha, ceny bez DPH. Slevu a cenu po slevě měníte kliknutím na řádek (i v přehledu „vystavené“). Rezervace jsou podbarvené žlutě.</p>'
+      + (vp.length ? '<div class="shc-wrap">' + table(vp) + "</div>" : '<div class="empty">Ve výprodeji teď nic není.</div>');
+  }
+  function vpPdf() {
+    const vp = (items || []).filter(i => i.sale_price_czk != null && i.status === "k_prodeji");
+    const d = new Date(), mesic = d.toLocaleDateString("cs-CZ", {day: "numeric", month: "numeric", year: "numeric"});
+    const w = window.open("", "_blank"); if (!w) { msg("Prohlížeč zablokoval nové okno – povolte vyskakovací okna pro ARMAN."); return; }
+    w.document.write('<!doctype html><html lang="cs"><head><meta charset="utf-8"><title>Výprodej LAGO – stav k ' + esc(mesic) + '</title><style>'
+      + '@page{size:A4;margin:16mm 14mm}body{font-family:"LAGO Sans","Helvetica Neue",Helvetica,Arial,sans-serif;font-weight:500;color:#111;font-size:9pt;margin:0}.top{display:flex;justify-content:space-between;margin-bottom:6mm}.top small{letter-spacing:.12em;font-size:8pt}.logo{background:#111;color:#fff;font-weight:700;letter-spacing:.06em;padding:2mm 4mm;font-size:12pt}'
+      + 'h1{font-weight:500;font-size:26pt;margin:2mm 0 6mm}h2.shc-floor{font-weight:500;font-size:16pt;margin:6mm 0 2mm}table.shc{width:100%;border-collapse:collapse}.shc th{font-weight:500;font-size:6.5pt;letter-spacing:.14em;text-transform:uppercase;text-align:left;border-bottom:.4pt solid #111;padding:1.5mm 1mm}'
+      + '.shc td{padding:1.2mm 1mm;border-bottom:.3pt solid #ccc;vertical-align:top}.shc .r{text-align:right;white-space:nowrap}.shc-room td{font-size:7.5pt;letter-spacing:.18em;text-transform:uppercase;padding-top:4mm;border-bottom:.4pt solid #111}.shc-vp{color:#d9213a}.shc-old{color:#999}b{font-weight:700}tr{break-inside:avoid}.foot{margin-top:8mm;font-size:8pt;line-height:1.6}</style></head><body>'
+      + '<div class="top"><small>VÝPRODEJ VYSTAVENÝCH PRODUKTŮ · STAV K ' + esc(mesic) + '</small><span class="logo">LAGO</span></div><h1>LAGO showhouse Praha – výprodej</h1>'
+      + table(vp, true) + '<div class="foot">Ceny jsou uvedeny bez DPH. Prodej kusů tak, jak jsou vystaveny; do vyprodání zásob.<br>www.lago.cz · info@lago.cz</div>'
+      + "<script>document.fonts.ready.then(()=>setTimeout(()=>print(),300))<\/script></body></html>");
+    w.document.close();
+  }
   document.addEventListener("click", e => {
     if (state.tab !== "show") return;
     const r = e.target.closest("[data-shc]"); if (r) { edit(r.dataset.shc); return; }
     if (e.target.id === "shc-new") edit(null);
     if (e.target.id === "shc-pdf") pdf();
+    if (e.target.id === "vp-pdf") vpPdf();
   });
   document.addEventListener("change", e => { if (e.target.id === "shf") { state.shf = e.target.value; A.render(); } }, true);
   const css = document.createElement("style");
