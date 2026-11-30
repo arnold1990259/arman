@@ -107,7 +107,7 @@
     const fc = await fonts();
     const all = items || [];
     const rows = vyprodej ? all.filter(i => i.sale_price_czk != null && i.status === "k_prodeji")
-      : all.filter(i => i.status === "k_prodeji" || i.status === "rezervace");
+      : all.filter(i => (i.status === "k_prodeji" || i.status === "rezervace") && i.floor !== "mimo ceník showhouse");
     // podpoložky jen pod položkou, která v tisku zůstala
     const keep = []; let lastMain = false;
     for (const i of all) { if (!i.is_sub) lastMain = rows.includes(i); if (rows.includes(i) || (i.is_sub && lastMain && !vyprodej)) keep.push(i); }
