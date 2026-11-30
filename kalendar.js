@@ -42,7 +42,7 @@
     k.from = addM(k.from, -back); k.to = addM(k.to, fwd);
     const sc = box(), y = sc ? sc.scrollTop : 0, h = sc ? sc.scrollHeight : 0;
     await fetchRange();
-    const sc2 = box(); if (fwd && sc2) sc2.scrollTop = y + sc2.scrollHeight - h;   // nové měsíce přibyly nahoře – zůstat na stejném místě
+    const sc2 = box(); if (back && sc2) sc2.scrollTop = y + sc2.scrollHeight - h;   // starší měsíce přibyly nahoře – zůstat na stejném místě
   }
 
   const monthName = m => new Date(m + "-01T00:00:00").toLocaleDateString("cs-CZ", {month: "long", year: "numeric"});
@@ -57,18 +57,18 @@
     const by = {}; k.all.forEach(r => { const c = r.kind === "rezervace" ? "montaz" : r.kind; ((by[r.day] = by[r.day] || {})[c] = by[r.day][c] || []).push(r); });   // rezervace JJ ve sloupci montáží
     const today = iso(new Date()), cols = KINDS.length + 1;
     let body = "", mob = "";
-    // od nejnovějšího: týdny i dny sestupně (nahoře budoucí); týden se nedělí podle měsíců – měsíc je vidět z data
+    // chronologicky: starší nahoře, rolování dolů do budoucna (pondělí nahoře, neděle dole); týden se nedělí podle měsíců
     const weeks = []; let cur = null;
-    for (let d = new Date(lastDay(k.to) + "T00:00:00"); d >= new Date(k.from + "-01T00:00:00"); d.setDate(d.getDate() - 1)) {
-      if (!cur || d.getDay() === 0) { cur = []; weeks.push(cur); }   // neděle = konec týdne (řazeno sestupně)
+    for (let d = new Date(k.from + "-01T00:00:00"); d <= new Date(lastDay(k.to) + "T00:00:00"); d.setDate(d.getDate() + 1)) {
+      if (!cur || d.getDay() === 1) { cur = []; weeks.push(cur); }   // pondělí = začátek týdne
       cur.push(new Date(d));
     }
     const seenM = new Set();
     weeks.forEach((wk, wi) => {
       if (wi) body += '<tr class="kal-gap"><td colspan="' + cols + '"></td></tr>';
       let zebra = 0;
-      const t0 = new Date(today + "T00:00:00"), thisWeek = wk[wk.length - 1] <= t0 && t0 <= wk[0];
-      for (const d of wk) {   // pátek nahoře, pondělí dole
+      const t0 = new Date(today + "T00:00:00"), thisWeek = wk[0] <= t0 && t0 <= wk[wk.length - 1];
+      for (const d of wk) {   // pondělí nahoře
         const key = iso(d), wd = d.getDay(), we = wd === 0 || wd === 6, m = key.slice(0, 7);
         if (we && !by[key] && key !== today) continue;
         const all = Object.values(by[key] || {}).flat(), hol = holiday(key, d, all);
@@ -83,7 +83,7 @@
       }
     });
     const more = (dir, lab) => '<p class="kal-more"><button type="button" class="btn" data-kalmore="' + dir + '">' + lab + "</button></p>";
-    return nav + rzBar + '<div id="kal-scroll">' + more("1", "Načíst další (budoucí) měsíce") + '<div class="kal-mob">' + mob + '</div><div class="kal-wrap"><table class="kal"><thead><tr><th>den</th>' + KINDS.map(([, n]) => "<th>" + esc(n) + "</th>").join("") + "</tr></thead><tbody>" + body + "</tbody></table></div>" + more("-1", "Načíst starší měsíce") + '</div>';
+    return nav + rzBar + '<div id="kal-scroll">' + more("-1", "Načíst starší měsíce") + '<div class="kal-mob">' + mob + '</div><div class="kal-wrap"><table class="kal"><thead><tr><th>den</th>' + KINDS.map(([, n]) => "<th>" + esc(n) + "</th>").join("") + "</tr></thead><tbody>" + body + "</tbody></table></div>" + more("1", "Načíst další (budoucí) měsíce") + '</div>';
   }
 
   const mobile = () => window.matchMedia("(max-width:760px)").matches;
