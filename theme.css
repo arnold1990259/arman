@@ -52,8 +52,8 @@ input,select,textarea{border-radius:9px;border-color:#d6d6d2;min-height:36px;pad
 .zk-sw{border-radius:3px}
 
 /* barvy stavů – stejný význam, měkčí odstíny */
-.zk tr.zk-done td,.zk tr.zk-o td.zk-paid,.zk tr.zk-o td.zk-has,.zk .zk-s.ok,.row.o-done{background:#cde6ad!important}
-.zk tr.zk-prob td,.zk tr.zk-o td.zk-miss,.row.o-prob{background:#f7b9b2!important}
+.zk tr.zk-done td,.zk tr.zk-o td.zk-paid,.zk td.zk-ocok,.zk tr.zk-o td.zk-ocok,.zk tr.zk-o td.zk-has,.zk .zk-s.ok,.row.o-done{background:#cde6ad!important}
+.zk tr.zk-prob td,.zk tr.zk-o td.zk-miss,.zk td.zk-ocno,.zk tr.zk-o td.zk-ocno,.row.o-prob{background:#f7b9b2!important}
 .zk tr.zk-o td.zk-over{background:#e0574a!important}
 .zk .zk-s.no{background:#e0574a!important}
 .zk tr.zk-hl td{background:#fff1a6!important}
