@@ -204,8 +204,8 @@ async function load() {
     state.fak = null;
     state.zis = null; state.pro = null;
     state.some = null; state.nl = null;
+    try { state.fak = await rpc("app_invoices"); } catch (e) { state.fak = null; }   // faktury a částky vidí všichni (30.11.2026)
     if (!sb || (d.me && d.me.role === "vedeni")) {
-      try { state.fak = await rpc("app_invoices"); } catch (e) { state.fak = null; }
       try { state.zis = await rpc("app_profit"); } catch (e) { state.zis = null; }
       try { state.arw = Object.fromEntries((await rpc("app_arch_rewards") || []).map(r => [r.id, r])); } catch (e) { state.arw = {}; }
       try { state.pro = await rpc("app_sales_overview"); } catch (e) { state.pro = null; }
