@@ -152,6 +152,8 @@
       body.appendChild(pg); pages.push(pg); return pg;
     };
     const fits = pg => { const ft = pg.querySelector(".ft"), tb = pg.querySelector("table"); return tb.getBoundingClientRect().bottom <= ft.getBoundingClientRect().top - 2; };
+    // výprodej je krátký: patra bez nové strany, patro v názvu místnosti
+    if (vyprodej && floors.length) { const one = {n: "výprodej", rooms: []}; floors.forEach(f => f.rooms.forEach(r => one.rooms.push({n: f.n + " · " + r.n, rows: r.rows}))); floors.splice(0, floors.length, one); }
     for (const f of floors) {
       let pg = newPage(f.n), tb = pg.querySelector("tbody");
       for (const r of f.rooms) {
