@@ -27,10 +27,10 @@
     for (const i of rows) {
       if (i.floor !== floor) { if (floor !== null) out += "</tbody></table>"; floor = i.floor; room = null; out += '<h2 class="shc-floor">' + esc(floor) + '</h2><table class="shc"><thead>' + head + "</thead><tbody>"; }
       if (i.room !== room) { room = i.room; out += '<tr class="shc-room"><td colspan="' + (forPrint ? 4 : v ? 6 : 5) + '">' + esc(room) + "</td></tr>"; }
-      const nck = i.nc_eur != null ? i.nc_eur * kurz() : null, vp = i.sale_price_czk != null;   // výprodej: sleva a cena po slevě
+      const nck = i.nc_czk != null ? +i.nc_czk : i.nc_eur != null ? i.nc_eur * kurz() : null, vp = i.sale_price_czk != null;   // výprodej: sleva a cena po slevě
       const cena = i.price_czk != null ? (vp ? '<s class="shc-old">' + kc(i.price_czk) + '</s><br><span class="shc-vp">−' + esc(String(+i.sleva_pct || Math.round(100 * (1 - i.sale_price_czk / i.price_czk)))) + " % → " + kc(i.sale_price_czk) + "</span>" : kc(i.price_czk)) : i.is_sub ? "v ceně" : "";
       out += '<tr class="shc-r' + (i.is_sub ? " sub" : "") + " st-" + i.status + (vp ? " shc-sale" : "") + '"' + (forPrint ? "" : ' data-shc="' + esc(i.id) + '" tabindex="0"') + "><td>" + bold(i.name, i.is_sub) + "</td><td>" + esc(i.dims || "") + "</td><td>" + esc(i.finish || "") + '</td><td class="r">' + cena + "</td>"
-        + (v ? '<td class="r" title="' + esc(i.nc_eur != null ? i.nc_eur.toLocaleString("cs-CZ") + " EUR × kurz " + kurz() : "nákup zatím nevyplněn") + '">' + (nck != null ? kc(nck) : "–") + "</td>" : "")
+        + (v ? '<td class="r" title="' + esc(i.nc_czk != null ? "soupis zima 2026" + (i.nc_note ? " – " + i.nc_note : "") : i.nc_eur != null ? i.nc_eur.toLocaleString("cs-CZ") + " EUR × kurz " + kurz() : "nákup zatím nevyplněn") + '">' + (nck != null ? kc(nck) : "–") + "</td>" : "")
         + (forPrint ? "" : "<td>" + (i.status !== "k_prodeji" ? '<span class="shc-st">' + esc(STN[i.status] || i.status) + "</span>" : "") + (i.note ? ' <span class="sub">' + esc(i.note) + "</span>" : "") + "</td>") + "</tr>";
     }
     return out + (floor !== null ? "</tbody></table>" : "");
@@ -61,7 +61,7 @@
       + fld("Cena bez DPH (Kč)", inp("s-pr", i.price_czk ?? "", "number"))
       + fld("Výprodej – sleva %", inp("s-sl", i.sleva_pct ?? "", "number")) + fld("Výprodej – cena po slevě (Kč)", inp("s-sp", i.sale_price_czk ?? "", "number")) + fld("Stav", '<select id="s-st">' + opt(ST, i.status) + "</select>")
       + fld("Podpoložka (odsazená, patří k produktu nad ní)", '<label><input type="checkbox" id="s-sub"' + (i.is_sub ? " checked" : "") + "> ano</label>")
-      + (ved() ? fld("Nákup LAGO (EUR) – jen vedení", inp("s-nc", i.nc_eur ?? "", "number")) : "")
+      + (ved() ? fld("Nákup (Kč bez DPH) – jen vedení", inp("s-nc", i.nc_czk ?? (i.nc_eur != null ? Math.round(i.nc_eur * kurz()) : ""), "number")) : "")
       + fld("Poznámka (komu prodáno, rezervace do…)", inp("s-no", i.note || ""), true)
       + '<div class="acts"><button type="button" class="btn" id="x">Zavřít</button><button type="button" class="btn dark" id="save">Uložit</button></div>';
     $("#x").onclick = () => $("#dlg").close();
@@ -69,7 +69,7 @@
       const v = {floor: $("#s-fl").value.trim(), room: $("#s-rm").value.trim().toUpperCase(), name: $("#s-nm").value.trim(), dims: $("#s-dm").value.trim(), finish: $("#s-fi").value.trim(),
         price_czk: $("#s-pr").value, sleva_pct: $("#s-sl").value, sale_price_czk: $("#s-sp").value || ($("#s-sl").value && $("#s-pr").value ? String(Math.round($("#s-pr").value * (1 - $("#s-sl").value / 100))) : ""), status: $("#s-st").value, is_sub: $("#s-sub").checked, note: $("#s-no").value.trim()};
       if (!i.id) v.pos = (items || []).reduce((a, x) => Math.max(a, x.pos), 0) + 1;
-      if (ved()) v.nc_eur = $("#s-nc").value;
+      if (ved()) v.nc_czk = $("#s-nc").value;
       if (!v.floor || !v.room || !v.name) { msg("Vyplňte patro, místnost a produkt."); return; }
       try { await rpc("app_save_showhouse_item", {p_id: i.id || null, v}); $("#dlg").close(); msg("Uloženo."); items = null; load(); } catch (e) { msg("Uložení se nepovedlo: " + (e.message || e)); }
     };
