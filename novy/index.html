@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="cs">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ARMAN</title>
+<link rel="icon" href="../logo-lago.png">
+<link rel="stylesheet" href="app.css?v=1">
+</head>
+<body>
+<div class="app" id="app" hidden>
+  <aside class="side" id="side">
+    <div class="brand"><img src="../logo-arnold-light.png" alt="ARNOLD 1990"><span class="app-name">ARMAN</span></div>
+    <nav id="nav" aria-label="Hlavní menu"></nav>
+    <div class="side-foot">
+      <div class="me" id="me"></div>
+      <button class="lnk" id="old">Původní ARMAN</button>
+      <button class="lnk" id="logout">Odhlásit</button>
+    </div>
+  </aside>
+  <main class="main">
+    <div class="top">
+      <button class="burger" id="burger" aria-label="Menu">☰</button>
+      <h1 id="title">Můj den</h1>
+      <div class="top-r">
+        <input id="q" type="search" placeholder="Hledat zakázku, klienta…" aria-label="Hledat">
+        <button class="btn" id="run" title="Automat jinak běží sám každou hodinu (všední dny 7–19 h)">Zpracovat poštu</button>
+        <select id="view" class="btn" title="Zobrazit jako jiná role" hidden></select>
+      </div>
+    </div>
+    <div id="view-root"></div>
+  </main>
+</div>
+<div class="login" id="login" hidden>
+  <img src="../logo-arnold-light.png" alt="ARNOLD 1990">
+  <h1>ARMAN</h1>
+  <p id="login-msg">Přihlaste se e-mailem a heslem.</p>
+  <input id="l-mail" type="email" placeholder="e-mail" autocomplete="username">
+  <input id="l-pass" type="password" placeholder="heslo" autocomplete="current-password">
+  <button class="btn dark" id="l-go">Přihlásit</button>
+</div>
+<div class="toast" id="toast"></div>
+<dialog id="dlg"><div id="dlg-body"></div></dialog>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js"></script>
+<script src="app.js?v=1"></script>
+</body>
+</html>

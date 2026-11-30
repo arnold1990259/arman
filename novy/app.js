@@ -1,0 +1,281 @@
+/* ARMAN – nová verze (30.11.2026). Stejná databáze jako původní ARMAN (ten zůstává jako záloha na …/arman/).
+   Nové obrazovky: Můj den, Zakázky (přehled po krocích), Karta zakázky. Ostatní části se zatím zobrazují
+   z původního ARMANu (vložené, bez jeho menu) – postupně se převedou. Oprávnění hlídá databáze (RLS). */
+const SB_URL = "https://bjkfjuuauqnmlckrpafq.supabase.co", SB_KEY = "sb_publishable_FsjA3JW-rq1FtqTmP_p5dg_pms82w8G";
+const sb = window.supabase.createClient(SB_URL, SB_KEY, {auth: {persistSession: true, autoRefreshToken: true, detectSessionInUrl: true}});
+const $ = s => document.querySelector(s);
+const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c]));
+const kc = v => v == null || v === "" || isNaN(+v) ? "–" : Math.round(+v).toLocaleString("cs-CZ") + " Kč";
+const pd = s => s ? new Date(String(s).slice(0, 10) + "T00:00:00") : null;
+const iso = d => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+const today = () => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), d.getDate()); };
+const addD = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
+const cz = s => { const d = pd(s); return d ? d.getDate() + ". " + (d.getMonth() + 1) + "." : ""; };
+const WD = ["ne", "po", "út", "st", "čt", "pá", "so"];
+const dayLbl = s => { const d = pd(s), t = today(), diff = Math.round((d - t) / 864e5); return (diff === 0 ? "dnes" : diff === 1 ? "zítra" : WD[d.getDay()]) + " " + cz(s); };
+const daysTo = s => Math.round((pd(s) - today()) / 864e5);
+async function rpc(fn, args = {}) { const {data, error} = await sb.rpc(fn, args); if (error) throw new Error(error.message); return data; }
+const safe = async (p, dflt) => { try { const r = await p; return r ?? dflt; } catch (e) { return dflt; } };
+function toast(t) { const m = $("#toast"); m.textContent = t; m.style.display = "block"; clearTimeout(toast.t); toast.t = setTimeout(() => m.style.display = "none", 3200); }
+
+const S = {view: "den", q: "", zf: "bezi", d: {}, me: null};
+const ved = () => S.me && S.me.role === "vedeni";
+
+/* ---------- menu ---------- */
+// [klíč, název, skupina, jen vedení, záložka původního ARMANu (vloženě)]
+const MENU = [
+  ["den", "Můj den", ""],
+  ["zak", "Zakázky", "Provoz"], ["kal", "Kalendář", "Provoz", false, "kal"], ["nak", "Náklady a faktury dodavatelů", "Provoz", false, "inv"],
+  ["nav", "Návrhy ke schválení", "Provoz", false, "nav"], ["dod", "Dodavatelé", "Provoz", false, "dod"],
+  ["lea", "Rozpracované případy", "Obchod", false, "leads"], ["zap", "Zápůjčky", "Obchod", false, "loans"], ["hot", "Hotové zakázky", "Obchod", false, "real"],
+  ["sho", "Showhouse – ceník", "Showhouse", false, "show"], ["vyp", "Výprodej", "Showhouse", false, "vyp"], ["vyb", "Vybavení", "Showhouse", false, "vyb"],
+  ["fak", "Vydané faktury a úhrady", "Finance", false, "fak"], ["zis", "Ziskovost a odměny", "Finance", true, "zis"], ["pro", "Výsledky", "Finance", true, "pro"],
+  ["mkt", "Marketing", "Marketing", true, "some"],
+];
+function drawNav() {
+  const c = counts(); let g = null, h = "";
+  for (const [k, n, grp, v] of MENU) {
+    if (v && !ved()) continue;
+    if (grp !== g) { g = grp; if (grp) h += '<div class="grp">' + esc(grp) + "</div>"; }
+    h += '<a href="#' + k + '" data-v="' + k + '"' + (S.view === k || (S.view === "kz" && k === "zak") ? ' class="on"' : "") + ">" + esc(n) + (c[k] ? '<span class="cnt">' + c[k] + "</span>" : "") + "</a>";
+  }
+  $("#nav").innerHTML = h;
+}
+function counts() {
+  const d = S.d, t = tasks();
+  return {den: t.reduce((a, s) => a + (s.urgent ? s.items.length : 0), 0) || "", nak: (d.inv || []).length || "", nav: (d.sugg || []).length || ""};
+}
+
+/* ---------- data ---------- */
+async function load() {
+  const L = await rpc("app_load");
+  S.me = L.me; Object.assign(S.d, {orders: L.orders || [], leads: L.leads || [], loans: L.loans || [], inv: L.inv || []});
+  const t = today();
+  const [sugg, deliv, cal, pay, mont, sup, ocSt, fa, files, pc, paidOn, ocMap] = await Promise.all([
+    safe(rpc("app_suggestions"), []), safe(rpc("app_delivery"), []),
+    safe(rpc("app_calendar", {p_from: iso(addD(t, -1)), p_to: iso(addD(t, 21))}), []),
+    safe(rpc("app_order_pay"), {}), safe(rpc("app_order_montaze"), {}), safe(rpc("app_order_supplies"), {}),
+    safe(rpc("app_order_oc_status"), {}), safe(rpc("app_order_invoice_docs"), {}), safe(rpc("app_order_files"), {}),
+    safe(rpc("app_order_price_check"), {}), safe(rpc("app_order_paid_on"), {}), safe(rpc("app_oc_docs"), {})]);
+  Object.assign(S.d, {sugg, deliv, cal, pay, mont, sup, ocSt, fa, files, pc, paidOn, ocMap});
+  if (ved()) {
+    const [dm, arw, claims] = await Promise.all([safe(rpc("app_order_dm"), {}), safe(rpc("app_arch_rewards"), []),
+      safe(sb.from("arch_reward_claims").select("*").order("received_at", {ascending: false}).limit(20).then(r => r.data), [])]);
+    Object.assign(S.d, {dm, arw: Object.fromEntries((arw || []).map(r => [r.id, r])), claims});
+  }
+  S.d.log = await safe(sb.from("automat_log").select("step,at,error").in("step", ["prijem", "naklady", "odmeny_kontrola"]).order("at", {ascending: false}).limit(1).then(r => r.data), []);
+  S.loadedAt = new Date();
+}
+
+/* ---------- stav zakázky po krocích ---------- */
+const ORD = id => S.d.orders.find(o => o.id === id);
+function steps(o) {
+  const d = S.d, id = o.id, fl = (d.files || {})[id] || [], oc = (d.ocSt || {})[id], pc = (d.pc || {})[id], sup = (d.sup || {})[id] || [],
+        mt = ((d.mont || {})[id] || []).slice().sort((a, b) => a.day < b.day ? -1 : 1), fa = (d.fa || {})[id] || [], pay = (d.pay || {})[id];
+  const tod = iso(today()), small = !o.lago_oc_refs || !o.lago_oc_refs.length;
+  const objs = fl.filter(f => f.kind === "objednavka"), pod = fl.filter(f => f.kind !== "objednavka");
+  const next = mt.find(m => m.day >= tod), last = mt.filter(m => m.day < tod).pop();
+  const missSup = sup.filter(s => !s.delivered);
+  const S_ = [];
+  S_.push({k: "obj", n: "Objednávka", st: objs.length ? "ok" : "bad", v: objs.length ? objs.length + "× nahrána" : "chybí", files: objs});
+  S_.push({k: "oc", n: "Potvrzenka LAGO", st: !oc || !(oc.expected || []).length ? (small ? "na" : "warn") : (oc.missing || []).length ? "warn" : "ok",
+           v: !oc || !(oc.expected || []).length ? (small ? "bez LAGO" : "zatím není") : (oc.missing || []).length ? "chybí PDF " + oc.missing.join(", ") : "OC " + oc.expected.join(", ")});
+  S_.push({k: "ceny", n: "Nákupní ceny", st: !pc ? "na" : pc.ok ? "ok" : "bad", v: !pc ? "–" : pc.ok ? "sedí (" + pc.actual_pct + " %)" : pc.actual_pct + " % místo " + pc.expected_pct + " %"});
+  S_.push({k: "nak", n: "Nakládka", st: o.loading_weeks ? "ok" : "na", v: o.loading_weeks ? "týden " + o.loading_weeks : "–"});
+  S_.push({k: "sklad", n: "Sklad", st: !sup.length ? "na" : missSup.length ? (next && daysTo(next.day) <= 14 ? "bad" : "warn") : "ok",
+           v: !sup.length ? "bez dodávek" : missSup.length ? "chybí: " + missSup.map(s => s.supplier).join(", ") : "vše na skladě"});
+  S_.push({k: "mont", n: "Montáž", st: next ? "ok" : last ? "ok" : o.no_delivery ? "na" : "warn", v: next ? dayLbl(next.day) : last ? "proběhla " + cz(last.day) : o.no_delivery ? "bez montáže" : "není v kalendáři"});
+  S_.push({k: "pod", n: "Podklady", st: pod.length ? "ok" : o.needs_podklady ? "bad" : "na", v: pod.length ? pod.length + "× nahráno" : o.needs_podklady ? "chybí" : "–"});
+  S_.push({k: "fa", n: "Faktura", st: fa.length ? "ok" : "na", v: fa.length ? fa.map(f => (f.kind === "zalohova" ? "ZF " : "FA ") + f.number).join(", ") : "zatím není", files: fa});
+  S_.push({k: "pay", n: "Úhrada", st: pay === "zaplaceno" ? "ok" : pay === "po_splatnosti" ? "bad" : "na",
+           v: pay === "zaplaceno" ? "zaplaceno" + (((d.paidOn || {})[id] || []).length ? " " + d.paidOn[id].map(cz).join(", ") : "") : pay === "po_splatnosti" ? "po splatnosti" : "–"});
+  if (ved()) {
+    const dm = (d.dm || {})[id];
+    if (dm && (+dm.rev || +dm.cost || +dm.costn)) { const b = (+dm.rev) - (+dm.cost) - (+dm.costn);
+      S_.push({k: "dm", n: "Doprava a montáž", st: +dm.costn ? "warn" : !(+dm.rev) || !(+dm.cost) ? "warn" : b >= 0 ? "ok" : "bad", v: "příjem " + kc(dm.rev) + " · náklady " + kc(+dm.cost + +dm.costn) + (+dm.costn ? " (část návrh)" : "")}); }
+    const r = (d.arw || {})[id];
+    if (r) S_.push({k: "odm", n: "Odměna " + (r.kdo || ""), st: r.has_fa ? "ok" : "na", v: r.has_fa ? kc(Math.round(+r.lago * SAZBA + +r.dopl * SAZBA)) : "čeká na fakturu"});
+  }
+  return S_;
+}
+
+/* ---------- Můj den ---------- */
+function tasks() {
+  const d = S.d; if (!d.orders) return [];
+  const t = iso(today()), wk = iso(addD(today(), 7)), out = [];
+  const run = d.orders.filter(o => o.status !== "hotovo");
+  // kalendář: dnes a příštích 7 dní
+  const cal = (d.cal || []).filter(r => r.day >= t && r.day <= wk && r.kind !== "rezervace").sort((a, b) => a.day < b.day ? -1 : 1);
+  out.push({k: "cal", h: "Tento týden v kalendáři", items: cal.map(r => ({t: dayLbl(r.day) + " · " + (r.text || ""), s: {montaz: "montáž / akce", schuzka: "schůzka showhouse", personal: "personál", pozn: "poznámka"}[r.kind] || r.kind,
+    tag: r.kind === "montaz" ? ["info", "montáž"] : null, go: r.client_order_id ? "kz:" + r.client_order_id : "v:kal"})), empty: "Nic naplánováno."});
+  // faktury dodavatelů k rozdělení
+  out.push({k: "nak", urgent: true, h: "Faktury dodavatelů k rozdělení na zakázky", items: (d.inv || []).map(i => ({t: (i.supplier || "dodavatel") + " " + (i.number || ""),
+    s: "základ " + kc(i.base_czk) + (i.issued_on ? " · vystavena " + cz(i.issued_on) : "") + ((i.checks && i.checks.problemy || []).length ? " · " + i.checks.problemy[0] : ""),
+    tag: (i.checks && i.checks.problemy || []).length ? ["bad", "zkontrolovat"] : ["warn", "návrh"], go: "v:nak", btn: "Rozdělit"})), empty: "Vše rozděleno – nic nezůstalo stranou."});
+  // dodávky do skladu před montáží
+  const supI = [];
+  for (const o of run) { const sup = (d.sup || {})[o.id] || [], miss = sup.filter(s => !s.delivered); if (!miss.length) continue;
+    const nm = ((d.mont || {})[o.id] || []).map(m => m.day).filter(x => x >= t).sort()[0];
+    if (nm && daysTo(nm) <= 21) supI.push({t: o.number + " " + (o.client_label || ""), s: "chybí " + miss.map(x => x.supplier + (x.ref ? " " + x.ref : "")).join(", ") + " · montáž " + dayLbl(nm),
+      tag: daysTo(nm) <= 14 ? ["bad", "montáž za " + daysTo(nm) + " d"] : ["warn", "za " + daysTo(nm) + " d"], go: "kz:" + o.id, sort: daysTo(nm)}); }
+  out.push({k: "sup", urgent: true, h: "Dodávky, které chybí před montáží", items: supI.sort((a, b) => a.sort - b.sort), empty: "Ke všem blízkým montážím je vše na skladě."});
+  // termíny dodání podle zálohy
+  out.push({k: "del", urgent: true, h: "Termín dodání klientovi se blíží", items: (d.deliv || []).filter(x => x.days_left != null && x.days_left <= 14).sort((a, b) => a.days_left - b.days_left)
+    .map(x => ({t: x.number + " " + (x.client || ""), s: "dodat do " + cz(x.deadline_to) + (x.next_install ? " · montáž " + cz(x.next_install) : " · montáž zatím není"), tag: [x.days_left < 0 ? "bad" : "warn", x.days_left < 0 ? "po termínu" : "zbývá " + x.days_left + " d"], go: "kz:" + x.client_order_id})),
+    empty: "Žádný termín v příštích 14 dnech."});
+  // potvrzenky a ceny
+  const lagoI = [];
+  for (const o of run) { const oc = (d.ocSt || {})[o.id], pc = (d.pc || {})[o.id];
+    if (pc && pc.ok === false) lagoI.push({t: o.number + " " + (o.client_label || ""), s: "nákupní sleva " + pc.actual_pct + " % místo " + pc.expected_pct + " % (" + (pc.typ || "") + ")", tag: ["bad", "ceny OC"], go: "kz:" + o.id});
+    else if (oc && (oc.missing || []).length) lagoI.push({t: o.number + " " + (o.client_label || ""), s: "potvrzenka " + oc.missing.join(", ") + " není nahraná", tag: ["warn", "OC"], go: "kz:" + o.id}); }
+  out.push({k: "lago", urgent: true, h: "LAGO – potvrzenky a ceny ke kontrole", items: lagoI, empty: "Potvrzenky i ceny sedí."});
+  // ozvat se
+  const leads = (d.leads || []).filter(l => ["poptavka", "nabidka", "jednani", "rozpracovano"].includes(l.stage) && (l.followup || "bez_terminu") === "termin" && l.next_step_date && l.next_step_date <= t)
+    .sort((a, b) => a.next_step_date < b.next_step_date ? -1 : 1);
+  out.push({k: "lea", urgent: true, h: "Ozvat se klientům (termín dnes nebo dříve)", items: leads.map(l => ({t: l.name + (l.products ? " – " + l.products : ""), s: (l.next_step || "ozvat se") + " · " + cz(l.next_step_date),
+    tag: l.next_step_date < t ? ["bad", "po termínu"] : ["warn", "dnes"], go: "v:lea"})), empty: "Nikoho dnes kontaktovat nemusíte."});
+  // po splatnosti
+  const over = d.orders.filter(o => (d.pay || {})[o.id] === "po_splatnosti");
+  out.push({k: "pay", urgent: true, h: "Faktury klientům po splatnosti", items: over.map(o => ({t: o.number + " " + (o.client_label || ""), s: "faktura po splatnosti", tag: ["bad", "nezaplaceno"], go: "kz:" + o.id})), empty: "Nic po splatnosti."});
+  // návrhy systému
+  const sg = d.sugg || [], byK = {}; sg.forEach(s => { (byK[s.kind] = byK[s.kind] || []).push(s); });
+  const KN = {lead_followup: "ozvat se – návrh termínu", montaz: "přiřadit montáž k zakázce", montaz_new: "nová montáž z kalendáře"};
+  out.push({k: "nav", h: "Návrhy systému ke schválení", items: Object.entries(byK).map(([k, l]) => ({t: (KN[k] || k) + ": " + l.length, s: l.slice(0, 3).map(x => x.title).join(" · "), go: "v:nav", btn: "Projít"})), empty: "Žádné návrhy."});
+  // vedení: vyúčtování odměn
+  if (ved()) {
+    const cl = (d.claims || []).filter(c => !c.ok);
+    out.push({k: "odm", urgent: true, h: "Vyúčtování odměn architektek ke kontrole", items: cl.map(c => ({t: c.sender + " – " + c.subject + " (" + cz(c.received_at) + ")",
+      s: (c.items || []).filter(i => i.stav !== "ok").map(i => i.popis + ": " + (i.stav === "dohoda" ? "dle dohody" : i.pozn)).join(" · "), tag: ["warn", "zkontrolovat"], go: "claim:" + c.id})), empty: "Všechna vyúčtování sedí."});
+  }
+  return out;
+}
+function viewDen() {
+  const ts = tasks(), urg = ts.filter(s => s.urgent);
+  const kp = urg.map(s => '<button class="kpi ' + (s.items.length ? (s.items.some(i => i.tag && i.tag[0] === "bad") ? "bad" : "warn") : "ok") + '" data-jump="' + s.k + '"><b>' + s.items.length + "</b><span>" + esc(s.h) + "</span></button>").join("");
+  const card = s => '<div class="card" id="c-' + s.k + '"><h2>' + esc(s.h) + ' <span class="cnt">' + s.items.length + "</span></h2>"
+    + (s.items.length ? s.items.slice(0, 12).map(i => '<div class="item click" data-go="' + esc(i.go || "") + '"><div class="t">' + (i.tag ? '<span class="tag ' + i.tag[0] + '">' + esc(i.tag[1]) + "</span>" : "") + esc(i.t) + '</div><div class="s">' + esc(i.s || "") + "</div>"
+      + (i.btn ? '<div class="a"><button class="btn sm" data-go="' + esc(i.go) + '">' + esc(i.btn) + "</button></div>" : "") + "</div>").join("") + (s.items.length > 12 ? '<div class="more">… a dalších ' + (s.items.length - 12) + "</div>" : "")
+      : '<div class="empty">✓ ' + esc(s.empty) + "</div>") + "</div>";
+  const lg = (S.d.log || [])[0];
+  return '<div class="kpis">' + kp + "</div>" + '<div class="grid">' + ts.map(card).join("") + "</div>"
+    + '<p class="more">Načteno ' + S.loadedAt.toLocaleTimeString("cs-CZ", {hour: "2-digit", minute: "2-digit"}) + (lg ? " · automat naposled " + new Date(lg.at).toLocaleString("cs-CZ", {day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit"}) : "") + "</p>";
+}
+
+/* ---------- Zakázky ---------- */
+const hit = o => { const q = S.q.trim().toLowerCase(); return !q || [o.number, o.client_label, o.spec, o.arch, o.notes].some(x => String(x || "").toLowerCase().includes(q)); };
+function viewZak() {
+  const F = [["bezi", "Běžící"], ["problem", "Něco chybí"], ["montaz", "Montáž do 3 týdnů"], ["hotovo", "Hotové"], ["vse", "Vše"]];
+  let ls = S.d.orders.filter(hit);
+  const tod = iso(today());
+  if (S.zf === "bezi") ls = ls.filter(o => o.status !== "hotovo");
+  if (S.zf === "hotovo") ls = ls.filter(o => o.status === "hotovo");
+  if (S.zf === "problem") ls = ls.filter(o => o.status !== "hotovo" && steps(o).some(s => s.st === "bad"));
+  if (S.zf === "montaz") ls = ls.filter(o => ((S.d.mont || {})[o.id] || []).some(m => m.day >= tod && daysTo(m.day) <= 21));
+  const shown = ls.slice(0, 300), keys = ["obj", "oc", "ceny", "sklad", "mont", "fa", "pay"];
+  const head = ["Objednávka", "Potvrzenka", "Ceny", "Sklad", "Montáž", "Faktura", "Úhrada"];
+  return '<div class="filters">' + F.map(([k, n]) => '<button class="chipf' + (S.zf === k ? " on" : "") + '" data-zf="' + k + '">' + n + "</button>").join("")
+    + '<span style="margin-left:auto"></span><button class="btn" data-go="v:new">Nová zakázka</button></div>'
+    + '<div class="card" style="padding:0;overflow:auto"><table class="t"><thead><tr><th>Zakázka</th><th>Klient</th><th>Co</th><th title="' + head.join(" · ") + '">Průběh</th><th>Další montáž</th><th>Stav</th></tr></thead><tbody>'
+    + (shown.map(o => { const st = steps(o), by = Object.fromEntries(st.map(s => [s.k, s])), nm = ((S.d.mont || {})[o.id] || []).map(m => m.day).filter(x => x >= tod).sort()[0];
+        const bad = st.filter(s => s.st === "bad");
+        return '<tr class="click" data-go="kz:' + o.id + '"><td><b>' + esc(o.number) + "</b></td><td>" + esc(o.client_label || "") + (o.arch ? '<div class="s" style="font-size:12px;color:#777">' + esc(o.arch) + "</div>" : "") + '</td><td style="font-size:13px;color:#444;max-width:260px">' + esc(o.spec || "") + "</td>"
+          + '<td><div class="steps">' + keys.map((k, i) => '<span class="dot ' + ((by[k] || {}).st || "na") + '" title="' + esc(head[i] + ": " + ((by[k] || {}).v || "–")) + '"></span>').join("") + "</div></td>"
+          + "<td>" + (nm ? esc(dayLbl(nm)) : '<span style="color:#aaa">–</span>') + "</td><td>" + (bad.length ? bad.map(s => '<span class="tag bad">' + esc(s.n) + "</span>").join("") : o.status === "hotovo" ? '<span class="tag ok">hotovo</span>' : '<span class="tag mut">běží</span>') + "</td></tr>"; }).join("")
+      || '<tr><td colspan="6" class="empty">Nic nenalezeno.</td></tr>')
+    + "</tbody></table></div>" + (ls.length > shown.length ? '<p class="more">Zobrazeno ' + shown.length + " z " + ls.length + " – upřesněte hledání.</p>" : "")
+    + '<p class="more">Průběh: ' + head.map((h, i) => (i + 1) + " " + h).join(" · ") + ' – <span class="dot ok" style="display:inline-block"></span> hotovo <span class="dot warn" style="display:inline-block"></span> čeká <span class="dot bad" style="display:inline-block"></span> chybí / problém</p>';
+}
+
+/* ---------- Karta zakázky ---------- */
+function viewKarta(id) {
+  const o = ORD(id); if (!o) return '<div class="card">Zakázka nenalezena.</div>';
+  const st = steps(o), d = S.d;
+  const mt = ((d.mont || {})[id] || []).slice().sort((a, b) => a.day < b.day ? -1 : 1), sup = (d.sup || {})[id] || [], fl = (d.files || {})[id] || [];
+  const fileLink = (bucket, f, label) => '<a href="#" data-open="' + esc(bucket + "|" + f.path) + '">' + esc(label || f.name || f.number || "PDF") + "</a>";
+  return '<div class="card"><div class="kz-head"><div><h2>' + esc(o.number) + " · " + esc(o.client_label || "") + '</h2><div class="sub">' + esc(o.spec || "") + (o.arch ? " · architekt " + esc(o.arch) : "") + "</div></div>"
+    + '<div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn" data-go="v:costs:' + id + '">Náklady</button><button class="btn" data-go="v:proto:' + id + '">Předávací protokol</button><button class="btn" data-go="v:zakold:' + id + '">Upravit zakázku</button><button class="btn" data-go="v:zak">← Zakázky</button></div></div>'
+    + '<div class="flow">' + st.map(s => '<div class="st ' + s.st + '"><div class="n">' + esc(s.n) + '</div><div class="v">' + esc(s.v) + "</div>"
+      + (s.files && s.files.length ? '<div class="d files">' + s.files.map(f => fileLink(s.k === "fa" ? "doklady" : "zakazky", f, s.k === "fa" ? ((f.kind === "zalohova" ? "ZF " : "FA ") + f.number) : f.name)).join("") + "</div>" : "") + "</div>").join("") + "</div></div>"
+    + '<div class="grid"><div class="card"><h2>Údaje</h2><dl class="kv">'
+    + [["Kontakt", o.client_contact], ["Poznámka", o.notes], ["Nakládka", o.loading_weeks], ["Balení", o.packages_note], ["Potvrzenky LAGO", (o.lago_oc_refs || []).join(", ")], ["Období", o.sheet_period]]
+      .filter(([, v]) => v).map(([k, v]) => "<dt>" + esc(k) + "</dt><dd>" + esc(v) + "</dd>").join("") + "</dl></div>"
+    + '<div class="card"><h2>Montáže v kalendáři <span class="cnt">' + mt.length + "</span></h2>" + (mt.map(m => '<div class="item"><div class="t">' + esc(dayLbl(m.day)) + '</div><div class="s">' + esc(m.text || "") + "</div></div>").join("") || '<div class="empty">Zatím žádná.</div>') + "</div>"
+    + '<div class="card"><h2>Dodávky do skladu <span class="cnt">' + sup.length + "</span></h2>" + (sup.map(s => '<div class="item"><div class="t"><span class="tag ' + (s.delivered ? "ok" : "bad") + '">' + (s.delivered ? "dodáno" : "chybí") + "</span>" + esc(s.supplier + (s.ref ? " " + s.ref : "")) + '</div><div class="s">' + esc((s.note || "") + (s.delivered_on ? " · " + cz(s.delivered_on) : "")) + "</div></div>").join("") || '<div class="empty">Bez dodávek.</div>')
+      + (sup.length && sup.every(s => s.delivered) ? '<div class="more" style="color:var(--ok);font-weight:600">✓ vše na skladě</div>' : "") + "</div>"
+    + '<div class="card"><h2>Soubory <span class="cnt">' + fl.length + '</span></h2><div class="files">' + (fl.map(f => fileLink("zakazky", f, (f.kind === "objednavka" ? "objednávka: " : "") + f.name)).join("<br>") || '<span class="empty">Žádné.</span>') + "</div></div></div>";
+}
+
+/* ---------- vložené části z původního ARMANu ---------- */
+const frame = (tab, extra) => '<iframe class="frame" src="../?embed=' + encodeURIComponent(tab) + (extra || "") + '" title="ARMAN"></iframe>';
+function openDlg(title, tab, extra) {
+  $("#dlg-body").innerHTML = '<div class="dlg-h"><b>' + esc(title) + '</b><button class="btn" id="dlg-x">Zavřít</button></div><div class="dlg-c">' + frame(tab, extra).replace('class="frame"', "") + "</div>";
+  $("#dlg-x").onclick = () => { $("#dlg").close(); refresh(); };
+  $("#dlg").showModal();
+}
+
+/* ---------- směrování ---------- */
+const TITLES = Object.fromEntries(MENU.map(m => [m[0], m[1]]));
+function render() {
+  drawNav();
+  const v = S.view, m = MENU.find(x => x[0] === v);
+  $("#title").textContent = v === "kz" ? "Karta zakázky" : TITLES[v] || "ARMAN";
+  $("#q").style.display = ["zak", "kz", "den"].includes(v) ? "" : "none";
+  let h;
+  if (v === "den") h = viewDen();
+  else if (v === "zak") h = viewZak();
+  else if (v === "kz") h = viewKarta(S.kz);
+  else if (m && m[4]) h = frame(m[4]);
+  else h = viewDen();
+  $("#view-root").innerHTML = h;
+}
+function go(target) {
+  if (!target) return;
+  if (target.startsWith("kz:")) { S.view = "kz"; S.kz = target.slice(3); location.hash = "kz:" + S.kz; render(); scrollTo(0, 0); return; }
+  if (target.startsWith("claim:")) { S.view = "zis"; location.hash = "zis"; render(); return; }
+  if (target.startsWith("v:")) {
+    const p = target.slice(2).split(":");
+    if (p[0] === "costs") return openDlg("Náklady zakázky", "orders", "&open=" + p[1] + "&act=costs");
+    if (p[0] === "proto") return openDlg("Předávací protokol", "orders", "&open=" + p[1] + "&act=protokol");
+    if (p[0] === "zakold") return openDlg("Zakázky (úprava)", "orders", "");
+    if (p[0] === "new") return openDlg("Nová zakázka", "orders", "");
+    if (p[0] === "nak" || p[0] === "nav") return openDlg(TITLES[p[0]], p[0] === "nak" ? "inv" : "nav", "");
+    S.view = p[0]; location.hash = p[0]; render(); scrollTo(0, 0); return;
+  }
+}
+async function refresh() { try { await load(); render(); } catch (e) { toast("Obnovení se nepovedlo: " + (e.message || e)); } }
+
+document.addEventListener("click", async e => {
+  const a = e.target.closest("[data-v]"); if (a) { e.preventDefault(); S.view = a.dataset.v; location.hash = S.view; $("#side").classList.remove("open"); render(); scrollTo(0, 0); return; }
+  const op = e.target.closest("[data-open]"); if (op) { e.preventDefault(); e.stopPropagation(); const [b, p] = op.dataset.open.split("|"); const w = window.open("", "_blank");
+    const {data, error} = await sb.storage.from(b).createSignedUrl(p, 600); if (error) { if (w) w.close(); toast("Soubor se nepodařilo otevřít."); } else if (w) w.location = data.signedUrl; return; }
+  const g = e.target.closest("[data-go]"); if (g) { e.stopPropagation(); go(g.dataset.go); return; }
+  const j = e.target.closest("[data-jump]"); if (j) { const c = $("#c-" + j.dataset.jump); if (c) c.scrollIntoView({behavior: "smooth", block: "start"}); return; }
+  const f = e.target.closest("[data-zf]"); if (f) { S.zf = f.dataset.zf; render(); return; }
+});
+$("#q").oninput = e => { S.q = e.target.value; if (S.view === "den" && S.q) S.view = "zak"; if (S.view === "kz") S.view = "zak"; render(); };
+$("#burger").onclick = () => $("#side").classList.toggle("open");
+$("#old").onclick = () => { location.href = "../"; };
+$("#logout").onclick = async () => { await sb.auth.signOut(); location.reload(); };
+$("#run").onclick = async () => { const b = $("#run"); b.disabled = true; b.textContent = "Spouštím…";
+  try { const {data, error} = await sb.functions.invoke("spust-automat", {method: "POST"}); let m = data && data.msg;
+    if (error) { try { m = (await error.context.json()).msg; } catch (x) { m = "Nepovedlo se: " + error.message; } } toast(m || "Hotovo."); } catch (x) { toast("Nepovedlo se: " + (x.message || x)); }
+  b.disabled = false; b.textContent = "Zpracovat poštu"; };
+window.addEventListener("hashchange", () => { const h = location.hash.slice(1); if (h.startsWith("kz:")) { S.view = "kz"; S.kz = h.slice(3); } else if (h && (TITLES[h])) S.view = h; render(); });
+
+/* ---------- přihlášení ---------- */
+async function start() {
+  const {data: {session}} = await sb.auth.getSession();
+  if (!session) {
+    $("#login").hidden = false;
+    $("#l-go").onclick = async () => { const {error} = await sb.auth.signInWithPassword({email: $("#l-mail").value.trim(), password: $("#l-pass").value});
+      if (error) { $("#login-msg").textContent = "Přihlášení se nepovedlo: " + error.message; return; } location.reload(); };
+    return;
+  }
+  $("#app").hidden = false; $("#view-root").innerHTML = '<div class="card">Načítám…</div>';
+  try { await load(); } catch (e) { $("#view-root").innerHTML = '<div class="card">Data se nepodařilo načíst: ' + esc(e.message || e) + "</div>"; return; }
+  $("#me").textContent = (S.me && (S.me.name || S.me.email) || "") + " · " + ({vedeni: "vedení", provoz: "provoz", architekt: "architekt"}[S.me && S.me.role] || "");
+  const h = location.hash.slice(1); if (h.startsWith("kz:")) { S.view = "kz"; S.kz = h.slice(3); } else if (TITLES[h]) S.view = h;
+  render();
+  setInterval(() => { if (!$("#dlg").open && document.visibilityState === "visible") refresh(); }, 5 * 60 * 1000);
+}
+start();
