@@ -18,25 +18,36 @@ async function rpc(fn, args = {}) { const {data, error} = await sb.rpc(fn, args)
 const safe = async (p, dflt) => { try { const r = await p; return r ?? dflt; } catch (e) { return dflt; } };
 function toast(t) { const m = $("#toast"); m.textContent = t; m.style.display = "block"; clearTimeout(toast.t); toast.t = setTimeout(() => m.style.display = "none", 3200); }
 
-const BUILD = 8;   // zvýšit při změně původního ARMANu (obejde mezipaměť prohlížeče)
+const BUILD = 9;   // zvýšit při změně původního ARMANu (obejde mezipaměť prohlížeče)
 const S = {view: "den", q: "", zf: "bezi", d: {}, me: null};
 const ved = () => S.me && S.me.role === "vedeni";
 
 /* ---------- menu ---------- */
-// [klíč, název, skupina, jen vedení, záložka původního ARMANu (vloženě)]
+// oblasti nahoře (AA 1.12.2026): LAGO / AIR-LUX / AIR VILLA / Ostatní – mimo vedení jen LAGO
+const SECS = [["lago", "LAGO"], ["airlux", "AIR-LUX"], ["airvilla", "AIR VILLA"], ["ostatni", "Ostatní"]];
+try { S.sec = localStorage.getItem("arman-sec") || "lago"; } catch (e) { S.sec = "lago"; }
+// [klíč, název, skupina, jen vedení, záložka původního ARMANu (vloženě), oblast (výchozí LAGO)]
 const MENU = [
   ["den", "Můj den", ""],
   ["zak", "Zakázky", "Provoz"], ["pla", "Potvrzenky LAGO k zaplacení", "Provoz"], ["kal", "Kalendář", "Provoz", false, "kal"], ["nak", "Náklady a faktury dodavatelů", "Provoz", false, "inv"],
   ["nav", "Návrhy ke schválení", "Provoz", false, "nav"], ["dod", "Dodavatelé", "Provoz", false, "dod"],
-  ["lea", "Rozpracované případy", "Obchod", false, "leads"], ["zap", "Zápůjčky", "Obchod", false, "loans"], ["hot", "Hotové zakázky", "Obchod", false, "real"],
+  ["sold", "Co jsme prodali", "Obchod"], ["lea", "Rozpracované případy", "Obchod", false, "leads"], ["zap", "Zápůjčky", "Obchod", false, "loans"], ["hot", "Hotové zakázky", "Obchod", false, "real"],
   ["sho", "Showhouse – ceník", "Showhouse", false, "show"], ["vyp", "Výprodej", "Showhouse", false, "vyp"], ["vyb", "Vybavení", "Showhouse", false, "vyb"],
   ["fak", "Vydané faktury a úhrady", "Finance", false, "fak"], ["zis", "Ziskovost a odměny", "Finance", true, "zis"], ["pro", "Výsledky", "Finance", true, "pro"],
   ["mkt", "Marketing LAGO", "Marketing", true], ["mko", "Marketing – plný editor", "Marketing", true, "some"],
+  ["alx", "Newslettery a sociální sítě", "AIR-LUX", true, "some", "airlux"],
+  ["avz", "Zájemci AV I / AV III", "AIR VILLA", true, "avz", "airvilla"],
+  ["ost", "Ostatní", "Ostatní", true, null, "ostatni"],
 ];
+const secOf = m => m[5] || "lago";
+const curSec = () => ved() ? (S.sec || "lago") : "lago";
 function drawNav() {
-  const c = counts(); let g = null, h = "";
-  for (const [k, n, grp, v] of MENU) {
+  const c = counts(); let g = null, h = "", sec = curSec();
+  $("#secs").style.display = ved() ? "" : "none";
+  $("#secs").innerHTML = SECS.map(([k, n]) => '<button role="tab" data-sec="' + k + '" aria-selected="' + (k === sec) + '">' + n + "</button>").join("");
+  for (const [k, n, grp, v, , s] of MENU) {
     if (v && !ved()) continue;
+    if ((s || "lago") !== sec) continue;
     if (grp !== g) { g = grp; if (grp) h += '<div class="grp">' + esc(grp) + "</div>"; }
     h += '<a href="#' + k + '" data-v="' + k + '"' + (S.view === k || (S.view === "kz" && k === "zak") ? ' class="on"' : "") + ">" + esc(n) + (c[k] ? '<span class="cnt">' + c[k] + "</span>" : "") + "</a>";
   }
@@ -366,8 +377,52 @@ function mkDetail(key) {
   $("#dlg").showModal();
 }
 
+
+/* ---------- Co jsme prodali (AA 1.12.2026): kdy, komu a kolik kterých produktů – hotové i ve výrobě ---------- */
+const fold = t => String(t || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
+function soldYear(r) { return r.d ? r.d.slice(0, 4) : (String(r.p || "").match(/20\d\d/g) || []).pop() || ""; }
+function viewSold() {
+  if (!S.d.sold) { if (!S.soldLoading) { S.soldLoading = true; rpc("app_sold_items").then(r => { S.d.sold = r || []; S.soldLoading = false; if (S.view === "sold") render(); }).catch(e => { S.soldLoading = false; toast("Načtení prodejů se nepovedlo: " + e.message); }); }
+    return '<div class="card">Načítám prodeje…</div>'; }
+  const F = S.sf = Object.assign({q: "", ty: "", st: "", ki: "prodej", y: "", m: ""}, S.sf || {});
+  const all = S.d.sold, words = fold(F.q).split(/\s+/).filter(Boolean);
+  const rows = all.filter(r => (!F.ty || r.ty === F.ty) && (!F.st || r.st === F.st) && (!F.ki || r.ki === F.ki) && (!F.y || soldYear(r) === F.y) && (!F.m || (F.m === "-" ? !r.m : r.m === F.m))
+    && (!words.length || words.every(w => fold([r.t, r.m, r.ty, r.c, r.n, r.oc, r.cd, r.r].join(" ")).includes(w))));
+  const types = [...new Set(all.map(r => r.ty).filter(Boolean))].sort((a, b) => a.localeCompare(b, "cs"));
+  const years = [...new Set(all.map(soldYear).filter(Boolean))].sort().reverse();
+  const sel = (k, opts, lbl) => '<select data-soldsel="' + k + '" style="height:32px;border-radius:999px;border:1px solid #d8d8d3;padding:0 10px;background:#fff"><option value="">' + lbl + "</option>" + opts.map(([v, n]) => '<option value="' + esc(v) + '"' + (F[k] === v ? " selected" : "") + ">" + esc(n) + "</option>").join("") + "</select>";
+  const chip = (k, v, n) => '<button class="chipf' + (F[k] === v ? " on" : "") + '" data-sold="' + k + "=" + v + '">' + n + "</button>";
+  // souhrn po modelech
+  const bym = {};
+  for (const r of rows) { const key = (r.m || "(model neurčen)") + "|" + (r.ty || ""); const x = bym[key] = bym[key] || {m: r.m, ty: r.ty, q: 0, o: new Set(), d: "", b: 0}; x.q += +r.q || 0; x.o.add(r.k); const d = r.d || soldYear(r); if (d > x.d) x.d = d; if (r.st === "b") x.b++; }
+  const sum = Object.values(bym).sort((a, b) => b.o.size - a.o.size || b.q - a.q);
+  const fmtD = d => !d ? "" : d.length > 4 ? pd(d).toLocaleDateString("cs-CZ") : d;
+  const sumT = '<table class="t"><thead><tr><th>Model</th><th>Typ</th><th class="num">Zakázek</th><th class="num">Kusů / dílů</th><th>Naposledy</th></tr></thead><tbody>'
+    + sum.slice(0, 60).map(x => '<tr class="click" data-sold="m=' + esc(x.m || "-") + '"><td><b>' + esc(x.m || "(model neurčen)") + "</b>" + (x.b ? ' <span class="tag warn">' + x.b + " ve výrobě</span>" : "") + "</td><td>" + esc(x.ty || "") + '</td><td class="num">' + x.o.size + '</td><td class="num">' + x.q + "</td><td>" + esc(fmtD(x.d)) + "</td></tr>").join("")
+    + "</tbody></table>" + (sum.length > 60 ? '<div class="more">… a dalších ' + (sum.length - 60) + " modelů – zúžte hledání.</div>" : "");
+  // detail po zakázkách
+  const byo = {};
+  for (const r of rows) { const x = byo[r.k] = byo[r.k] || {n: r.n, c: r.c, d: r.d, y: soldYear(r), p: r.p, st: r.st, oc: new Set(), it: []}; if (r.oc) x.oc.add(r.oc); x.it.push(r); if (r.d && (!x.d || r.d > x.d)) x.d = r.d; if (r.st === "b") x.st = "b"; }
+  const ord = Object.values(byo).sort((a, b) => (b.d || b.y || "") < (a.d || a.y || "") ? -1 : 1);
+  const detT = '<table class="t"><thead><tr><th>Kdy</th><th>Zakázka / klient</th><th>Co (ks)</th><th>Stav</th></tr></thead><tbody>'
+    + ord.slice(0, 150).map(o => '<tr' + (o.n ? ' class="click" data-go="kz:' + esc(o.n) + '"' : "") + '><td style="white-space:nowrap">' + esc(o.d ? pd(o.d).toLocaleDateString("cs-CZ") : (o.p || "")) + "</td><td><b>" + esc(o.n || "") + "</b> " + esc(o.c || "") + '<div class="more" style="padding:0">' + esc([...o.oc].join(", ")) + "</div></td><td>"
+      + o.it.map(r => esc((r.t || r.m || "").slice(0, 90)) + (r.q > 1 ? " <b>× " + r.q + "</b>" : "") + (r.r ? ' <span class="more" style="padding:0">· ' + esc(r.r) + "</span>" : "")).join("<br>")
+      + "</td><td>" + (o.st === "b" ? '<span class="tag warn">ve výrobě / běží</span>' : '<span class="tag ok">hotovo</span>') + "</td></tr>").join("")
+    + "</tbody></table>" + (ord.length > 150 ? '<div class="more">Zobrazeno 150 nejnovějších z ' + ord.length + " zakázek – zúžte hledání.</div>" : "");
+  const nb = rows.filter(r => r.st === "b").length;
+  return '<div class="filters"><input id="sold-q" placeholder="Hledat produkt, model, klienta, kód… (např. Sand)" value="' + esc(F.q) + '" style="flex:1;min-width:220px;height:36px;border:1px solid #d8d8d3;border-radius:9px;padding:0 12px">'
+    + sel("ty", types.map(t => [t, t]), "Všechny typy") + sel("y", years.map(y => [y, y]), "Všechny roky") + "</div>"
+    + '<div class="filters">' + chip("st", "", "Hotové i ve výrobě") + chip("st", "h", "Hotové") + chip("st", "b", "Ve výrobě / běží")
+    + '<span style="width:14px"></span>' + chip("ki", "prodej", "Prodej klientům") + chip("ki", "expo", "Showhouse (EXPO)") + chip("ki", "ciziho_vyrobce", "Cizí výrobci") + chip("ki", "", "Vše")
+    + (F.m ? ' <button class="chipf on" data-sold="m=">Model: ' + esc(F.m === "-" ? "neurčen" : F.m) + " ✕</button>" : "") + "</div>"
+    + '<div class="kpis"><div class="kpi"><b>' + ord.length + '</b><span>zakázek</span></div><div class="kpi"><b>' + rows.reduce((a, r) => a + (+r.q || 0), 0) + '</b><span>kusů / dílů</span></div><div class="kpi warn"><b>' + nb + '</b><span>položek ve výrobě / běží</span></div></div>'
+    + (F.m ? "" : '<div class="card"><h2>Podle modelů <span class="cnt">' + sum.length + '</span></h2><div class="more" style="padding:0 0 8px">Klikněte na model pro seznam zakázek. U sedaček a systémů z potvrzenek LAGO se počítají jednotlivé díly – rozhodující je počet zakázek.</div>' + sumT + "</div>")
+    + '<div class="card"><h2>Zakázky – nejnovější nahoře <span class="cnt">' + ord.length + "</span></h2>" + detT + "</div>"
+    + '<div class="more">Zdroj: potvrzenky z portálu LAGO a tabulka zakázek od roku 2018; servisní objednávky nejsou zahrnuté.</div>';
+}
+
 /* ---------- vložené části z původního ARMANu ---------- */
-const frame = (tab, extra) => '<div class="fwrap"><div class="floading">Načítám…</div><iframe class="frame" onload="setTimeout(()=>this.previousElementSibling&&this.previousElementSibling.remove(),2500)" src="../?embed=' + encodeURIComponent(tab) + (extra || "") + '&v=' + BUILD + '" title="ARMAN"></iframe></div>';
+const frame = (tab, extra, sec) => '<div class="fwrap"><div class="floading">Načítám…</div><iframe class="frame" onload="setTimeout(()=>this.previousElementSibling&&this.previousElementSibling.remove(),2500)" src="../?embed=' + encodeURIComponent(tab) + (extra || "") + (sec && sec !== "lago" ? "&sec=" + sec : "") + '&v=' + BUILD + '" title="ARMAN"></iframe></div>';
 function openDlg(title, tab, extra) {
   $("#dlg-body").innerHTML = '<div class="dlg-h"><b>' + esc(title) + '</b><button class="btn" id="dlg-x">Zavřít</button></div><div class="dlg-c">' + frame(tab, extra).replace('class="frame"', 'style="width:100%;height:100%;border:0"').replace('class="fwrap"', 'class="fwrap" style="height:100%"') + "</div>";
   $("#dlg-x").onclick = () => { $("#dlg").close(); refresh(); };
@@ -381,13 +436,16 @@ function render() {
   const v = S.view, m = MENU.find(x => x[0] === v);
   $("#title").textContent = v === "kz" ? "Karta zakázky" : TITLES[v] || "ARMAN";
   $("#q").style.display = ["zak", "kz", "den"].includes(v) ? "" : "none";
+  if (m && ved() && secOf(m) !== curSec()) { S.sec = secOf(m); try { localStorage.setItem("arman-sec", S.sec); } catch (e) {} drawNav(); }
   let h;
   if (v === "den") h = viewDen();
   else if (v === "zak") h = viewZak();
   else if (v === "kz") h = viewKarta(S.kz);
   else if (v === "pla") h = viewPla();
   else if (v === "mkt") h = viewMkt();
-  else if (m && m[4]) h = frame(m[4]);
+  else if (v === "sold") h = viewSold();
+  else if (v === "ost") h = '<div class="card"><h2>Ostatní</h2><div class="empty">Sekce je připravená. Napište, co v ní má být (zakázky, rozpočty, dokumenty, termíny…), a doplníme ji.</div></div>';
+  else if (m && m[4]) h = frame(m[4], "", secOf(m));
   else h = viewDen();
   $("#view-root").innerHTML = h;
 }
@@ -413,6 +471,9 @@ document.addEventListener("click", async e => {
     const {data, error} = await sb.storage.from(b).createSignedUrl(p, 600); if (error) { if (w) w.close(); toast("Soubor se nepodařilo otevřít."); } else if (w) w.location = data.signedUrl; return; }
   const g = e.target.closest("[data-go]"); if (g) { e.stopPropagation(); go(g.dataset.go); return; }
   const j = e.target.closest("[data-jump]"); if (j) { const c = $("#c-" + j.dataset.jump); if (c) c.scrollIntoView({behavior: "smooth", block: "start"}); return; }
+  const sc = e.target.closest("[data-sec]"); if (sc) { S.sec = sc.dataset.sec; try { localStorage.setItem("arman-sec", S.sec); } catch (er) {}
+    const first = MENU.find(m => secOf(m) === S.sec && (!m[3] || ved())); S.view = first ? first[0] : "den"; location.hash = S.view; render(); scrollTo(0, 0); return; }
+  const so = e.target.closest("[data-sold]"); if (so) { const [k, v] = so.dataset.sold.split("="); S.sf = Object.assign(S.sf || {}, {[k]: v}); render(); return; }
   const mkf = e.target.closest("[data-mkf]"); if (mkf) { S.mkf = mkf.dataset.mkf; render(); return; }
   const mk = e.target.closest("[data-mk]"); if (mk) { mkDetail(mk.dataset.mk); return; }
   const sl = e.target.closest("[data-sel]"); if (sl) { S.sel = S.sel || new Set(); sl.checked ? S.sel.add(sl.dataset.sel) : S.sel.delete(sl.dataset.sel); const y = scrollY; render(); scrollTo(0, y); return; }
@@ -424,7 +485,9 @@ document.addEventListener("click", async e => {
   const pu = e.target.closest("[data-pickup]"); if (pu) { setPickup(pu.dataset.pickup, pu.dataset.on === "1"); return; }
   const f = e.target.closest("[data-zf]"); if (f) { S.zf = f.dataset.zf; render(); return; }
 });
-document.addEventListener("input", e => { if (e.target.id === "pla-day") S.plaDay = e.target.value; });
+document.addEventListener("input", e => { if (e.target.id === "pla-day") S.plaDay = e.target.value;
+  if (e.target.id === "sold-q") { S.sf = Object.assign(S.sf || {}, {q: e.target.value}); const y = e.target.selectionStart; render(); const i = $("#sold-q"); if (i) { i.focus(); i.setSelectionRange(y, y); } } });
+document.addEventListener("change", e => { const t = e.target.closest("[data-soldsel]"); if (t) { S.sf = Object.assign(S.sf || {}, {[t.dataset.soldsel]: t.value}); render(); } });
 $("#q").oninput = e => { S.q = e.target.value; if (S.view === "den" && S.q) S.view = "zak"; if (S.view === "kz") S.view = "zak"; render(); };
 $("#burger").onclick = () => $("#side").classList.toggle("open");
 $("#old").onclick = () => { location.href = "../"; };

@@ -96,3 +96,8 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
 .mkrow{display:grid;grid-template-columns:110px minmax(0,1fr);gap:10px;padding:3px 0}.mkrow.now .mkday{color:#d9213a;font-weight:600}
 .mkday{font-size:13px;color:#555;padding-top:3px}.mkits{display:flex;flex-wrap:wrap;gap:5px}.mkits .mkp{width:auto;max-width:100%}
 dialog.small{height:auto;max-height:92vh;width:min(760px,96vw)}
+
+/* oblasti LAGO / AIR-LUX / AIR VILLA / Ostatní */
+.secs{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:0 4px 10px;margin-bottom:4px;border-bottom:1px solid var(--line)}
+.secs button{all:unset;cursor:pointer;text-align:center;font-size:11px;font-weight:700;letter-spacing:.08em;padding:6px 4px;border-radius:7px;border:1px solid var(--line);color:#444}
+.secs button:hover{border-color:#111}.secs button[aria-selected=true]{background:#111;color:#fff;border-color:#111}
