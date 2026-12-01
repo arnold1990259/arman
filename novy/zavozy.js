@@ -189,9 +189,9 @@ function zInquiry(id) {
   // vzor = Terezina poptávka z 18. a 27. 11. 2026 (AA 1.12.2026); údaje o nákladu se počítají z vybraných potvrzenek
   const subj = "ARNOLD 1990 s.r.o. - poptávka dopravy IT - Praha";
   const dD = x => czD(x).replace(/ /g, "");
-  const kg = s.kg ? Math.ceil(s.kg).toLocaleString("de-DE") + " kg" : "[doplnit] kg";
-  const m3 = s.m3 ? Math.ceil(s.m3) + " m3" : "[doplnit] m3";
-  const ml = s.max_l ? ", nejdelší kus " + (Math.ceil(s.max_l / 100) / 10).toLocaleString("cs-CZ") + " m" : "";
+  const kg = s.kg ? Math.round(s.kg).toLocaleString("de-DE") + " kg" : "[doplnit] kg";
+  const m3 = s.m3 ? Math.max(1, Math.round(s.m3)) + " m3" : "[doplnit] m3";
+  const ml = s.max_l ? ", nejdelší kus " + (Math.round(s.max_l / 100) / 10).toLocaleString("cs-CZ") + " m" : "";
   const body = "Dobrý den,\n\npoptávám tímto dopravu, specifikaci požadavků naleznete níže. Prosím o informaci, zda jste schopni zakázku realizovat v daných termínech a za jakou cenu.\n\n"
     + "pro náklad: " + (s.packages || "[doplnit]") + " ks / " + kg + " / " + m3 + ml + " - jedná se o nábytek. ! Nutná opatrná manipulace – sklo, křehké, neklopit!\n\n"
     + "nakládka:\n" + (z.loading_date ? dD(z.loading_date) : "[doplnit datum]") + "\n\n"
