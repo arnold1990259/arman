@@ -95,3 +95,4 @@ dialog::backdrop{background:rgba(0,0,0,.35)}
 .mkwh{font-size:12px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:#777;margin-bottom:6px}
 .mkrow{display:grid;grid-template-columns:110px minmax(0,1fr);gap:10px;padding:3px 0}.mkrow.now .mkday{color:#d9213a;font-weight:600}
 .mkday{font-size:13px;color:#555;padding-top:3px}.mkits{display:flex;flex-wrap:wrap;gap:5px}.mkits .mkp{width:auto;max-width:100%}
+dialog.small{height:auto;max-height:92vh;width:min(760px,96vw)}
