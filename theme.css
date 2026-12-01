@@ -89,3 +89,9 @@ form.ed h2{font-weight:500}
 .zk tr.zk-o td.zk-supall,.zk td.zk-supall{background:#cde6ad!important}.zk-allok{font-size:11px;font-weight:600;color:#2f5d0a;margin-bottom:2px;white-space:nowrap}
 /* svátky nesmí přebít zelenou montáž (AA 30.11.2026) */
 .kal tr.kal-hcz td.kal-m,.kal tr.kal-hit td.kal-m,.kal tr.kal-now td.kal-m,.kal tr.kal-odd td.kal-m{background:#d9f2c9!important}
+/* černý obvod celého týdne v kalendáři (AA 1.12.2026) */
+.kal tbody tr:not(.kal-gap)>th:first-child{border-left:2px solid #111!important}
+.kal tbody tr:not(.kal-gap)>td:last-child{border-right:2px solid #111!important}
+.kal tbody tr.kal-wfirst>th,.kal tbody tr.kal-wfirst>td{border-top:2px solid #111!important}
+.kal tbody tr.kal-wlast>th,.kal tbody tr.kal-wlast>td{border-bottom:2px solid #111!important}
+.kal-mw{border:2px solid #111;border-radius:6px;padding:0 8px;margin:0 0 10px}.kal-mw .kal-md:last-child{border-bottom:0}
