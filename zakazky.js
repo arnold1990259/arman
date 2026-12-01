@@ -254,6 +254,7 @@
   // kontrola nákupních cen LAGO z potvrzenek (jen vedení): MOC XX,XX % / developer XX,XX % / projekt XX,XX % / EXPO XX,XX % (vč. skonta)
   const PCT = {moc: "maloobchod", developer: "developer", projekt: "projekt", expo: "EXPO"};
   function pcChip(o) {
+    if (String(o.number || "") < "08125") return "";   // AA 1.12.2026: starší zakázky se nekontrolují
     const c = (pc || {})[o.id]; if (!c) return "";
     const t = "Nákup LAGO – podmínky " + PCT[c.typ] + ": sleva " + String(c.expected_pct).replace(".", ",") + " %, na potvrzenkách " + String(c.actual_pct).replace(".", ",") + " % (ceník " + Math.round(c.list_eur).toLocaleString("cs-CZ") + " EUR, nákup " + Math.round(c.net_eur).toLocaleString("cs-CZ") + " EUR)" + (c.ok ? "" : "\nrozdíl ≈ " + Math.round(c.list_eur * (c.expected_pct - c.actual_pct) / 100).toLocaleString("cs-CZ") + " EUR")
       + "\n" + (c.ocs || []).map(x => x.oc + ": " + String(x.pct).replace(".", ",") + " %").join("\n");
