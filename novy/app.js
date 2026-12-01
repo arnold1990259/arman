@@ -18,7 +18,7 @@ async function rpc(fn, args = {}) { const {data, error} = await sb.rpc(fn, args)
 const safe = async (p, dflt) => { try { const r = await p; return r ?? dflt; } catch (e) { return dflt; } };
 function toast(t) { const m = $("#toast"); m.textContent = t; m.style.display = "block"; clearTimeout(toast.t); toast.t = setTimeout(() => m.style.display = "none", 3200); }
 
-const BUILD = 10;   // zvýšit při změně původního ARMANu (obejde mezipaměť prohlížeče)
+const BUILD = 11;   // zvýšit při změně původního ARMANu (obejde mezipaměť prohlížeče)
 const S = {view: "den", q: "", zf: "bezi", d: {}, me: null};
 const ved = () => S.me && S.me.role === "vedeni";
 
@@ -434,6 +434,28 @@ function openDlg(title, tab, extra) {
   $("#dlg").showModal();
 }
 
+
+/* vložený původní ARMAN se načte jen jednou; další kliknutí jen přepnou záložku (AA 1.12.2026: „proč se to tak dlouho načítá“) */
+function showEmbed(tab, sec) {
+  $("#view-root").hidden = true; const host = $("#fr-host"); host.hidden = false;
+  const f = host.querySelector("iframe"), w = f && f.contentWindow;
+  try {
+    const A = w && w.ARMAN, st = A && A.state;
+    if (st && st.me) {
+      const sc = sec || "lago";
+      if (st.sec !== sc) { st.sec = sc; if (sc === "airlux") st.sof = Object.assign({}, st.sof || {}, {b: "air-lux"}); else if (st.sof && st.sof.b === "air-lux") st.sof = Object.assign({}, st.sof, {b: ""}); }
+      const b = w.document.getElementById("t-" + tab);
+      if (b) {
+        b.click(); if (st.tab !== tab) { st.tab = tab; A.render(); }
+        if (Date.now() - (w.__armanLoaded || 0) > 60000) { w.__armanLoaded = Date.now(); A.load().then(() => A.render()).catch(() => {}); }
+        return;
+      }
+    }
+  } catch (e) {}
+  host.innerHTML = frame(tab, "", sec);
+  const nf = host.querySelector("iframe"); nf.addEventListener("load", () => { try { nf.contentWindow.__armanLoaded = Date.now(); } catch (e) {} }, {once: true});
+}
+
 /* ---------- směrování ---------- */
 const TITLES = Object.fromEntries(MENU.map(m => [m[0], m[1]]));
 function render() {
@@ -452,8 +474,9 @@ function render() {
   else if (v === "mkt") h = viewMkt();
   else if (v === "sold") h = viewSold();
   else if (v === "ost") h = '<div class="card"><h2>Ostatní</h2><div class="empty">Sekce je připravená. Napište, co v ní má být (zakázky, rozpočty, dokumenty, termíny…), a doplníme ji.</div></div>';
-  else if (m && m[4]) h = frame(m[4], "", secOf(m));
+  else if (m && m[4]) { showEmbed(m[4], secOf(m)); return; }
   else h = viewDen();
+  $("#fr-host").hidden = true; $("#view-root").hidden = false;
   $("#view-root").innerHTML = h;
 }
 function go(target) {
