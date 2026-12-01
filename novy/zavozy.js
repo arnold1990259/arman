@@ -186,14 +186,21 @@ function zInquiry(id) {
   const z = Z().zav.find(x => x.id === id), ocs = zOcs(id), s = zSum(ocs);
   const car = Z().dop.filter(d => d.active && (!S.zcOff || !S.zcOff.has(d.id)));
   if (!car.length) { toast("Vyberte aspoň jednoho dopravce."); return; }
-  const subj = "ARNOLD 1990 s.r.o. - poptávka dopravy IT - Praha" + (z.loading_date ? " - nakládka " + czD(z.loading_date) : "");
-  const body = "Dobrý den,\n\nprosím o cenovou nabídku na dopravu nábytku LAGO z Itálie do Prahy:\n\n"
-    + "Nakládka: " + PICKUP_PLACE + "\nTermín nakládky: " + (z.loading_date ? czD(z.loading_date) : "[doplnit]") + "\n"
-    + "Vykládka: " + DROP_PLACE + (z.unloading_by ? "\nVykládka nejpozději: " + czD(z.unloading_by) : "") + "\n\n"
-    + "Zboží: nábytek v kartonech na paletách / volně loženo\nPočet balíků: " + (s.packages || "[doplnit]") + "\nHmotnost brutto: cca " + (s.kg ? Math.ceil(s.kg) + " kg" : "[doplnit]") + "\nObjem: cca " + (s.m3 ? (Math.ceil(s.m3 * 10) / 10).toLocaleString("cs-CZ") + " m³" : "[doplnit]")
-    + (s.max_l ? "\nNejdelší kus: " + Math.round(s.max_l) + " mm" : "") + "\n\nProsím o cenu bez DPH a termín vykládky.\n\nDěkuji Vám a s pozdravem\n" + SIG;
+  // vzor = Terezina poptávka z 18. a 27. 11. 2026 (AA 1.12.2026); údaje o nákladu se počítají z vybraných potvrzenek
+  const subj = "ARNOLD 1990 s.r.o. - poptávka dopravy IT - Praha";
+  const dD = x => czD(x).replace(/ /g, "");
+  const kg = s.kg ? Math.ceil(s.kg).toLocaleString("de-DE") + " kg" : "[doplnit] kg";
+  const m3 = s.m3 ? Math.ceil(s.m3) + " m3" : "[doplnit] m3";
+  const ml = s.max_l ? ", nejdelší kus " + (Math.ceil(s.max_l / 100) / 10).toLocaleString("cs-CZ") + " m" : "";
+  const body = "Dobrý den,\n\npoptávám tímto dopravu, specifikaci požadavků naleznete níže. Prosím o informaci, zda jste schopni zakázku realizovat v daných termínech a za jakou cenu.\n\n"
+    + "pro náklad: " + (s.packages || "[doplnit]") + " ks / " + kg + " / " + m3 + ml + " - jedná se o nábytek. ! Nutná opatrná manipulace – sklo, křehké, neklopit!\n\n"
+    + "nakládka:\n" + (z.loading_date ? dD(z.loading_date) : "[doplnit datum]") + "\n\n"
+    + "Adresa nakládky:\nLago spa\nVia dell'Artigianato II, 21\n35010 Villa del Conte (PD)\nopenings: 9.00 -11.45 / 13.30 - 17.00\n\n"
+    + "vykládka:\n" + (z.unloading_by ? "do " + dD(z.unloading_by) : "do [doplnit datum]") + "\n\n"
+    + "Adresa vykládky:\nSklady A.L.C.Z.\nMezi Úvozy 2000/3, Praha 9 - Horní Počernice, 193 00, tel: 777 252 903\nOtevírací doba skladu: 8:00 -15:00 hod (pracovní dny)\n\n"
+    + "Děkuji Vám a s pozdravem\n" + SIG;
   zMailDlg("Poptávka dopravcům (" + car.length + ")", car.map(d => d.email).filter(Boolean).join(", "), subj, body,
-    '<p class="more">Více adres = odešle se jako skrytá kopie (každý dopravce vidí jen sebe).' + (s.fromPo ? " Část údajů je z potvrzenek – přesné hodnoty budou až v packing listu." : "") + "</p>",
+    '<p class="more">Více adres = odešle se jako skrytá kopie (každý dopravce vidí jen sebe). Náklad: ' + ocs.length + " potvrzenek (" + esc(ocs.join(", ")) + ")." + (s.fromPo ? " Část údajů je z potvrzenek – přesné hodnoty budou až v packing listu." : "") + (s.unknown.length ? ' <b style="color:#c62828">U ' + esc(s.unknown.join(", ")) + " neznáme balení – v součtu chybí, doplňte ručně.</b>" : "") + "</p>",
     ["Poptávka odeslána – zapsat", async () => {
       const t = iso(today());
       const {error} = await sb.from("zavoz_nabidky").upsert(car.map(d => ({zavoz_id: id, carrier_id: d.id, requested_on: t})), {onConflict: "zavoz_id,carrier_id", ignoreDuplicates: false});
