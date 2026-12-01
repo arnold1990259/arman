@@ -99,7 +99,7 @@
     + 'tr.rm td{font-size:7.6pt;letter-spacing:.18em;text-transform:uppercase;color:#111;padding:3.4mm 0 1.4mm;border-bottom:.9pt solid #111}'
     + 'tr.it td{padding:.75mm 2mm .75mm 0;border-bottom:.35pt solid #d6d6d6;vertical-align:top;color:#3a3a3a}tr.it td:first-child{color:#111}tr.it td.r{padding-right:0;color:#111;font-weight:700;white-space:nowrap}'
     + 'tr.sb td:first-child{padding-left:3.3mm;color:#444}b{font-weight:700}.old{color:#8a8a8a;text-decoration:line-through;font-weight:500}.pct{color:#8a8a8a;font-weight:500}.nt{display:block;color:#666;font-size:7.4pt;margin-top:.4mm}'
-    + '.ft{margin-top:auto;display:flex;justify-content:space-between;font-size:8pt;letter-spacing:.05em;color:#333;padding-top:3mm}.cond{border-top:.5pt solid #111;margin-top:4mm;padding-top:2.2mm;font-size:8.4pt;line-height:1.5}.cond div{display:flex}.cond .k{width:28mm}.cond .v{flex:1}.cond .p{font-weight:700;text-align:right}';
+    + '.ft{margin-top:auto;display:flex;justify-content:space-between;font-size:8pt;letter-spacing:.05em;color:#333;padding-top:3mm}.cond{border-top:.5pt solid #111;margin-top:4mm;padding-top:2.2mm;font-size:8.4pt;line-height:1.5}.cond div{display:flex}.cond .k{width:34mm;flex:none}.cond .v{flex:1}.cond .p{font-weight:700;text-align:right;padding-left:4mm;max-width:70mm}';
 
   async function printDoc(vyprodej) {
     const w = window.open("", "_blank"); if (!w) { msg("Prohlížeč zablokoval nové okno – povolte vyskakovací okna pro ARMAN."); return; }
@@ -135,9 +135,15 @@
     }
     const lblFirst = vyprodej ? "Výprodej vystavených produktů · stav k " + den : "Ceník vystavených produktů";
     const lblNext = vyprodej ? "LAGO showhouse Praha · výprodej" : "LAGO showhouse Praha · ceník";
-    const cond = '<div class="cond">' + (vyprodej ? '<div><span class="k">Prodej</span><span class="v">kusy tak, jak jsou vystaveny; do vyprodání zásob</span></div>' : '<div><span class="k">Dodací lhůta</span><span class="v"></span><span class="p">10–15 týdnů</span></div>')
-      + '<div><span class="k">Možnosti dodání</span><span class="v">doprava a montáž (Praha) vč. likvidace obalového materiálu</span><span class="p">+10 % z ceny nábytku</span></div>'
-      + '<div><span class="k"></span><span class="v">nebo osobní vyzvednutí v externím skladu v Praze</span><span class="p">zdarma</span></div></div>';
+    const row = (k, v, pr) => '<div><span class="k">' + k + '</span><span class="v">' + v + '</span><span class="p">' + (pr || "") + "</span></div>";
+    // podmínky výprodeje (AA 1.12.2026): demontáž a zabalení +2 % z původní ceny; doprava a montáž lze přiobjednat
+    const cond = '<div class="cond">' + (vyprodej
+      ? row("Prodej", "kusy tak, jak jsou vystaveny; do vyprodání zásob") + row("Demontáž a zabalení", "", "+2 % z původní ceny")
+        + row("Lze přiobjednat", "doprava vč. montáže (2 osoby, skříňové Iveco)") + row("", "– doprava Praha (paušál)", "2.950,- Kč bez DPH")
+        + row("", "– montáž", "950,- Kč bez DPH/os/hod")
+        + row("", "– dodání mimo Prahu vč. času na cestě (od hranic Prahy), tam i zpět každá cesta", "paušál Praha 2.950,- Kč bez DPH + 26,- Kč bez DPH/km")
+      : row("Dodací lhůta", "", "10–15 týdnů") + row("Možnosti dodání", "doprava a montáž (Praha) vč. likvidace obalového materiálu", "+10 % z ceny nábytku")
+        + row("", "nebo osobní vyzvednutí v externím skladu v Praze", "zdarma")) + "</div>";
     w.document.open();
     w.document.write('<!doctype html><html lang="cs"><head><meta charset="utf-8"><title>' + esc(title) + "</title><style>" + fc + PCSS + "</style></head><body></body></html>");
     w.document.close();
