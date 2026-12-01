@@ -83,7 +83,8 @@ function steps(o) {
   const S_ = [];
   const hasOc = oc && (oc.expected || []).length;
   S_.push({k: "obj", n: "Objednávka", st: objs.length ? "ok" : hasOc ? "na" : "warn", v: objs.length ? objs.length + "× nahrána" : hasOc ? "jen potvrzenka LAGO" : "není nahraná", files: objs});
-  S_.push({k: "oc", n: "Potvrzenka LAGO", st: !oc || !(oc.expected || []).length ? (small ? "na" : "warn") : (oc.missing || []).length ? "warn" : "ok",
+  const ocFiles = ((oc && oc.expected) || []).map(r => { const m = (d.ocMap || {})[String(r).replace(/^0+/, "")]; return m ? {path: m.path, name: "OC " + r, bucket: "doklady"} : null; }).filter(Boolean);
+  S_.push({k: "oc", files: ocFiles, n: "Potvrzenka LAGO", st: !oc || !(oc.expected || []).length ? (small ? "na" : "warn") : (oc.missing || []).length ? "warn" : "ok",
            v: !oc || !(oc.expected || []).length ? (small ? "bez LAGO" : "zatím není") : (oc.missing || []).length ? "chybí PDF " + oc.missing.join(", ") : "OC " + oc.expected.join(", ")});
   S_.push({k: "ceny", n: "Nákupní ceny", st: !pc ? "na" : pc.ok ? "ok" : "bad", v: !pc ? "–" : pc.ok ? "sedí (" + pc.actual_pct + " %)" : pc.actual_pct + " % místo " + pc.expected_pct + " %"});
   S_.push({k: "nak", n: "Nakládka", st: o.loading_weeks ? "ok" : "na", v: o.loading_weeks ? "týden " + o.loading_weeks : "–"});
@@ -210,10 +211,12 @@ function viewKarta(id) {
   return '<div class="card"><div class="kz-head"><div><h2>' + esc(o.number) + " · " + esc(o.client_label || "") + '</h2><div class="sub">' + esc(o.spec || "") + (o.arch ? " · architekt " + esc(o.arch) : "") + "</div></div>"
     + '<div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn" data-pickup="' + id + '" data-on="' + (o.pickup ? "0" : "1") + '">' + (o.pickup ? "Změnit na montáž" : "Vyzvedne si zákazník") + '</button>' + (o.pickup ? '<button class="btn" data-pickup="' + id + '" data-on="1">Termín vyzvednutí</button>' : "") + '<button class="btn" data-go="v:costs:' + id + '">Náklady</button><button class="btn" data-go="v:proto:' + id + '">Předávací protokol</button><button class="btn" data-go="v:zakold:' + id + '">Upravit zakázku</button><button class="btn" data-go="v:zak">← Zakázky</button></div></div>'
     + '<div class="flow">' + st.map(s => '<div class="st ' + s.st + '"><div class="n">' + esc(s.n) + '</div><div class="v">' + esc(s.v) + "</div>"
-      + (s.files && s.files.length ? '<div class="d files">' + s.files.map(f => fileLink(s.k === "fa" ? "doklady" : "zakazky", f, s.k === "fa" ? ((f.kind === "zalohova" ? "ZF " : "FA ") + f.number) : f.name)).join("") + "</div>" : "") + "</div>").join("") + "</div></div>"
+      + (s.files && s.files.length ? '<div class="d files">' + s.files.map(f => fileLink(s.k === "fa" || f.bucket === "doklady" ? "doklady" : "zakazky", f, s.k === "fa" ? ((f.kind === "zalohova" ? "ZF " : "FA ") + f.number) : f.name)).join("") + "</div>" : "") + "</div>").join("") + "</div></div>"
     + '<div class="grid"><div class="card"><h2>Údaje</h2><dl class="kv">'
-    + [["Kontakt", o.client_contact], ["Poznámka", o.notes], ["Nakládka", o.loading_weeks], ["Balení", o.packages_note], ["Potvrzenky LAGO", (o.lago_oc_refs || []).join(", ")], ["Období", o.sheet_period]]
-      .filter(([, v]) => v).map(([k, v]) => "<dt>" + esc(k) + "</dt><dd>" + esc(v) + "</dd>").join("") + "</dl></div>"
+    + [["Kontakt", o.client_contact], ["Poznámka", o.notes], ["Nakládka", o.loading_weeks], ["Balení", o.packages_note], ["Potvrzenky LAGO", null], ["Období", o.sheet_period]]
+      .filter(([, v]) => v).map(([k, v]) => "<dt>" + esc(k) + "</dt><dd>" + esc(v) + "</dd>").join("")
+      + ((o.lago_oc_refs || []).length ? '<dt>Potvrzenky LAGO</dt><dd class="files">' + o.lago_oc_refs.map(r => { const m = (d.ocMap || {})[String(r).replace(/^0+/, "").replace(/\D.*$/, "")];
+          return m ? fileLink("doklady", {path: m.path}, "OC " + r) : '<span title="PDF potvrzenky v ARMANu chybí" style="color:#999">' + esc(r) + "</span>"; }).join(" ") + "</dd>" : "") + "</dl></div>"
     + '<div class="card"><h2>Montáže v kalendáři <span class="cnt">' + mt.length + "</span></h2>" + (mt.map(m => '<div class="item"><div class="t">' + esc(dayLbl(m.day)) + '</div><div class="s">' + esc(m.text || "") + "</div></div>").join("") || '<div class="empty">Zatím žádná.</div>') + "</div>"
     + '<div class="card"><h2>Dodávky do skladu <span class="cnt">' + sup.length + "</span></h2>" + (sup.map(s => '<div class="item"><div class="t"><span class="tag ' + (s.delivered ? "ok" : "bad") + '">' + (s.delivered ? "dodáno" : "chybí") + "</span>" + esc(s.supplier + (s.ref ? " " + s.ref : "")) + '</div><div class="s">' + esc((s.note || "") + (s.delivered_on ? " · " + cz(s.delivered_on) : "")) + "</div></div>").join("") || '<div class="empty">Bez dodávek.</div>')
       + (sup.length && sup.every(s => s.delivered) ? '<div class="more" style="color:var(--ok);font-weight:600">✓ vše na skladě</div>' : "") + "</div>"
