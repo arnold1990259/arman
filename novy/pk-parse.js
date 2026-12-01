@@ -1,4 +1,4 @@
-/* Parser packing listu LAGO (PDF „TCRPackingColli01.rpt“) – AA 1.12.2026.
+/* Parser dodacího listu LAGO (PDF „TCRPackingColli01.rpt“) – AA 1.12.2026.
    Vstup: stránky jako pole textových položek {s, x, y} (z pdf.js). Výstup: {date, orders: [{so, oc, ref, delivery_id, items: [...], totals}]}.
    Sloupce podle x: Main IC < 100 · Package 100–145 · Description 145–320 · Dimensions 320–385 · Q.ty 385–420 · Volume 420–470 · Net 470–520 · Gross > 520. */
 (function (root) {

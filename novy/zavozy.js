@@ -1,12 +1,12 @@
 /* ARMAN – Přehled závozů (AA 1.12.2026)
    Postup: Tereza vybere potvrzenky, které pojedou → poptávka dopravcům (e-mail z ARMANu, odesílá sama) → nabídky dopravců →
-   výběr nejlepší nabídky → potvrzení dopravci a LAGO logistice (consegne@lago.it) → po nakládce finální packing list
+   výběr nejlepší nabídky → potvrzení dopravci a LAGO logistice (consegne@lago.it) → po nakládce finální dodací list
    (může se na poslední chvíli změnit – každá verze se uloží, ARMAN ukáže rozdíly) → zboží ve skladu A.L.C.Z.
-   Packing list se nahraje přetažením PDF; přečte se přímo v prohlížeči (pk-parse.js) a uloží k závozu i ke každé zakázce.
+   Dodací list se nahraje přetažením PDF; přečte se přímo v prohlížeči (pk-parse.js) a uloží k závozu i ke každé zakázce.
    U zakázek, které si zákazník vyzvedne sám (bez naší montáže), ARMAN vždy nabídne montážní instrukce (instrukce.js). */
 
 const ZST = [["priprava", "Výběr zboží"], ["poptavka", "Poptávka dopravcům"], ["vybrano", "Dopravce vybrán"], ["potvrzeno_lago", "Potvrzeno LAGO"],
-  ["nalozeno", "Naloženo – packing list"], ["ve_skladu", "Ve skladu A.L.C.Z."]];
+  ["nalozeno", "Naloženo – dodací list"], ["ve_skladu", "Ve skladu A.L.C.Z."]];
 const ZSTN = Object.fromEntries(ZST), ZORD = Object.fromEntries(ZST.map(([k], i) => [k, i]));
 const PICKUP_PLACE = "LAGO S.p.A., Via dell'Artigianato II, 21, 35010 Villa del Conte (PD), Itálie";
 const DROP_PLACE = "Sklady A.L.C.Z., Mezi Úvozy 2000/3, 193 00 Praha 9 – Horní Počernice (otevřeno 8:00–15:00, pracovní dny)";
@@ -42,7 +42,7 @@ function ocRow(oc) {
   const o = r.order_id ? ORD(r.order_id) : S.d.orders.find(x => (x.lago_oc_refs || []).some(y => ocKey(y) === oc));
   return {oc, order: o, ref: r.reference || "", eur: r.eur, paid_on: r.paid_on, status: r.status_desc, name: r.name || ("2026-SO-" + oc)};
 }
-// balení: přednostně z posledního packing listu, jinak z potvrzenky LAGO
+// balení: přednostně z posledního dodacího listu, jinak z potvrzenky LAGO
 function ocPack(oc) { const p = Z().pack[oc] || {}; const pl = p.pl, po = p.po;
   return pl ? {src: "pl", packages: +pl.packages, kg: +pl.kg, m3: +pl.m3, max_l: +pl.max_l, max_item: pl.max_item, file: pl, versions: pl.versions}
             : po ? {src: "po", packages: po.packages, kg: po.kg, m3: po.m3} : null; }
@@ -61,7 +61,7 @@ function zNext(z) {
   if (z.status === "priprava") return ["warn", "poslat poptávku dopravcům"];
   if (z.status === "poptavka") return n.some(x => x.price_czk != null) ? ["warn", "vybrat nejlepší nabídku"] : ["info", "čeká na nabídky dopravců"];
   if (z.status === "vybrano") return ["warn", "potvrdit dopravce LAGO logistice"];
-  if (z.status === "potvrzeno_lago") return zPls(z.id).length ? ["warn", "zkontrolovat packing list"] : ["info", "čeká na nakládku a packing list"];
+  if (z.status === "potvrzeno_lago") return zPls(z.id).length ? ["warn", "zkontrolovat dodací list"] : ["info", "čeká na nakládku a dodací list"];
   if (z.status === "nalozeno") return ["info", "na cestě – po vykládce označit „Ve skladu“"];
   return null;
 }
@@ -78,13 +78,13 @@ function viewZav() {
       + esc(z.title || "Závoz") + (z.loading_date ? " · nakládka " + esc(czD(z.loading_date)) : " · termín nakládky zatím není") + '</div><div class="s">'
       + esc(ocs.length + " potvrzenek · " + s.packages + " balíků · " + kg(s.kg) + " · " + m3(s.m3) + (z.carrier_id ? " · " + (zDop(z.carrier_id).name || "") + (z.price_czk ? " " + kc(z.price_czk) : "") : ""))
       + '</div><div class="a"><div class="steps">' + ZST.map((x, j) => '<span class="dot ' + (j < i ? "ok" : j === i ? "warn" : "na") + '" title="' + esc(x[1]) + '"></span>').join("") + "</div></div></div>"; };
-  return '<div class="filters"><button class="btn dark" data-znew="1">Nový závoz</button><label class="btn" style="display:inline-flex;align-items:center;cursor:pointer">Nahrát packing list (PDF)<input type="file" accept="application/pdf" multiple data-pkup="" hidden></label>'
+  return '<div class="filters"><button class="btn dark" data-znew="1">Nový závoz</button><label class="btn" style="display:inline-flex;align-items:center;cursor:pointer">Nahrát dodací list (PDF)<input type="file" accept="application/pdf" multiple data-pkup="" hidden></label>'
     + '<span class="more" style="padding:0 0 0 8px;align-self:center">nebo PDF přetáhněte kamkoli na tuto stránku</span></div>'
     + '<div class="kpis"><div class="kpi ' + (act.length ? "warn" : "ok") + '"><b>' + act.length + '</b><span>rozpracované závozy</span></div><div class="kpi ' + (free.length ? "warn" : "ok") + '"><b>' + free.length + '</b><span>potvrzenky LAGO zatím bez závozu</span></div>'
-    + '<div class="kpi' + (unl.length ? " warn" : "") + '"><b>' + unl.length + '</b><span>packing listy nepřiřazené k závozu</span></div></div>'
+    + '<div class="kpi' + (unl.length ? " warn" : "") + '"><b>' + unl.length + '</b><span>dodací listy nepřiřazené k závozu</span></div></div>'
     + '<div class="card"><h2>Rozpracované závozy <span class="cnt">' + act.length + "</span></h2>" + (act.map(card).join("") || '<div class="empty">Žádný rozpracovaný závoz. Začněte tlačítkem „Nový závoz“.</div>')
     + '<p class="more">Kroky: ' + ZST.map((x, j) => (j + 1) + " " + x[1]).join(" · ") + "</p></div>"
-    + (unl.length ? '<div class="card"><h2>Packing listy bez závozu <span class="cnt">' + unl.length + "</span></h2>" + unl.map(plItem).join("") + "</div>" : "")
+    + (unl.length ? '<div class="card"><h2>Dodací listy bez závozu <span class="cnt">' + unl.length + "</span></h2>" + unl.map(plItem).join("") + "</div>" : "")
     + '<div class="card"><h2>Potvrzenky LAGO zatím bez závozu <span class="cnt">' + free.length + "</span></h2>" + (free.length ? ocTable(free.map(r => r.oc), null) : '<div class="empty">✓ Všechny potvrzenky mají závoz.</div>') + "</div>"
     + '<div class="card"><h2>Dokončené závozy</h2>' + (done.map(card).join("") || '<div class="empty">Zatím žádné.</div>') + "</div>"
     + '<div class="card"><h2>Dopravci</h2>' + Z().dop.map(d => '<div class="item"><div class="t">' + esc(d.name) + (d.active ? "" : ' <span class="tag mut">neaktivní</span>') + '</div><div class="s">' + esc((d.email || "bez e-mailu") + (d.contact ? " · " + d.contact : "")) + '</div><div class="a"><button class="btn sm" data-zdop="' + d.id + '">Upravit</button></div></div>').join("")
@@ -92,7 +92,7 @@ function viewZav() {
 }
 function plItem(p) {
   const ocs = Object.entries(Z().pack).filter(([, v]) => v.pl && v.pl.list_id === p.id).map(([k]) => k);
-  return '<div class="item"><div class="t">' + esc(p.filename || "packing list") + '</div><div class="s">' + esc((p.doc_date ? "ze dne " + czD(p.doc_date) + " · " : "") + "nahráno " + new Date(p.uploaded_at).toLocaleString("cs-CZ", {day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit"}) + (ocs.length ? " · aktuální pro OC " + ocs.join(", ") : " · nahrazen novější verzí"))
+  return '<div class="item"><div class="t">' + esc(p.filename || "dodací list") + '</div><div class="s">' + esc((p.doc_date ? "ze dne " + czD(p.doc_date) + " · " : "") + "nahráno " + new Date(p.uploaded_at).toLocaleString("cs-CZ", {day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit"}) + (ocs.length ? " · aktuální pro OC " + ocs.join(", ") : " · nahrazen novější verzí"))
     + '</div><div class="a">' + (p.storage_path ? '<a class="btn sm" href="#" data-open="zakazky|' + esc(p.storage_path) + '">PDF</a>' : "") + '<button class="btn sm" data-plz="' + p.id + '">Přiřadit k závozu</button></div></div>';
 }
 function ocTable(ocs, zid) {
@@ -100,7 +100,7 @@ function ocTable(ocs, zid) {
     + ocs.map(oc => { const r = ocRow(oc), p = ocPack(oc);
       return "<tr><td><b>" + esc(oc) + "</b></td><td>" + (r.order ? '<a href="#kz:' + r.order.id + '">' + esc(r.order.number) + "</a> " + esc(r.order.client_label || "") + (r.order.pickup ? ' <span class="tag info">vyzvedne zákazník</span>' : "") : '<span style="color:#999">–</span>')
         + '</td><td style="font-size:12px;color:#666">' + esc(r.ref) + '</td><td class="num">' + (p ? p.packages : "?") + '</td><td class="num">' + (p ? kg(p.kg) : "?") + '</td><td class="num">' + (p ? m3(p.m3) : "?") + "</td><td style=\"font-size:12px\">"
-        + (p && p.src === "pl" ? esc(mm(p.max_l)) : p ? '<span class="tag mut" title="Údaje z potvrzenky – přesné až z packing listu">z potvrzenky</span>' : "") + '</td><td class="num">' + (r.eur != null ? eur(r.eur).replace(" EUR", "") : "?")
+        + (p && p.src === "pl" ? esc(mm(p.max_l)) : p ? '<span class="tag mut" title="Údaje z potvrzenky – přesné až z dodacího listu">z potvrzenky</span>' : "") + '</td><td class="num">' + (r.eur != null ? eur(r.eur).replace(" EUR", "") : "?")
         + (r.paid_on ? ' <span class="tag ok" title="zaplaceno do Itálie">zapl. ' + cz(r.paid_on) + "</span>" : "") + "</td><td>"
         + (zid ? '<button class="btn sm" data-zrm="' + zid + "|" + esc(oc) + '" title="Odebrat ze závozu">✕</button>' : '<button class="btn sm" data-zadd1="' + esc(oc) + '">Do závozu</button>') + "</td></tr>"; }).join("")
     + "</tbody></table></div>";
@@ -121,14 +121,14 @@ function viewZv(id) {
     + '<div style="display:flex;gap:14px;flex-wrap:wrap;align-items:center;font-size:13px"><label>Název ' + inp("title", z.title, "text", "např. Nakládka 10.12.") + "</label><label>Nakládka v Itálii " + inp("loading_date", z.loading_date, "date")
     + "</label><label>Vykládka nejpozději " + inp("unloading_by", z.unloading_by, "date") + '</label><label style="flex:1;min-width:220px">Poznámka ' + inp("note", z.note, "text", "") + "</label></div></div>"
     + '<div class="kpis"><div class="kpi"><b>' + ocs.length + '</b><span>potvrzenek</span></div><div class="kpi"><b>' + s.packages + '</b><span>balíků' + (s.fromPo ? " (" + s.fromPo + "× jen z potvrzenky)" : "") + '</span></div><div class="kpi"><b>' + kg(s.kg) + '</b><span>brutto</span></div>'
-    + '<div class="kpi"><b>' + m3(s.m3) + '</b><span>objem</span></div><div class="kpi"><b>' + (s.max_l ? mm(s.max_l) : "–") + '</b><span>nejdelší kus' + (s.max_l ? "" : " (až z packing listu)") + '</span></div>'
+    + '<div class="kpi"><b>' + m3(s.m3) + '</b><span>objem</span></div><div class="kpi"><b>' + (s.max_l ? mm(s.max_l) : "–") + '</b><span>nejdelší kus' + (s.max_l ? "" : " (až z dodacího listu)") + '</span></div>'
     + '<div class="kpi ' + (paidAll ? "ok" : "warn") + '" data-go="v:pla"><b>' + eur(s.eur) + '</b><span>' + (paidAll ? "zaplaceno do Itálie" : "k zaplacení do Itálie – e-mail Martině") + "</span></div></div>"
     // 1 zboží
     + step("priprava", "Zboží – potvrzenky, které pojedou", (ocs.length ? ocTable(ocs, id) : '<div class="empty">Zatím žádné potvrzenky.</div>')
       + '<div style="display:flex;gap:8px;margin-top:10px;flex-wrap:wrap;align-items:center"><select id="zadd-sel" style="height:34px;border-radius:8px;max-width:100%"><option value="">+ přidat potvrzenku…</option>'
       + cand.map(r => '<option value="' + esc(r.oc) + '">' + esc(r.oc + " · " + (r.number ? r.number + " " + (r.client || "") : r.reference || "") + " · " + (STD[r.status_desc] || r.status_desc || "")) + "</option>").join("")
       + '</select><button class="btn sm" data-zadd="' + id + '">Přidat</button>' + (ocs.length && !paidAll ? '<button class="btn sm" data-zpay="' + id + '">Připravit e-mail Martině (platba Itálie)</button>' : "") + "</div>"
-      + (s.unknown.length ? '<p class="more">U OC ' + esc(s.unknown.join(", ")) + " zatím neznáme balení – doplní se z packing listu.</p>" : ""))
+      + (s.unknown.length ? '<p class="more">U OC ' + esc(s.unknown.join(", ")) + " zatím neznáme balení – doplní se z dodacího listu.</p>" : ""))
     // 2 poptávka
     + step("poptavka", "Poptávka dopravcům", '<div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:8px">' + Z().dop.filter(d => d.active).map(d => { const n = nab.find(x => x.carrier_id === d.id);
         return '<label style="display:flex;gap:6px;align-items:center;border:1px solid var(--line);border-radius:8px;padding:6px 10px"><input type="checkbox" data-zc="' + d.id + '"' + (!S.zcOff || !S.zcOff.has(d.id) ? " checked" : "") + "> " + esc(d.name)
@@ -150,23 +150,23 @@ function viewZv(id) {
           + '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn" data-zmail="carrier|' + id + '">E-mail dopravci – potvrzení objednávky</button><button class="btn" data-zmail="lago|' + id + '">E-mail LAGO logistice (consegne@lago.it)</button>'
           + (z.lago_confirmed_on ? '<span class="tag ok" style="align-self:center">LAGO potvrzeno ' + cz(z.lago_confirmed_on) + "</span>" : '<button class="btn dark" data-zconf="' + id + '">LAGO potvrdilo nakládku</button>') + "</div>"
         : '<div class="empty">Nejdřív vyberte dopravce.</div>')
-    // 5 packing list
-    + step("nalozeno", "Finální packing list", (pls.length ? pls.map(plItem).join("") + plDiff(id) : '<div class="empty">LAGO pošle packing list po nakládce (na servis@lago.cz). Nahrajte ho sem – může přijít i víckrát, platí vždy poslední verze.</div>')
-      + '<div style="margin-top:10px"><label class="btn" style="display:inline-flex;align-items:center;cursor:pointer">Nahrát packing list (PDF)<input type="file" accept="application/pdf" multiple data-pkup="' + id + '" hidden></label></div>')
+    // 5 dodací list
+    + step("nalozeno", "Finální dodací list", (pls.length ? pls.map(plItem).join("") + plDiff(id) : '<div class="empty">LAGO pošle dodací list po nakládce (na servis@lago.cz). Nahrajte ho sem – může přijít i víckrát, platí vždy poslední verze.</div>')
+      + '<div style="margin-top:10px"><label class="btn" style="display:inline-flex;align-items:center;cursor:pointer">Nahrát dodací list (PDF)<input type="file" accept="application/pdf" multiple data-pkup="' + id + '" hidden></label></div>')
     // 6 sklad
     + step("ve_skladu", "Ve skladu A.L.C.Z.", z.status === "ve_skladu" ? '<span class="tag ok">zboží je ve skladu</span>'
         : '<button class="btn' + (z.status === "nalozeno" ? " dark" : "") + '" data-zst="' + id + '|ve_skladu">Zboží je ve skladu</button><p class="more">Pak zakázky v Můj den nabídnou naplánování montáže nebo domluvu vyzvednutí (u vyzvednutí i s montážními instrukcemi).</p>');
 }
-// rozdíly packing listu proti závozu a proti předchozí verzi
+// rozdíly dodacího listu proti závozu a proti předchozí verzi
 function plDiff(id) {
   const ocs = zOcs(id), pack = Z().pack, out = [];
   const inPl = new Set(Object.entries(pack).filter(([, v]) => v.pl && zPls(id).some(p => p.id === v.pl.list_id)).map(([k]) => k));
   const miss = ocs.filter(oc => !inPl.has(oc)), extra = [...inPl].filter(oc => !ocs.includes(oc));
-  if (miss.length) out.push('<span class="tag bad">v packing listu chybí OC ' + esc(miss.join(", ")) + "</span>");
+  if (miss.length) out.push('<span class="tag bad">v dodacího listu chybí OC ' + esc(miss.join(", ")) + "</span>");
   if (extra.length) out.push('<span class="tag warn">navíc OC ' + esc(extra.join(", ")) + ' – <a href="#" data-zaddx="' + id + "|" + esc(extra.join(",")) + '">přidat do závozu</a></span>');
   for (const oc of inPl) { const v = pack[oc], po = v.po; if (po && po.packages && v.pl && +po.packages !== +v.pl.packages) out.push('<span class="tag warn">OC ' + esc(oc) + ": " + v.pl.packages + " balíků, potvrzenka uváděla " + po.packages + "</span>");
-    if (v.pl && +v.pl.versions > 1) out.push('<span class="tag info">OC ' + esc(oc) + ": " + v.pl.versions + " verze packing listu – platí ze dne " + czD(v.pl.doc_date) + "</span>"); }
-  return out.length ? '<div style="margin-top:8px;display:flex;flex-wrap:wrap;gap:4px">' + out.join("") + "</div>" : '<p class="more" style="color:var(--ok)">✓ Packing list odpovídá závozu.</p>';
+    if (v.pl && +v.pl.versions > 1) out.push('<span class="tag info">OC ' + esc(oc) + ": " + v.pl.versions + " verze dodacího listu – platí ze dne " + czD(v.pl.doc_date) + "</span>"); }
+  return out.length ? '<div style="margin-top:8px;display:flex;flex-wrap:wrap;gap:4px">' + out.join("") + "</div>" : '<p class="more" style="color:var(--ok)">✓ Dodací list odpovídá závozu.</p>';
 }
 
 /* ---------- e-maily (nic se neodesílá samo) ---------- */
@@ -200,7 +200,7 @@ function zInquiry(id) {
     + "Adresa vykládky:\nSklady A.L.C.Z.\nMezi Úvozy 2000/3, Praha 9 - Horní Počernice, 193 00, tel: 777 252 903\nOtevírací doba skladu: 8:00 -15:00 hod (pracovní dny)\n\n"
     + "Děkuji Vám a s pozdravem\n" + SIG;
   zMailDlg("Poptávka dopravcům (" + car.length + ")", car.map(d => d.email).filter(Boolean).join(", "), subj, body,
-    '<p class="more">Více adres = odešle se jako skrytá kopie (každý dopravce vidí jen sebe). Náklad: ' + ocs.length + " potvrzenek (" + esc(ocs.join(", ")) + ")." + (s.fromPo ? " Část údajů je z potvrzenek – přesné hodnoty budou až v packing listu." : "") + (s.unknown.length ? ' <b style="color:#c62828">U ' + esc(s.unknown.join(", ")) + " neznáme balení – v součtu chybí, doplňte ručně.</b>" : "") + "</p>",
+    '<p class="more">Více adres = odešle se jako skrytá kopie (každý dopravce vidí jen sebe). Náklad: ' + ocs.length + " potvrzenek (" + esc(ocs.join(", ")) + ")." + (s.fromPo ? " Část údajů je z potvrzenek – přesné hodnoty budou až v dodacího listu." : "") + (s.unknown.length ? ' <b style="color:#c62828">U ' + esc(s.unknown.join(", ")) + " neznáme balení – v součtu chybí, doplňte ručně.</b>" : "") + "</p>",
     ["Poptávka odeslána – zapsat", async () => {
       const t = iso(today());
       const {error} = await sb.from("zavoz_nabidky").upsert(car.map(d => ({zavoz_id: id, carrier_id: d.id, requested_on: t})), {onConflict: "zavoz_id,carrier_id", ignoreDuplicates: false});
@@ -219,7 +219,7 @@ function zMail(kind, id) {
     + "\n\nCould you please confirm the loading and send us the final packing list after loading?\n\nThank you and best regards,\nTereza Válková\nLAGO showhouse Praha\nARNOLD 1990 s.r.o.\nservis@lago.cz / +420 702 048 676");
 }
 
-/* ---------- packing list: nahrání a přečtení ---------- */
+/* ---------- dodací list: nahrání a přečtení ---------- */
 let PDFJS = null;
 async function pdfjs() { if (PDFJS) return PDFJS; PDFJS = await import("https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.min.mjs");
   PDFJS.GlobalWorkerOptions.workerSrc = "https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.worker.min.mjs"; return PDFJS; }
@@ -231,10 +231,10 @@ async function pkUpload(files, zid) {
       const buf = new Uint8Array(await f.arrayBuffer());
       const sha = [...new Uint8Array(await crypto.subtle.digest("SHA-256", buf))].map(b => b.toString(16).padStart(2, "0")).join("");
       const r = await pkParse.fromPdf(await pdfjs(), buf.slice());
-      if (!r.orders.length) { toast(f.name + ": nevypadá jako packing list LAGO (nenašel jsem „Order Nr.“)."); continue; }
+      if (!r.orders.length) { toast(f.name + ": nevypadá jako dodací list LAGO (nenašel jsem „Order Nr.“)."); continue; }
       const bad = r.orders.filter(o => !o.check);
       const ocs = r.orders.map(o => o.oc);
-      // závoz: zadaný, jinak ten rozpracovaný, se kterým má packing list nejvíc společných potvrzenek
+      // závoz: zadaný, jinak ten rozpracovaný, se kterým má dodací list nejvíc společných potvrzenek
       if (!zid) { let best = null, bn = 0; for (const z of Z().zav.filter(zActive)) { const k = zOcs(z.id).filter(oc => ocs.includes(oc)).length; if (k > bn) { bn = k; best = z.id; } } zid = best; }
       const ex = await sb.from("packing_lists").select("id,storage_path").eq("sha256", sha).maybeSingle();
       if (ex.data && ex.data.storage_path) { toast(f.name + " už v ARMANu je."); continue; }
@@ -337,8 +337,8 @@ function zavKarta(o) {
   if (S.d.zav && refs.length) {
     const zs = Z().zav.filter(z => z.status !== "zruseno" && zOcs(z.id).some(oc => refs.includes(oc)));
     h += '<div class="card"><h2>Balení a doprava</h2>' + (packs.length ? packs.map(([oc, p]) => '<div class="item"><div class="t">OC ' + esc(oc) + " · " + p.packages + " balíků · " + kg(p.kg) + " · " + m3(p.m3) + '</div><div class="s">'
-        + esc(p.src === "pl" ? "Nejdelší kus: " + (p.max_item || mm(p.max_l)) + " · packing list ze dne " + czD(p.file.doc_date) + (p.versions > 1 ? " (" + p.versions + ". verze)" : "") : "podle potvrzenky – přesně až z packing listu")
-        + "</div>" + (p.src === "pl" && p.file.path ? '<div class="a"><a class="btn sm" href="#" data-open="zakazky|' + esc(p.file.path) + '">Packing list</a></div>' : "") + "</div>").join("") : '<div class="empty">Balení zatím neznáme.</div>')
+        + esc(p.src === "pl" ? "Nejdelší kus: " + (p.max_item || mm(p.max_l)) + " · dodací list ze dne " + czD(p.file.doc_date) + (p.versions > 1 ? " (" + p.versions + ". verze)" : "") : "podle potvrzenky – přesně až z dodacího listu")
+        + "</div>" + (p.src === "pl" && p.file.path ? '<div class="a"><a class="btn sm" href="#" data-open="zakazky|' + esc(p.file.path) + '">Dodací list</a></div>' : "") + "</div>").join("") : '<div class="empty">Balení zatím neznáme.</div>')
       + (zs.length ? '<div class="more">Závoz: ' + zs.map(z => '<a href="#" data-go="zv:' + z.id + '">' + esc((z.title || "Závoz") + (z.loading_date ? " " + czD(z.loading_date) : "") + " – " + (ZSTN[z.status] || "")) + "</a>").join(", ") + "</div>" : '<div class="more">Zatím v žádném závozu.</div>') + "</div>";
   }
   if (o.pickup) {   // AA 1.12.2026: při vyzvednutí bez naší montáže vždy přidat montážní instrukce
@@ -358,7 +358,7 @@ function pickupMail(id) {
   const known = s.packages > 0;
   const body = "Dobrý den,\n\n" + (o.pickup_on ? "vaše objednávka bude připravena k vyzvednutí " + czD(o.pickup_on) + " v našem externím skladu:\n" : "vaše objednávka bude připravena k vyzvednutí v našem externím skladu:\n")
     + DROP_PLACE.replace(" (otevřeno", "\nOtevírací doba skladu:").replace(", pracovní dny)", " hod (pracovní dny)") + ", tel: 777 252 903\n\n"
-    + (known ? "Údaje k dodávce podle packing listu výrobce:\nPočet ložných kusů: " + s.packages + " balíků\nCelková hmotnost: cca " + Math.ceil(s.kg) + " kg brutto\nCelkový objem: " + (Math.round(s.m3 * 100) / 100).toLocaleString("cs-CZ") + " m³\nNejdelší kus: " + Math.round(s.max_l) + " mm\n\n" : "")
+    + (known ? "Údaje k dodávce podle dodacího listu výrobce:\nPočet ložných kusů: " + s.packages + " balíků\nCelková hmotnost: cca " + Math.ceil(s.kg) + " kg brutto\nCelkový objem: " + (Math.round(s.m3 * 100) / 100).toLocaleString("cs-CZ") + " m³\nNejdelší kus: " + Math.round(s.max_l) + " mm\n\n" : "")
     + (mi.length ? "V příloze posílám montážní instrukce:\n" + mi.flatMap(i => i.f.map(f => "– " + f.n)).join("\n") + "\n\n" : "")
     + "Děkuji Vám a s pozdravem\n" + SIG;
   zMailDlg("E-mail zákazníkovi – vyzvednutí", o.client_contact && /@/.test(o.client_contact) ? (o.client_contact.match(/[^\s<>,;]+@[^\s<>,;]+/) || [""])[0] : "", "LAGO - vyzvednutí objednávky" + (o.client_label ? " " + o.client_label : ""), body,

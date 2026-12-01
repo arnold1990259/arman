@@ -1,5 +1,5 @@
 /* Montážní instrukce LAGO (Google Disk „08 montážní instrukce LAGO“, rejstřík claude/montazni-instrukce-lago.md) – AA 1.12.2026.
-   Přiřazení podle textu zakázky (spec) a popisů z packing listu; regulární výrazy nad textem bez diakritiky, malými písmeny. */
+   Přiřazení podle textu zakázky (spec) a popisů z dodacího listu; regulární výrazy nad textem bez diakritiky, malými písmeny. */
 window.MONT_INSTR = [
 {
 "p": "knihovna a skříňky Air",
