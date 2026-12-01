@@ -315,11 +315,36 @@ function renderFak() {
   let out = '<p class="note" style="margin-top:4px">Faktury, které vystavuje Martina, a úhrady podle jejích e-mailů. Neuhrazeno celkem ' + esc(kc(open.reduce((a, i) => a + rest(i), 0)))
     + (over.length ? ' · <b style="color:var(--warn)">po splatnosti ' + esc(kc(over.reduce((a, i) => a + rest(i), 0))) + "</b>" : "") + ".</p>";
   if (F.unmatched.length) {
+    // výběr faktury: nahoře nejpravděpodobnější (částka, číslo, zakázka, jméno), pod tím rolovací seznam otevřených a ostatních faktur (AA 1.12.2026)
+    const norm = t => String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    const STOP = new Set(["s.r.o", "s.r.o.", "a.s.", "spol", "pani", "pan", "firma", "lago", "zakazka", "objednavka"]);
+    const score = (p, i) => { const t = norm((p.text || "") + " " + (p.reference || "")), a = +p.amount_czk; let s = 0, why = [];
+      if (p.amount_czk != null && Math.abs(rest(i) - a) < 0.5) { s += 100; why.push("částka sedí na doplatek"); }
+      else if (p.amount_czk != null && Math.abs((+i.total_czk || 0) - a) < 0.5) { s += 80; why.push("částka sedí"); }
+      else if (p.amount_czk != null && a > 0 && Math.abs(rest(i) - a) / a < 0.02) { s += 30; why.push("částka podobná"); }
+      if (i.number && t.includes(norm(i.number))) { s += 90; why.push("číslo faktury"); }
+      if (i.variable_symbol && t.includes(norm(i.variable_symbol))) { s += 90; why.push("VS"); }
+      if (i.order_no && t.includes(norm(i.order_no))) { s += 70; why.push("zakázka " + i.order_no); }
+      const toks = norm(i.client_name).split(/[^a-z0-9]+/).filter(w => w.length >= 4 && !STOP.has(w)); let nm = 0;
+      for (const w of toks) if (t.includes(w)) nm++;
+      if (nm) { s += Math.min(2, nm) * 35; why.push("jméno"); }
+      if (["neuhrazeno", "castecne"].includes(i.status)) s += 10;
+      return {s, why}; };
+    const item = (i, sc) => '<button type="button" class="pick' + (sc && sc.s >= 70 ? " best" : "") + '" data-pick="' + esc(i.number) + '"><b>' + esc(i.number) + "</b> " + esc(i.client_name || "") + (i.order_no ? ' <span class="sub">· ' + esc(i.order_no) + "</span>" : "")
+      + '<span class="pick-r">' + esc(kc(["neuhrazeno", "castecne"].includes(i.status) ? rest(i) : i.total_czk)) + (["neuhrazeno", "castecne"].includes(i.status) ? "" : ' <span class="sub">' + esc(FST[i.status] || i.status) + "</span>") + "</span>"
+      + (sc && sc.why.length ? '<span class="sub pick-w">' + esc(sc.why.join(" · ")) + "</span>" : "") + "</button>";
     out += '<div class="sgh">Platby k přiřazení (' + F.unmatched.length + ")</div>" + F.unmatched.map(p => {
-      const cand = open.filter(i => (p.amount_czk != null && Math.abs(rest(i) - (+p.amount_czk)) < 0.01) || (i.order_no && String(p.reference || "").includes(i.order_no)));
+      const sc = F.inv.map(i => [i, score(p, i)]).sort((x, y) => y[1].s - x[1].s || String(y[0].issued_on || "").localeCompare(String(x[0].issued_on || "")));
+      const best = sc.filter(([, x]) => x.s > 10).slice(0, 6), bestN = new Set(best.map(([i]) => i.number));
+      const opn = F.inv.filter(i => ["neuhrazeno", "castecne"].includes(i.status) && !bestN.has(i.number)).sort((x, y) => String(y.issued_on || "").localeCompare(String(x.issued_on || "")));
+      const oth = F.inv.filter(i => !["neuhrazeno", "castecne"].includes(i.status) && !bestN.has(i.number)).sort((x, y) => String(y.issued_on || "").localeCompare(String(x.issued_on || ""))).slice(0, 200);
+      const top = best.length && best[0][1].s >= 70 && (best.length === 1 || best[0][1].s > best[1][1].s) ? best[0][0].number : "";
       return '<div class="sg" data-pay="' + esc(p.id) + '"><h3>' + esc(kc(p.amount_czk)) + (p.paid_on ? " · " + esc(cz(p.paid_on)) : "") + '</h3><div class="why">' + esc(p.text || "") + "</div>"
-        + (cand.length ? '<div class="why">Odpovídá částkou: ' + cand.map(i => '<button class="chip ai" data-cand="' + esc(i.number) + '">návrh: ' + esc(i.number + " " + (i.client_name || "")) + "</button>").join(" ") + "</div>" : "")
-        + '<div class="f"><label>Číslo faktury nebo VS<input data-k="num" value="' + esc(cand.length === 1 ? cand[0].number : "") + '"></label><button class="btn dark" data-payok="' + esc(p.id) + '">Přiřadit</button><button class="btn" data-payno="' + esc(p.id) + '">Není platba faktury</button></div></div>';
+        + '<div class="picker"><input class="pick-q" placeholder="Hledat fakturu – jméno, zakázka, číslo, částka…" aria-label="Hledat fakturu"><div class="pick-list">'
+        + (best.length ? '<div class="pick-h">Nejpravděpodobnější</div>' + best.map(([i, x]) => item(i, x)).join("") : "")
+        + (opn.length ? '<div class="pick-h">Neuhrazené faktury</div>' + opn.map(i => item(i)).join("") : "")
+        + (oth.length ? '<div class="pick-h">Ostatní faktury</div>' + oth.map(i => item(i)).join("") : "") + "</div></div>"
+        + '<div class="f"><label>Vybraná faktura (nebo napište číslo / VS)<input data-k="num" value="' + esc(top) + '"></label><button class="btn dark" data-payok="' + esc(p.id) + '">Přiřadit</button><button class="btn" data-payno="' + esc(p.id) + '">Není platba faktury</button></div></div>';
     }).join("");
   }
   out += '<div class="sgh">Faktury</div>';
@@ -801,6 +826,8 @@ document.addEventListener("change", async e => {
 $("#t-zak").onclick = () => { state.tab = "orders"; state.stage = null; render(); };
 for (const t of ["nav", "leads", "loans", "orders", "real", "inv", "sales", "show", "dod", "some", "fak", "zis", "pro"]) $("#t-" + t).onclick = () => { state.tab = t; state.stage = null; render(); };
 $("#list").addEventListener("click", e => {
+  const pk = e.target.closest("[data-pick]"); if (pk) { const box = pk.closest(".sg"); const inpN = box && box.querySelector('[data-k="num"]'); if (inpN) inpN.value = pk.dataset.pick;
+    box.querySelectorAll(".pick.sel").forEach(x => x.classList.remove("sel")); pk.classList.add("sel"); return; }
   const b = e.target.closest("[data-sf]"); if (!b) return;
   const [k, v] = [b.dataset.sf, b.dataset.v];
   state.sf = {...(state.sf || {})}; state.sf[k] = state.sf[k] === v ? null : v;
@@ -955,5 +982,13 @@ function setPassword() {
  try{const {data}=await ARMAN.sb.from("brand_fonts").select("name,b64");if(!data||!data.length)return;const st=document.createElement("style");
  st.textContent=data.map(f=>'@font-face{font-family:"LAGO Sans";font-weight:'+(f.name==="Bold"?"700 900":"400 600")+';src:url(data:font/ttf;base64,'+f.b64+') format("truetype")}').join("");document.head.appendChild(st);}catch(e){}})();
 </script>
+<script>
+document.addEventListener("input", e => { const q = e.target.closest(".pick-q"); if (!q) return; const t = q.value.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
+  q.parentElement.querySelectorAll(".pick").forEach(b => { b.style.display = !t || b.textContent.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").includes(t) ? "" : "none"; }); });
+</script>
+<style>.picker{margin:8px 0}.pick-q{width:100%;margin-bottom:6px}.pick-list{max-height:280px;overflow:auto;border:1px solid #e6e6e3;border-radius:10px;padding:4px;background:#fff}
+.pick-h{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:#888;padding:8px 8px 4px}
+.pick{display:grid;grid-template-columns:1fr auto;gap:2px 10px;width:100%;text-align:left;border:0;background:none;padding:7px 8px;border-radius:8px;cursor:pointer;font:inherit;font-size:13px}
+.pick:hover{background:#f3f3f0}.pick.best{background:#f1f8ea}.pick.sel{outline:2px solid #111;background:#fff}.pick-r{text-align:right;white-space:nowrap}.pick-w{grid-column:1/-1;font-size:11px;color:#3f7a17}</style>
 </body>
 </html>
