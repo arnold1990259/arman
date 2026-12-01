@@ -29,7 +29,7 @@ try { S.sec = localStorage.getItem("arman-sec") || "lago"; } catch (e) { S.sec =
 // [klíč, název, skupina, jen vedení, záložka původního ARMANu (vloženě), oblast (výchozí LAGO)]
 const MENU = [
   ["den", "Můj den", ""],
-  ["zak", "Zakázky", "Provoz"], ["pla", "Potvrzenky LAGO k zaplacení", "Provoz"], ["kal", "Kalendář", "Provoz", false, "kal"], ["nak", "Náklady a faktury dodavatelů", "Provoz", false, "inv"],
+  ["zak", "Zakázky", "Provoz"], ["pla", "Potvrzenky LAGO k zaplacení", "Provoz"], ["zav", "Závozy z Itálie", "Provoz"], ["kal", "Kalendář", "Provoz", false, "kal"], ["nak", "Náklady a faktury dodavatelů", "Provoz", false, "inv"],
   ["nav", "Návrhy ke schválení", "Provoz", false, "nav"], ["dod", "Dodavatelé", "Provoz", false, "dod"],
   ["sold", "Co jsme prodali", "Obchod"], ["lea", "Rozpracované případy", "Obchod", false, "leads"], ["zap", "Zápůjčky", "Obchod", false, "loans"], ["hot", "Hotové zakázky", "Obchod", false, "real"],
   ["sho", "Showhouse – ceník", "Showhouse", false, "show"], ["vyp", "Výprodej", "Showhouse", false, "vyp"], ["vyb", "Vybavení", "Showhouse", false, "vyb"],
@@ -47,15 +47,17 @@ function drawNav() {
   $("#secs").innerHTML = SECS.map(([k, n]) => '<button role="tab" data-sec="' + k + '" aria-selected="' + (k === sec) + '">' + n + "</button>").join("");
   for (const [k, n, grp, v, , s] of MENU) {
     if (v && !ved()) continue;
+    if (k === "zav" && !(S.me && ["vedeni", "provoz"].includes(S.me.role))) continue;
     if ((s || "lago") !== sec) continue;
     if (grp !== g) { g = grp; if (grp) h += '<div class="grp">' + esc(grp) + "</div>"; }
-    h += '<a href="#' + k + '" data-v="' + k + '"' + (S.view === k || (S.view === "kz" && k === "zak") ? ' class="on"' : "") + ">" + esc(n) + (c[k] ? '<span class="cnt">' + c[k] + "</span>" : "") + "</a>";
+    h += '<a href="#' + k + '" data-v="' + k + '"' + (S.view === k || (S.view === "kz" && k === "zak") || (S.view === "zv" && k === "zav") ? ' class="on"' : "") + ">" + esc(n) + (c[k] ? '<span class="cnt">' + c[k] + "</span>" : "") + "</a>";
   }
   $("#nav").innerHTML = h;
 }
 function counts() {
   const d = S.d, t = tasks();
-  return {den: t.reduce((a, s) => a + (s.urgent ? s.items.length : 0), 0) || "", nak: (d.inv || []).length || "", nav: (d.sugg || []).length || "", pla: (d.topay || []).filter(r => !r.paid_on && r.status !== "Processed").length || ""};
+  return {den: t.reduce((a, s) => a + (s.urgent ? s.items.length : 0), 0) || "", nak: (d.inv || []).length || "", nav: (d.sugg || []).length || "", pla: (d.topay || []).filter(r => !r.paid_on && r.status !== "Processed").length || "",
+    zav: d.zav ? d.zav.zav.filter(z => !["ve_skladu", "zruseno"].includes(z.status) && (zNext(z) || [])[0] === "warn").length || "" : ""};
 }
 
 /* ---------- data ---------- */
@@ -77,6 +79,7 @@ async function load() {
     const [some, nl] = await Promise.all([safe(rpc("app_social_posts"), []), safe(rpc("app_newsletters"), [])]); Object.assign(S.d, {some, nl});
   }
   S.d.topay = await safe(rpc("app_lago_to_pay"), []);
+  await safe(zavLoad(), null);
   S.d.fx = (await safe(sb.from("fx_rates").select("day,czk").eq("currency", "EUR").order("day", {ascending: false}).limit(1).then(r => r.data), []) || [])[0] || null;
   const pk = await safe(sb.from("client_orders").select("id,pickup,pickup_on").eq("pickup", true).then(r => r.data), []);
   const pm = Object.fromEntries((pk || []).map(r => [r.id, r])); S.d.orders.forEach(o => { o.pickup = !!(pm[o.id]); o.pickup_on = pm[o.id] ? pm[o.id].pickup_on : null; });
@@ -154,6 +157,7 @@ function tasks() {
   out.push({k: "plan", urgent: true, h: "Naplánovat montáž / domluvit vyzvednutí", items: plan.map(o => ({t: o.number + " " + (o.client_label || ""),
     s: (o.pickup ? "zákazník si vyzvedne ve skladu – domluvit termín" : "potvrzeno z Itálie – naplánovat termín montáže") + (o.loading_weeks ? " · nakládka " + o.loading_weeks : ""),
     tag: o.pickup ? ["info", "vyzvednutí"] : ["warn", "montáž"], go: "kz:" + o.id})), empty: "Všechny potvrzené zakázky mají termín."});
+  { const zt = typeof zavTasks === "function" ? zavTasks() : null; if (zt) out.push(zt); }
   // potvrzenky a ceny
   const lagoI = [];
   for (const o of run) { const oc = (d.ocSt || {})[o.id], pc = (d.pc || {})[o.id];
@@ -237,7 +241,8 @@ function viewKarta(id) {
     + '<div class="card"><h2>Montáže v kalendáři <span class="cnt">' + mt.length + "</span></h2>" + (mt.map(m => '<div class="item"><div class="t">' + esc(dayLbl(m.day)) + '</div><div class="s">' + esc(m.text || "") + "</div></div>").join("") || '<div class="empty">Zatím žádná.</div>') + "</div>"
     + '<div class="card"><h2>Dodávky do skladu <span class="cnt">' + sup.length + "</span></h2>" + (sup.map(s => '<div class="item"><div class="t"><span class="tag ' + (s.delivered ? "ok" : "bad") + '">' + (s.delivered ? "dodáno" : "chybí") + "</span>" + esc(s.supplier + (s.ref ? " " + s.ref : "")) + '</div><div class="s">' + esc((s.note || "") + (s.delivered_on ? " · " + cz(s.delivered_on) : "")) + "</div></div>").join("") || '<div class="empty">Bez dodávek.</div>')
       + (sup.length && sup.every(s => s.delivered) ? '<div class="more" style="color:var(--ok);font-weight:600">✓ vše na skladě</div>' : "") + "</div>"
-    + '<div class="card"><h2>Soubory <span class="cnt">' + fl.length + '</span></h2><div class="files">' + (fl.map(f => fileLink("zakazky", f, (f.kind === "objednavka" ? "objednávka: " : "") + f.name)).join("<br>") || '<span class="empty">Žádné.</span>') + "</div></div></div>";
+    + '<div class="card"><h2>Soubory <span class="cnt">' + fl.length + '</span></h2><div class="files">' + (fl.map(f => fileLink("zakazky", f, (f.kind === "objednavka" ? "objednávka: " : "") + f.name)).join("<br>") || '<span class="empty">Žádné.</span>') + "</div></div>"
+    + (typeof zavKarta === "function" ? zavKarta(o) : "") + "</div>";
 }
 
 /* ---------- Potvrzenky LAGO k zaplacení (AA 1.12.2026) ---------- */
@@ -434,7 +439,7 @@ const TITLES = Object.fromEntries(MENU.map(m => [m[0], m[1]]));
 function render() {
   drawNav();
   const v = S.view, m = MENU.find(x => x[0] === v);
-  $("#title").textContent = v === "kz" ? "Karta zakázky" : TITLES[v] || "ARMAN";
+  $("#title").textContent = v === "kz" ? "Karta zakázky" : v === "zv" ? "Závoz z Itálie" : TITLES[v] || "ARMAN";
   $("#q").style.display = ["zak", "kz", "den"].includes(v) ? "" : "none";
   if (m && ved() && secOf(m) !== curSec()) { S.sec = secOf(m); try { localStorage.setItem("arman-sec", S.sec); } catch (e) {} drawNav(); }
   let h;
@@ -442,6 +447,8 @@ function render() {
   else if (v === "zak") h = viewZak();
   else if (v === "kz") h = viewKarta(S.kz);
   else if (v === "pla") h = viewPla();
+  else if (v === "zav") h = viewZav();
+  else if (v === "zv") h = viewZv(S.zv);
   else if (v === "mkt") h = viewMkt();
   else if (v === "sold") h = viewSold();
   else if (v === "ost") h = '<div class="card"><h2>Ostatní</h2><div class="empty">Sekce je připravená. Napište, co v ní má být (zakázky, rozpočty, dokumenty, termíny…), a doplníme ji.</div></div>';
@@ -452,6 +459,7 @@ function render() {
 function go(target) {
   if (!target) return;
   if (target.startsWith("kz:")) { S.view = "kz"; S.kz = target.slice(3); location.hash = "kz:" + S.kz; render(); scrollTo(0, 0); return; }
+  if (target.startsWith("zv:")) { S.view = "zv"; S.zv = target.slice(3); location.hash = "zv:" + S.zv; render(); scrollTo(0, 0); return; }
   if (target.startsWith("claim:")) { S.view = "zis"; location.hash = "zis"; render(); return; }
   if (target.startsWith("v:")) {
     const p = target.slice(2).split(":");
@@ -466,6 +474,7 @@ function go(target) {
 async function refresh() { try { await load(); render(); } catch (e) { toast("Obnovení se nepovedlo: " + (e.message || e)); } }
 
 document.addEventListener("click", async e => {
+  if (typeof zavClick === "function" && zavClick(e)) return;
   const a = e.target.closest("[data-v]"); if (a) { e.preventDefault(); S.view = a.dataset.v; location.hash = S.view; $("#side").classList.remove("open"); render(); scrollTo(0, 0); return; }
   const op = e.target.closest("[data-open]"); if (op) { e.preventDefault(); e.stopPropagation(); const [b, p] = op.dataset.open.split("|"); const w = window.open("", "_blank");
     const {data, error} = await sb.storage.from(b).createSignedUrl(p, 600); if (error) { if (w) w.close(); toast("Soubor se nepodařilo otevřít."); } else if (w) w.location = data.signedUrl; return; }
@@ -496,7 +505,7 @@ $("#run").onclick = async () => { const b = $("#run"); b.disabled = true; b.text
   try { const {data, error} = await sb.functions.invoke("spust-automat", {method: "POST"}); let m = data && data.msg;
     if (error) { try { m = (await error.context.json()).msg; } catch (x) { m = "Nepovedlo se: " + error.message; } } toast(m || "Hotovo."); } catch (x) { toast("Nepovedlo se: " + (x.message || x)); }
   b.disabled = false; b.textContent = "Zpracovat poštu"; };
-window.addEventListener("hashchange", () => { const h = location.hash.slice(1); if (h.startsWith("kz:")) { S.view = "kz"; S.kz = h.slice(3); } else if (h && (TITLES[h])) S.view = h; render(); });
+window.addEventListener("hashchange", () => { const h = location.hash.slice(1); if (h.startsWith("kz:")) { S.view = "kz"; S.kz = h.slice(3); } else if (h.startsWith("zv:")) { S.view = "zv"; S.zv = h.slice(3); } else if (h && (TITLES[h])) S.view = h; render(); });
 
 /* ---------- přihlášení ---------- */
 async function start() {
@@ -510,7 +519,7 @@ async function start() {
   $("#app").hidden = false; $("#view-root").innerHTML = '<div class="card">Načítám…</div>';
   try { await load(); } catch (e) { $("#view-root").innerHTML = '<div class="card">Data se nepodařilo načíst: ' + esc(e.message || e) + "</div>"; return; }
   $("#me").textContent = (S.me && (S.me.name || S.me.email) || "") + " · " + ({vedeni: "vedení", provoz: "provoz", architekt: "architekt"}[S.me && S.me.role] || "");
-  const h = location.hash.slice(1); if (h.startsWith("kz:")) { S.view = "kz"; S.kz = h.slice(3); } else if (TITLES[h]) S.view = h;
+  const h = location.hash.slice(1); if (h.startsWith("kz:")) { S.view = "kz"; S.kz = h.slice(3); } else if (h.startsWith("zv:")) { S.view = "zv"; S.zv = h.slice(3); } else if (TITLES[h]) S.view = h;
   render();
   setInterval(() => { if (!$("#dlg").open && document.visibilityState === "visible") refresh(); }, 5 * 60 * 1000);
 }
