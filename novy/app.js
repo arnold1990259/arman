@@ -18,7 +18,7 @@ async function rpc(fn, args = {}) { const {data, error} = await sb.rpc(fn, args)
 const safe = async (p, dflt) => { try { const r = await p; return r ?? dflt; } catch (e) { return dflt; } };
 function toast(t) { const m = $("#toast"); m.textContent = t; m.style.display = "block"; clearTimeout(toast.t); toast.t = setTimeout(() => m.style.display = "none", 3200); }
 
-const BUILD = 7;   // zvýšit při změně původního ARMANu (obejde mezipaměť prohlížeče)
+const BUILD = 8;   // zvýšit při změně původního ARMANu (obejde mezipaměť prohlížeče)
 const S = {view: "den", q: "", zf: "bezi", d: {}, me: null};
 const ved = () => S.me && S.me.role === "vedeni";
 
@@ -73,6 +73,9 @@ async function load() {
 
 /* ---------- stav zakázky po krocích ---------- */
 const ORD = id => S.d.orders.find(o => o.id === id);
+// AA 1.12.2026: ziskovost zakázek nahraných do ARMANu do 08124 včetně je v pořádku – kontroluje se až od nových zakázek
+const CHECK_FROM = "08125";
+const checked = o => String(o.number || "") >= CHECK_FROM;
 function steps(o) {
   const d = S.d, id = o.id, fl = (d.files || {})[id] || [], oc = (d.ocSt || {})[id], pc = (d.pc || {})[id], sup = (d.sup || {})[id] || [],
         mt = ((d.mont || {})[id] || []).slice().sort((a, b) => a.day < b.day ? -1 : 1), fa = (d.fa || {})[id] || [], pay = (d.pay || {})[id];
@@ -86,7 +89,8 @@ function steps(o) {
   const ocFiles = ((oc && oc.expected) || []).map(r => { const m = (d.ocMap || {})[String(r).replace(/^0+/, "")]; return m ? {path: m.path, name: "OC " + r, bucket: "doklady"} : null; }).filter(Boolean);
   S_.push({k: "oc", files: ocFiles, n: "Potvrzenka LAGO", st: !oc || !(oc.expected || []).length ? (small ? "na" : "warn") : (oc.missing || []).length ? "warn" : "ok",
            v: !oc || !(oc.expected || []).length ? (small ? "bez LAGO" : "zatím není") : (oc.missing || []).length ? "chybí PDF " + oc.missing.join(", ") : "OC " + oc.expected.join(", ")});
-  S_.push({k: "ceny", n: "Nákupní ceny", st: !pc ? "na" : pc.ok ? "ok" : "bad", v: !pc ? "–" : pc.ok ? "sedí (" + pc.actual_pct + " %)" : pc.actual_pct + " % místo " + pc.expected_pct + " %"});
+  if (!checked(o)) S_.push({k: "ceny", n: "Nákupní ceny", st: "na", v: "nekontroluje se (zakázka do 08124)"});
+  else S_.push({k: "ceny", n: "Nákupní ceny", st: !pc ? "na" : pc.ok ? "ok" : "bad", v: !pc ? "–" : pc.ok ? "sedí (" + pc.actual_pct + " %)" : pc.actual_pct + " % místo " + pc.expected_pct + " %"});
   S_.push({k: "nak", n: "Nakládka", st: o.loading_weeks ? "ok" : "na", v: o.loading_weeks ? "týden " + o.loading_weeks : "–"});
   S_.push({k: "sklad", n: "Sklad", st: !sup.length ? "na" : missSup.length ? (next && daysTo(next.day) <= 14 ? "bad" : "warn") : "ok",
            v: !sup.length ? "bez dodávek" : missSup.length ? "chybí " + missSup.length + " z " + sup.length + ": " + missSup.slice(0, 4).map(s => s.supplier + (s.ref ? " " + s.ref : "")).join(", ") + (missSup.length > 4 ? "…" : "") : "vše na skladě (" + sup.length + ")"});
@@ -99,7 +103,7 @@ function steps(o) {
   if (ved()) {
     const dm = (d.dm || {})[id];
     if (dm && (+dm.rev || +dm.cost || +dm.costn)) { const b = (+dm.rev) - (+dm.cost) - (+dm.costn);
-      S_.push({k: "dm", n: "Doprava a montáž", st: +dm.costn ? "warn" : !(+dm.rev) || !(+dm.cost) ? "warn" : b >= 0 ? "ok" : "bad", v: "příjem " + kc(dm.rev) + " · náklady " + kc(+dm.cost + +dm.costn) + (+dm.costn ? " (část návrh)" : "")}); }
+      S_.push({k: "dm", n: "Doprava a montáž", st: !checked(o) ? "na" : +dm.costn ? "warn" : !(+dm.rev) || !(+dm.cost) ? "warn" : b >= 0 ? "ok" : "bad", v: "příjem " + kc(dm.rev) + " · náklady " + kc(+dm.cost + +dm.costn) + (+dm.costn ? " (část návrh)" : "")}); }
     const r = (d.arw || {})[id];
     if (r) S_.push({k: "odm", n: "Odměna " + (r.kdo || ""), st: r.has_fa ? "ok" : "na", v: r.has_fa ? kc(Math.round(+r.lago * 0.05 + +r.dopl * 0.04)) : "čeká na fakturu"});
   }
@@ -140,7 +144,7 @@ function tasks() {
   // potvrzenky a ceny
   const lagoI = [];
   for (const o of run) { const oc = (d.ocSt || {})[o.id], pc = (d.pc || {})[o.id];
-    if (pc && pc.ok === false) lagoI.push({t: o.number + " " + (o.client_label || ""), s: "nákupní sleva " + pc.actual_pct + " % místo " + pc.expected_pct + " % (" + (pc.typ || "") + ")", tag: ["bad", "ceny OC"], go: "kz:" + o.id});
+    if (pc && pc.ok === false && checked(o)) lagoI.push({t: o.number + " " + (o.client_label || ""), s: "nákupní sleva " + pc.actual_pct + " % místo " + pc.expected_pct + " % (" + (pc.typ || "") + ")", tag: ["bad", "ceny OC"], go: "kz:" + o.id});
     else if (oc && (oc.missing || []).length) lagoI.push({t: o.number + " " + (o.client_label || ""), s: "potvrzenka " + oc.missing.join(", ") + " není nahraná", tag: ["warn", "OC"], go: "kz:" + o.id}); }
   out.push({k: "lago", urgent: true, h: "LAGO – potvrzenky a ceny ke kontrole", items: lagoI, empty: "Potvrzenky i ceny sedí."});
   { const op = (d.topay || []).filter(r => !r.paid_on && r.status !== "Processed"), sm = op.reduce((a, r) => a + (+r.eur || 0), 0);
