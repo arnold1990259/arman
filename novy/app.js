@@ -130,8 +130,8 @@ function tasks() {
     .map(x => ({t: x.number + " " + (x.client || ""), s: "dodat do " + cz(x.deadline_to) + (x.next_install ? " · montáž " + cz(x.next_install) : " · montáž zatím není"), tag: [x.days_left < 0 ? "bad" : "warn", x.days_left < 0 ? "po termínu" : "zbývá " + x.days_left + " d"], go: "kz:" + x.client_order_id})),
     empty: "Žádný termín v příštích 14 dnech."});
   // po potvrzení z Itálie: naplánovat montáž (95 %) nebo domluvit vyzvednutí (5 %) – AA 1.12.2026
-  const conf = new Set((d.topay || []).filter(r => r.order_id && /carico|spedibilit/.test(r.status_desc || "")).map(r => r.order_id));
-  const plan = run.filter(o => (conf.has(o.id) || o.loading_weeks) && !o.no_delivery).filter(o => o.pickup ? !o.pickup_on : !((d.mont || {})[o.id] || []).some(m => m.day >= t))
+  const conf = new Set((d.topay || []).filter(r => r.order_id && (r.paid_on || /carico|spedibilit/.test(r.status_desc || ""))).map(r => r.order_id));
+  const plan = run.filter(o => conf.has(o.id) && !o.no_delivery && !/^\s*expo/i.test(o.client_label || "")).filter(o => o.pickup ? !o.pickup_on : !((d.mont || {})[o.id] || []).some(m => m.day >= t))
     .filter(o => !((d.mont || {})[o.id] || []).length || o.pickup);
   out.push({k: "plan", urgent: true, h: "Naplánovat montáž / domluvit vyzvednutí", items: plan.map(o => ({t: o.number + " " + (o.client_label || ""),
     s: (o.pickup ? "zákazník si vyzvedne ve skladu – domluvit termín" : "potvrzeno z Itálie – naplánovat termín montáže") + (o.loading_weeks ? " · nakládka " + o.loading_weeks : ""),
