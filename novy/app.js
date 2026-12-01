@@ -319,18 +319,21 @@ function viewMkt() {
   const all = mkItems(), t0 = today(), tIso = iso(t0), F = S.mkf || "";
   const ls = all.filter(x => !F || (F === "nl" ? x.k === "nl" : x.k === "so" && (F === "story" ? x.t === "story" : x.t !== "story")));
   const wk = ls.filter(x => x.at && x.at.slice(0, 10) >= tIso && x.at.slice(0, 10) <= iso(addD(t0, 6)) && !mkDead(x));
-  const todo = ls.filter(x => mkNext(x)).sort((a, b) => (a.at || "9999") < (b.at || "9999") ? -1 : 1);
+  const todo = ls.filter(x => mkNext(x)).sort((a, b) => (a.at || "9999") < (b.at || "9999") ? 1 : -1);
   const recent = ls.filter(x => mkDone(x) && x.at && x.at.slice(0, 10) >= iso(addD(t0, -30))).sort((a, b) => a.at < b.at ? 1 : -1);
   const pill = x => '<button class="mkp mk-' + (x.k === "nl" ? "nl" : x.t === "story" ? "story" : x.t === "reel" ? "reel" : "post") + (mkDone(x) ? " done" : mkDead(x) ? " dead" : mkNext(x) ? " todo" : "") + '" data-mk="' + x.k + ":" + x.id + '" title="' + esc(MK.TYPE[x.t] + " · " + x.title + " – " + x.st) + '">'
     + (x.at && (x.k === "so" || x.timed) ? '<span class="mkt">' + new Date(x.at).toLocaleTimeString("cs-CZ", {hour: "2-digit", minute: "2-digit"}) + "</span> " : "") + esc(x.title) + "</button>";
-  // 6 týdnů od pondělí tohoto týdne
-  const mon = addD(t0, -((t0.getDay() + 6) % 7)); let grid = '<div class="mkg"><div></div>' + ["po", "út", "st", "čt", "pá", "so", "ne"].map(d => '<div class="mkh">' + d + "</div>").join("");
-  for (let w = 0; w < 6; w++) {
-    const ws = addD(mon, w * 7); grid += '<div class="mkw">' + cz(iso(ws)) + "</div>";
-    for (let i = 0; i < 7; i++) { const d = iso(addD(ws, i)), its = ls.filter(x => x.at && x.at.slice(0, 10) === d).sort((a, b) => a.at < b.at ? -1 : 1);
-      grid += '<div class="mkd' + (d === tIso ? " now" : d < tIso ? " past" : "") + '"><span class="mkdn">' + addD(ws, i).getDate() + "</span>" + its.map(pill).join("") + "</div>"; }
+  // AA 1.12.2026: v marketingu výjimečně nejnovější nahoře, dolů starší – týdny od nejvzdálenějšího plánu po 8 týdnů zpět
+  const mon = addD(t0, -((t0.getDay() + 6) % 7)); let grid = "";
+  const lastAt = ls.filter(x => x.at).map(x => x.at.slice(0, 10)).sort().pop() || tIso;
+  const wTop = Math.max(0, Math.ceil((pd(lastAt) - mon) / (7 * 864e5)));
+  for (let w = wTop; w >= -8; w--) {
+    const ws = addD(mon, w * 7), we = addD(ws, 6), cur = w === 0;
+    const days = []; for (let i = 6; i >= 0; i--) { const d = iso(addD(ws, i)), its = ls.filter(x => x.at && x.at.slice(0, 10) === d).sort((a, b) => a.at < b.at ? 1 : -1); if (its.length || d === tIso) days.push([d, its]); }
+    if (!days.length) continue;
+    grid += '<div class="mkwk' + (cur ? " cur" : w < 0 ? " past" : "") + '"><div class="mkwh">' + (cur ? "Tento týden" : w === 1 ? "Příští týden" : w === -1 ? "Minulý týden" : "Týden") + " · " + cz(iso(ws)) + " – " + cz(iso(we)) + "</div>"
+      + days.map(([d, its]) => '<div class="mkrow' + (d === tIso ? " now" : "") + '"><div class="mkday">' + esc(d === tIso ? "dnes " + cz(d) : WD[pd(d).getDay()] + " " + cz(d)) + '</div><div class="mkits">' + (its.map(pill).join("") || '<span class="more" style="padding:0">nic</span>') + "</div></div>").join("") + "</div>";
   }
-  grid += "</div>";
   const FL = [["", "Vše"], ["nl", "Newslettery"], ["post", "Příspěvky"], ["story", "Stories"]];
   const li = x => '<div class="item click" data-mk="' + x.k + ":" + x.id + '"><div class="t"><span class="tag ' + (x.k === "nl" ? "info" : x.t === "story" ? "warn" : "ok") + '">' + esc(MK.TYPE[x.t] || x.t) + "</span>" + esc(x.title) + '</div><div class="s">'
     + esc((x.at ? new Date(x.at).toLocaleDateString("cs-CZ", {weekday: "short", day: "numeric", month: "numeric"}) + (x.k === "so" || x.timed ? " " + new Date(x.at).toLocaleTimeString("cs-CZ", {hour: "2-digit", minute: "2-digit"}) : "") : "bez termínu") + " · " + x.st + (x.ch ? " · " + x.ch : ""))
@@ -339,7 +342,7 @@ function viewMkt() {
     + '<span style="flex:1"></span><button class="btn" data-go="v:mko">Nový příspěvek / newsletter</button></div>'
     + '<div class="kpis"><div class="kpi"><b>' + wk.length + '</b><span>tento týden ven</span></div><div class="kpi ' + (todo.length ? "bad" : "ok") + '"><b>' + todo.length + '</b><span>potřebuje vyřešit</span></div>'
     + '<div class="kpi ok"><b>' + recent.length + '</b><span>zveřejněno / odesláno za 30 dní</span></div></div>'
-    + '<div class="card"><h2>Plán na 6 týdnů</h2><div class="mkleg"><span class="mkp mk-nl">newsletter</span><span class="mkp mk-post">příspěvek / carousel</span><span class="mkp mk-story">story</span><span class="mkp mk-reel">reel</span><span class="more" style="padding:0">přeškrtnuté = hotovo · červený rámeček = potřebuje vyřešit</span></div>' + grid + "</div>"
+    + '<div class="card"><h2>Plán po týdnech – nejnovější nahoře</h2><div class="mkleg"><span class="mkp mk-nl">newsletter</span><span class="mkp mk-post">příspěvek / carousel</span><span class="mkp mk-story">story</span><span class="mkp mk-reel">reel</span><span class="more" style="padding:0">přeškrtnuté = hotovo · červený rámeček = potřebuje vyřešit</span></div>' + grid + "</div>"
     + '<div class="grid"><div class="card"><h2>Potřebuje vyřešit <span class="cnt">' + todo.length + "</span></h2>" + (todo.map(li).join("") || '<div class="empty">✓ Vše připravené.</div>') + "</div>"
     + '<div class="card"><h2>Naposledy ven <span class="cnt">' + recent.length + "</span></h2>" + (recent.slice(0, 12).map(li).join("") || '<div class="empty">Za posledních 30 dní nic.</div>') + "</div></div>";
 }
