@@ -31,7 +31,7 @@ const MENU = [
   ["lea", "Rozpracované případy", "Obchod", false, "leads"], ["zap", "Zápůjčky", "Obchod", false, "loans"], ["hot", "Hotové zakázky", "Obchod", false, "real"],
   ["sho", "Showhouse – ceník", "Showhouse", false, "show"], ["vyp", "Výprodej", "Showhouse", false, "vyp"], ["vyb", "Vybavení", "Showhouse", false, "vyb"],
   ["fak", "Vydané faktury a úhrady", "Finance", false, "fak"], ["zis", "Ziskovost a odměny", "Finance", true, "zis"], ["pro", "Výsledky", "Finance", true, "pro"],
-  ["mkt", "Marketing", "Marketing", true, "some"],
+  ["mkt", "Marketing LAGO", "Marketing", true], ["mko", "Marketing – plný editor", "Marketing", true, "some"],
 ];
 function drawNav() {
   const c = counts(); let g = null, h = "";
@@ -63,6 +63,7 @@ async function load() {
     const [dm, arw, claims] = await Promise.all([safe(rpc("app_order_dm"), {}), safe(rpc("app_arch_rewards"), []),
       safe(sb.from("arch_reward_claims").select("*").order("received_at", {ascending: false}).limit(20).then(r => r.data), [])]);
     Object.assign(S.d, {dm, arw: Object.fromEntries((arw || []).map(r => [r.id, r])), claims});
+    const [some, nl] = await Promise.all([safe(rpc("app_social_posts"), []), safe(rpc("app_newsletters"), [])]); Object.assign(S.d, {some, nl});
   }
   S.d.topay = await safe(rpc("app_lago_to_pay"), []);
   S.d.fx = (await safe(sb.from("fx_rates").select("day,czk").eq("currency", "EUR").order("day", {ascending: false}).limit(1).then(r => r.data), []) || [])[0] || null;
@@ -295,6 +296,72 @@ async function setPickup(id, on) {
   try { await rpc("app_set_pickup", {p_id: id, p_pickup: on, p_on: d || null}); toast(on ? "Zakázka: vyzvedne si zákazník." : "Zakázka: montáž u klienta."); refresh(); } catch (e) { toast("Nepovedlo se: " + e.message); }
 }
 
+/* ---------- Marketing LAGO (AA 1.12.2026): týdny, co je potřeba vyřešit, detail ---------- */
+const MK = {SOST: {navrh: "návrh", schvaleno: "schváleno", naplanovano: "naplánováno", zverejneno: "zveřejněno", zruseno: "zrušeno"},
+  NLST: {planovano: "plánováno", koncept: "koncept", ke_schvaleni: "ke schválení", schvaleno: "schváleno", odeslano: "odesláno", zruseno: "zrušeno", odlozeno: "odloženo"},
+  TYPE: {post: "příspěvek", carousel: "carousel", story: "story", reel: "reel", nl: "newsletter"}};
+const mkDone = x => ["zverejneno", "odeslano"].includes(x.status), mkDead = x => ["zruseno", "odlozeno"].includes(x.status);
+const mkReady = x => ["schvaleno", "naplanovano"].includes(x.status);
+function mkItems() {
+  const so = (S.d.some || []).filter(p => /lago/i.test(p.brand || "")).map(p => ({k: "so", id: p.id, at: p.publish_at, title: p.title || "bez názvu", status: p.status, st: MK.SOST[p.status] || p.status,
+    t: p.post_type || "post", ch: (p.channels || []).map(c => c.toUpperCase()).join(" + "), text: p.caption || "", folder: p.media_folder, link: p.link_url, note: p.note, n: p.media_count}));
+  const nl = (S.d.nl || []).filter(n => /lago/i.test(n.brand || "")).map(n => ({k: "nl", id: n.id, at: n.send_date ? n.send_date + "T" + (n.send_time ? String(n.send_time).padStart(5, "0") : "09:00") + ":00" : null, timed: !!n.send_time,
+    title: (n.number ? "#" + n.number + " " : "") + (n.title || n.subject || "bez názvu"), status: n.status, st: MK.NLST[n.status] || n.status, t: "nl", ch: "E-MAIL", text: n.subject ? "Předmět: " + n.subject : (n.preheader || ""), note: n.note}));
+  return [...so, ...nl];
+}
+function mkNext(x) {
+  if (mkDone(x) || mkDead(x)) return null;
+  if (!x.at) return "doplnit termín";
+  if (x.k === "nl") return x.status === "planovano" ? "připravit obsah" : x.status === "koncept" ? "dokončit a dát ke schválení" : x.status === "ke_schvaleni" ? "schválit" : null;
+  return x.status === "navrh" ? "schválit" : null;
+}
+function viewMkt() {
+  const all = mkItems(), t0 = today(), tIso = iso(t0), F = S.mkf || "";
+  const ls = all.filter(x => !F || (F === "nl" ? x.k === "nl" : x.k === "so" && (F === "story" ? x.t === "story" : x.t !== "story")));
+  const wk = ls.filter(x => x.at && x.at.slice(0, 10) >= tIso && x.at.slice(0, 10) <= iso(addD(t0, 6)) && !mkDead(x));
+  const todo = ls.filter(x => mkNext(x)).sort((a, b) => (a.at || "9999") < (b.at || "9999") ? -1 : 1);
+  const recent = ls.filter(x => mkDone(x) && x.at && x.at.slice(0, 10) >= iso(addD(t0, -30))).sort((a, b) => a.at < b.at ? 1 : -1);
+  const pill = x => '<button class="mkp mk-' + (x.k === "nl" ? "nl" : x.t === "story" ? "story" : x.t === "reel" ? "reel" : "post") + (mkDone(x) ? " done" : mkDead(x) ? " dead" : mkNext(x) ? " todo" : "") + '" data-mk="' + x.k + ":" + x.id + '" title="' + esc(MK.TYPE[x.t] + " · " + x.title + " – " + x.st) + '">'
+    + (x.at && (x.k === "so" || x.timed) ? '<span class="mkt">' + new Date(x.at).toLocaleTimeString("cs-CZ", {hour: "2-digit", minute: "2-digit"}) + "</span> " : "") + esc(x.title) + "</button>";
+  // 6 týdnů od pondělí tohoto týdne
+  const mon = addD(t0, -((t0.getDay() + 6) % 7)); let grid = '<div class="mkg"><div></div>' + ["po", "út", "st", "čt", "pá", "so", "ne"].map(d => '<div class="mkh">' + d + "</div>").join("");
+  for (let w = 0; w < 6; w++) {
+    const ws = addD(mon, w * 7); grid += '<div class="mkw">' + cz(iso(ws)) + "</div>";
+    for (let i = 0; i < 7; i++) { const d = iso(addD(ws, i)), its = ls.filter(x => x.at && x.at.slice(0, 10) === d).sort((a, b) => a.at < b.at ? -1 : 1);
+      grid += '<div class="mkd' + (d === tIso ? " now" : d < tIso ? " past" : "") + '"><span class="mkdn">' + addD(ws, i).getDate() + "</span>" + its.map(pill).join("") + "</div>"; }
+  }
+  grid += "</div>";
+  const FL = [["", "Vše"], ["nl", "Newslettery"], ["post", "Příspěvky"], ["story", "Stories"]];
+  const li = x => '<div class="item click" data-mk="' + x.k + ":" + x.id + '"><div class="t"><span class="tag ' + (x.k === "nl" ? "info" : x.t === "story" ? "warn" : "ok") + '">' + esc(MK.TYPE[x.t] || x.t) + "</span>" + esc(x.title) + '</div><div class="s">'
+    + esc((x.at ? new Date(x.at).toLocaleDateString("cs-CZ", {weekday: "short", day: "numeric", month: "numeric"}) + (x.k === "so" || x.timed ? " " + new Date(x.at).toLocaleTimeString("cs-CZ", {hour: "2-digit", minute: "2-digit"}) : "") : "bez termínu") + " · " + x.st + (x.ch ? " · " + x.ch : ""))
+    + "</div>" + (mkNext(x) ? '<div class="a"><span class="tag bad">' + esc(mkNext(x)) + "</span></div>" : "") + "</div>";
+  return '<div class="filters">' + FL.map(([k, n]) => '<button class="chipf' + (F === k ? " on" : "") + '" data-mkf="' + k + '">' + n + "</button>").join("")
+    + '<span style="flex:1"></span><button class="btn" data-go="v:mko">Nový příspěvek / newsletter</button></div>'
+    + '<div class="kpis"><div class="kpi"><b>' + wk.length + '</b><span>tento týden ven</span></div><div class="kpi ' + (todo.length ? "bad" : "ok") + '"><b>' + todo.length + '</b><span>potřebuje vyřešit</span></div>'
+    + '<div class="kpi ok"><b>' + recent.length + '</b><span>zveřejněno / odesláno za 30 dní</span></div></div>'
+    + '<div class="card"><h2>Plán na 6 týdnů</h2><div class="mkleg"><span class="mkp mk-nl">newsletter</span><span class="mkp mk-post">příspěvek / carousel</span><span class="mkp mk-story">story</span><span class="mkp mk-reel">reel</span><span class="more" style="padding:0">přeškrtnuté = hotovo · červený rámeček = potřebuje vyřešit</span></div>' + grid + "</div>"
+    + '<div class="grid"><div class="card"><h2>Potřebuje vyřešit <span class="cnt">' + todo.length + "</span></h2>" + (todo.map(li).join("") || '<div class="empty">✓ Vše připravené.</div>') + "</div>"
+    + '<div class="card"><h2>Naposledy ven <span class="cnt">' + recent.length + "</span></h2>" + (recent.slice(0, 12).map(li).join("") || '<div class="empty">Za posledních 30 dní nic.</div>') + "</div></div>";
+}
+function mkDetail(key) {
+  const [k, id] = key.split(":"), x = mkItems().find(y => y.k === k && y.id === id); if (!x) return;
+  const stMap = k === "nl" ? MK.NLST : MK.SOST;
+  const folder = x.folder ? (/^https?:/.test(x.folder) ? '<a href="' + esc(x.folder) + '" target="_blank" rel="noopener">' + esc(x.folder) + "</a>" : '<a href="https://drive.google.com/drive/search?q=' + encodeURIComponent(x.folder.split("/").filter(Boolean).pop()) + '" target="_blank" rel="noopener">' + esc(x.folder) + "</a>") : "";
+  $("#dlg-body").innerHTML = '<div class="dlg-h"><b>' + esc(x.title) + '</b><button class="btn" id="dlg-x">Zavřít</button></div><div class="dlg-c" style="padding:16px 18px"><dl class="kv">'
+    + "<dt>Typ</dt><dd>" + esc(MK.TYPE[x.t] || x.t) + (x.ch ? " · " + esc(x.ch) : "") + (x.n ? " · " + x.n + " fotek" : "") + "</dd>"
+    + "<dt>Termín</dt><dd>" + (x.at ? esc(new Date(x.at).toLocaleString("cs-CZ", {weekday: "long", day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit"})) : "bez termínu") + "</dd>"
+    + '<dt>Stav</dt><dd><select id="mk-st" style="height:32px;border-radius:8px">' + Object.entries(stMap).map(([v, n]) => '<option value="' + v + '"' + (v === x.status ? " selected" : "") + ">" + n + "</option>").join("") + "</select>"
+    + (mkNext(x) ? ' <span class="tag bad">' + esc(mkNext(x)) + "</span>" : "") + "</dd>"
+    + (folder ? "<dt>Fotky</dt><dd>" + folder + "</dd>" : "") + (x.link ? '<dt>Odkaz</dt><dd><a href="' + esc(x.link) + '" target="_blank" rel="noopener">' + esc(x.link) + "</a></dd>" : "")
+    + (x.note ? "<dt>Poznámka</dt><dd>" + esc(x.note) + "</dd>" : "") + "</dl>"
+    + (x.text ? '<h3 style="font-size:14px;margin:16px 0 6px">Text</h3><div style="white-space:pre-wrap;border:1px solid #e7e7e3;border-radius:10px;padding:12px;font-size:14px;line-height:1.5">' + esc(x.text) + "</div>" : "")
+    + '<div style="display:flex;gap:8px;margin-top:14px"><button class="btn" id="mk-edit">Upravit v plném editoru</button></div></div>';
+  $("#dlg-x").onclick = () => $("#dlg").close();
+  $("#mk-edit").onclick = () => openDlg("Marketing – úprava", "some", "");
+  $("#mk-st").onchange = async e => { try { await rpc(k === "nl" ? "app_newsletter_status" : "app_social_status", {p_id: id, p_status: e.target.value}); toast("Stav změněn."); $("#dlg").close(); refresh(); } catch (er) { toast("Nepovedlo se: " + er.message); } };
+  $("#dlg").showModal();
+}
+
 /* ---------- vložené části z původního ARMANu ---------- */
 const frame = (tab, extra) => '<div class="fwrap"><div class="floading">Načítám…</div><iframe class="frame" onload="setTimeout(()=>this.previousElementSibling&&this.previousElementSibling.remove(),2500)" src="../?embed=' + encodeURIComponent(tab) + (extra || "") + '&v=' + BUILD + '" title="ARMAN"></iframe></div>';
 function openDlg(title, tab, extra) {
@@ -315,6 +382,7 @@ function render() {
   else if (v === "zak") h = viewZak();
   else if (v === "kz") h = viewKarta(S.kz);
   else if (v === "pla") h = viewPla();
+  else if (v === "mkt") h = viewMkt();
   else if (m && m[4]) h = frame(m[4]);
   else h = viewDen();
   $("#view-root").innerHTML = h;
@@ -341,6 +409,8 @@ document.addEventListener("click", async e => {
     const {data, error} = await sb.storage.from(b).createSignedUrl(p, 600); if (error) { if (w) w.close(); toast("Soubor se nepodařilo otevřít."); } else if (w) w.location = data.signedUrl; return; }
   const g = e.target.closest("[data-go]"); if (g) { e.stopPropagation(); go(g.dataset.go); return; }
   const j = e.target.closest("[data-jump]"); if (j) { const c = $("#c-" + j.dataset.jump); if (c) c.scrollIntoView({behavior: "smooth", block: "start"}); return; }
+  const mkf = e.target.closest("[data-mkf]"); if (mkf) { S.mkf = mkf.dataset.mkf; render(); return; }
+  const mk = e.target.closest("[data-mk]"); if (mk) { mkDetail(mk.dataset.mk); return; }
   const sl = e.target.closest("[data-sel]"); if (sl) { S.sel = S.sel || new Set(); sl.checked ? S.sel.add(sl.dataset.sel) : S.sel.delete(sl.dataset.sel); const y = scrollY; render(); scrollTo(0, y); return; }
   const sa = e.target.closest("[data-selall]"); if (sa) { const op = (S.d.topay || []).filter(r => !r.paid_on && r.status !== "Processed"); S.sel = S.sel || new Set();
     if (op.every(r => S.sel.has(r.oc))) S.sel.clear(); else op.forEach(r => S.sel.add(r.oc)); const y = scrollY; render(); scrollTo(0, y); return; }
