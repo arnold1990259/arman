@@ -65,6 +65,7 @@ async function load() {
     Object.assign(S.d, {dm, arw: Object.fromEntries((arw || []).map(r => [r.id, r])), claims});
   }
   S.d.topay = await safe(rpc("app_lago_to_pay"), []);
+  S.d.fx = (await safe(sb.from("fx_rates").select("day,czk").eq("currency", "EUR").order("day", {ascending: false}).limit(1).then(r => r.data), []) || [])[0] || null;
   const pk = await safe(sb.from("client_orders").select("id,pickup,pickup_on").eq("pickup", true).then(r => r.data), []);
   const pm = Object.fromEntries((pk || []).map(r => [r.id, r])); S.d.orders.forEach(o => { o.pickup = !!(pm[o.id]); o.pickup_on = pm[o.id] ? pm[o.id].pickup_on : null; });
   S.d.log = await safe(sb.from("automat_log").select("step,at,error").in("step", ["prijem", "naklady", "odmeny_kontrola"]).order("at", {ascending: false}).limit(1).then(r => r.data), []);
@@ -148,7 +149,7 @@ function tasks() {
     else if (oc && (oc.missing || []).length) lagoI.push({t: o.number + " " + (o.client_label || ""), s: "potvrzenka " + oc.missing.join(", ") + " není nahraná", tag: ["warn", "OC"], go: "kz:" + o.id}); }
   out.push({k: "lago", urgent: true, h: "LAGO – potvrzenky a ceny ke kontrole", items: lagoI, empty: "Potvrzenky i ceny sedí."});
   { const op = (d.topay || []).filter(r => !r.paid_on && r.status !== "Processed"), sm = op.reduce((a, r) => a + (+r.eur || 0), 0);
-    out.push({k: "pla", h: "Potvrzenky LAGO, které zaplatíme do Itálie", items: [{t: eur(sm) + " · " + op.length + " potvrzenek", s: "orientačně " + Math.round(sm * 25).toLocaleString("cs-CZ") + " Kč · zmizí, až Tereza napíše, co vezeme", go: "v:pla", btn: "Otevřít"}], empty: ""}); }
+    out.push({k: "pla", h: "Potvrzenky LAGO, které zaplatíme do Itálie", items: [{t: eur(sm) + " · " + op.length + " potvrzenek", s: "orientačně " + Math.round(sm * (d.fx ? +d.fx.czk : 25)).toLocaleString("cs-CZ") + " Kč" + (d.fx ? " (kurz ČNB " + String(d.fx.czk).replace(".", ",") + ")" : "") + " · zmizí, až Tereza napíše, co vezeme", go: "v:pla", btn: "Otevřít"}], empty: ""}); }
   // ozvat se
   const leads = (d.leads || []).filter(l => ["poptavka", "nabidka", "jednani", "rozpracovano"].includes(l.stage) && (l.followup || "bez_terminu") === "termin" && l.next_step_date && l.next_step_date <= t)
     .sort((a, b) => a.next_step_date < b.next_step_date ? -1 : 1);
@@ -235,18 +236,50 @@ function viewPla() {
   const all = S.d.topay || [], open = all.filter(r => !r.paid_on && r.status !== "Processed"), wait = all.filter(r => !r.paid_on && r.status === "Processed"),
         paid = all.filter(r => r.paid_on).sort((a, b) => a.paid_on < b.paid_on ? 1 : -1);
   const sum = open.reduce((a, r) => a + (+r.eur || 0), 0), unk = open.filter(r => r.eur == null || r.eur_src === "potvrzenka").length;
-  const row = (r, p) => '<tr' + (p ? ' style="color:#999"' : "") + '><td' + (p ? ' style="text-decoration:line-through"' : "") + '><b>' + esc(r.oc) + "</b></td><td>" + (r.order_id ? '<a href="#kz:' + r.order_id + '">' + esc(r.number) + "</a> " + esc(r.client || "") : '<span style="color:#999">' + esc(r.reference || "") + "</span>")
+  const fx = S.d.fx, rate = fx ? +fx.czk : 25, rateLbl = fx ? "kurz ČNB " + String(rate).replace(".", ",") + " Kč/EUR k " + cz(fx.day) : "25 Kč/EUR (kurz ČNB zatím nenačten)";
+  S.sel = S.sel || new Set(); [...S.sel].forEach(x => { if (!open.some(r => r.oc === x)) S.sel.delete(x); });
+  const selRows = open.filter(r => S.sel.has(r.oc)), selSum = selRows.reduce((a, r) => a + (+r.eur || 0), 0);
+  const row = (r, p) => '<tr' + (p ? ' style="color:#999"' : "") + ">" + (p ? "<td></td>" : '<td><input type="checkbox" data-sel="' + esc(r.oc) + '"' + (S.sel.has(r.oc) ? " checked" : "") + ' aria-label="Vybrat ' + esc(r.oc) + '"></td>') + '<td' + (p ? ' style="text-decoration:line-through"' : "") + '><b>' + esc(r.oc) + "</b></td><td>" + (r.order_id ? '<a href="#kz:' + r.order_id + '">' + esc(r.number) + "</a> " + esc(r.client || "") : '<span style="color:#999">' + esc(r.reference || "") + "</span>")
     + '</td><td style="font-size:12px;color:#777">' + esc(r.reference || "") + "</td><td>" + esc(STD[r.status_desc] || r.status_desc || "") + "</td><td>" + cz(r.acquired_on) + '</td><td class="num"' + (p ? ' style="text-decoration:line-through"' : "") + ">" + eur(r.eur)
     + (r.eur_src === "potvrzenka" && !p ? ' <span class="tag warn" title="V portálu chybí částka – vzato z potvrzenky, ověřit">ověřit</span>' : "") + "</td><td>"
     + (p ? '<span class="tag ok">zaplaceno ' + cz(r.paid_on) + "</span>" + (r.paid_source === "email" ? '<span class="tag mut">dle e-mailu Terezy</span>' : "") + ' <button class="btn sm" data-unpay="' + esc(r.oc) + '">vrátit</button>'
        : '<button class="btn sm" data-pay="' + esc(r.oc) + '">Vezeme / zaplaceno</button>') + "</td></tr>";
-  const tbl = (rows, p) => '<div class="card" style="padding:0;overflow:auto"><table class="t"><thead><tr><th>OC</th><th>Zakázka</th><th>Reference LAGO</th><th>Stav v LAGO</th><th>Potvrzeno</th><th class="num">Částka</th><th></th></tr></thead><tbody>' + rows.map(r => row(r, p)).join("") + "</tbody></table></div>";
-  return '<div class="kpis"><div class="kpi bad"><b>' + eur(sum) + '</b><span>potvrzenky v evidenci, které ještě zaplatíme do Itálie (' + open.length + ' ks)</span></div><div class="kpi"><b>' + Math.round(sum * 25).toLocaleString("cs-CZ") + ' Kč</b><span>orientačně při 25 Kč/EUR</span></div>'
+  const tbl = (rows, p) => '<div class="card" style="padding:0;overflow:auto"><table class="t"><thead><tr><th></th><th>OC</th><th>Zakázka</th><th>Reference LAGO</th><th>Stav v LAGO</th><th>Potvrzeno</th><th class="num">Částka</th><th></th></tr></thead><tbody>' + rows.map(r => row(r, p)).join("") + "</tbody></table></div>";
+  return '<div class="kpis"><div class="kpi bad"><b>' + eur(sum) + '</b><span>potvrzenky v evidenci, které ještě zaplatíme do Itálie (' + open.length + ' ks)</span></div><div class="kpi"><b>' + Math.round(sum * rate).toLocaleString("cs-CZ") + ' Kč</b><span>orientačně – ' + esc(rateLbl) + '</span></div>'
     + (unk ? '<div class="kpi warn"><b>' + unk + "</b><span>potvrzenek bez částky v portálu – ověřit</span></div>" : "") + "</div>"
-    + '<p class="more" style="margin-top:-6px">Platba do Itálie = den, kdy Tereza napíše Martině, co vezeme. Pak potvrzenka z otevřené sumy vypadne a zůstane níže přeškrtnutá s datem.</p>'
+    + '<p class="more" style="margin-top:-6px">Zaškrtněte potvrzenky, které vezeme, a připravte e-mail Martině. Platba do Itálie = den, kdy Tereza napíše Martině, co vezeme. Pak potvrzenka z otevřené sumy vypadne a zůstane níže přeškrtnutá s datem.</p>'
+    + '<div class="card" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:12px 16px"><b>Vybráno ' + selRows.length + " · " + eur(selSum) + "</b>"
+    + '<span class="more" style="padding:0">≈ ' + Math.round(selSum * rate).toLocaleString("cs-CZ") + ' Kč</span><span style="flex:1"></span>'
+    + '<label style="font-size:13px">Nakládka plánovaná na <input id="pla-day" placeholder="např. 7.10." value="' + esc(S.plaDay || "") + '" style="height:32px;border:1px solid #d6d6d2;border-radius:8px;padding:0 8px;width:110px"></label>'
+    + '<button class="btn" data-selall="1">' + (selRows.length === open.length && open.length ? "Zrušit výběr" : "Vybrat vše") + '</button><button class="btn dark" data-mail="1"' + (selRows.length ? "" : " disabled") + ">Připravit e-mail Martině</button></div>"
     + "<h2 style=\"font-size:16px;margin:18px 0 8px\">K zaplacení</h2>" + (open.length ? tbl(open, false) : '<div class="card empty">Nic k zaplacení.</div>')
     + (wait.length ? "<h2 style=\"font-size:16px;margin:18px 0 8px\">Čeká na potvrzení LAGO (nepočítá se do sumy)</h2>" + tbl(wait, false) : "")
     + (paid.length ? "<h2 style=\"font-size:16px;margin:18px 0 8px\">Zaplaceno (posledních 45 dní)</h2>" + tbl(paid, true) : "");
+}
+const eurCz = v => (+v || 0).toLocaleString("de-DE", {minimumFractionDigits: 2, maximumFractionDigits: 2});   // 5.438,23 – jak píše Tereza
+function buildMail() {
+  const open = (S.d.topay || []).filter(r => !r.paid_on && r.status !== "Processed" && S.sel.has(r.oc));
+  const sum = open.reduce((a, r) => a + (+r.eur || 0), 0), fx = S.d.fx, rate = fx ? +fx.czk : 25, day = (S.plaDay || "").trim();
+  const subject = "Platba Itálie - nakládka" + (day ? " " + day : "");
+  const body = "Dobrý den, Martino,\n" + (day ? "posílám seznam objednávek nakládky plánované na " + day + "\n" : "posílám seznam objednávek k zaplacení do Itálie\n")
+    + open.map(r => r.name + " " + (r.reference || "") + " " + eurCz(r.eur) + " EUR").join("\n")
+    + "\nCelkem: " + eurCz(sum) + " EUR"
+    + "\n(orientačně " + Math.round(sum * rate).toLocaleString("cs-CZ") + " Kč při kurzu " + (fx ? "ČNB " + String(rate).replace(".", ",") + " Kč/EUR k " + cz(fx.day) : "25 Kč/EUR") + ")"
+    + "\nDěkuji Vám a s pozdravem";
+  return {to: "martina@arnold.cz", subject, body, n: open.length, unk: open.filter(r => r.eur_src === "potvrzenka" || r.eur == null).map(r => r.oc)};
+}
+function showMail() {
+  const m = buildMail();
+  $("#dlg-body").innerHTML = '<div class="dlg-h"><b>E-mail Martině – platba do Itálie</b><button class="btn" id="dlg-x">Zavřít</button></div><div class="dlg-c" style="padding:16px 18px">'
+    + '<dl class="kv"><dt>Komu</dt><dd>' + esc(m.to) + "</dd><dt>Předmět</dt><dd>" + esc(m.subject) + "</dd></dl>"
+    + (m.unk.length ? '<p class="tag warn" style="margin:10px 0;display:inline-block">Ověřte částku u OC ' + esc(m.unk.join(", ")) + " – v portálu LAGO chybí, vzato z potvrzenky.</p>" : "")
+    + '<textarea id="mail-body" style="width:100%;min-height:300px;margin-top:10px;border:1px solid #d6d6d2;border-radius:10px;padding:12px;font:12pt Helvetica,Arial,sans-serif">' + esc(m.body) + "</textarea>"
+    + '<div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap"><button class="btn dark" id="mail-open">Otevřít v poště (odešlete sami)</button><button class="btn" id="mail-copy">Kopírovat text</button></div>'
+    + '<p class="more">ARMAN nic neodesílá sám – e-mail se otevře ve vaší poště, zkontrolujete ho a odešlete. Jakmile dorazí Martině, automat potvrzenky do hodiny sám označí jako zaplacené.</p></div>';
+  $("#dlg-x").onclick = () => $("#dlg").close();
+  $("#mail-open").onclick = () => { location.href = "mailto:" + m.to + "?subject=" + encodeURIComponent(m.subject) + "&body=" + encodeURIComponent($("#mail-body").value.replace(/\n/g, "\r\n")); };
+  $("#mail-copy").onclick = async () => { try { await navigator.clipboard.writeText($("#mail-body").value); toast("Text zkopírován."); } catch (e) { toast("Kopírování se nepovedlo – označte text ručně."); } };
+  $("#dlg").showModal();
 }
 async function markPaid(oc) {
   const d = prompt("Datum, kdy Tereza napsala, co vezeme (zaplaceno do Itálie):", iso(today())); if (!d) return;
@@ -308,11 +341,16 @@ document.addEventListener("click", async e => {
     const {data, error} = await sb.storage.from(b).createSignedUrl(p, 600); if (error) { if (w) w.close(); toast("Soubor se nepodařilo otevřít."); } else if (w) w.location = data.signedUrl; return; }
   const g = e.target.closest("[data-go]"); if (g) { e.stopPropagation(); go(g.dataset.go); return; }
   const j = e.target.closest("[data-jump]"); if (j) { const c = $("#c-" + j.dataset.jump); if (c) c.scrollIntoView({behavior: "smooth", block: "start"}); return; }
+  const sl = e.target.closest("[data-sel]"); if (sl) { S.sel = S.sel || new Set(); sl.checked ? S.sel.add(sl.dataset.sel) : S.sel.delete(sl.dataset.sel); const y = scrollY; render(); scrollTo(0, y); return; }
+  const sa = e.target.closest("[data-selall]"); if (sa) { const op = (S.d.topay || []).filter(r => !r.paid_on && r.status !== "Processed"); S.sel = S.sel || new Set();
+    if (op.every(r => S.sel.has(r.oc))) S.sel.clear(); else op.forEach(r => S.sel.add(r.oc)); const y = scrollY; render(); scrollTo(0, y); return; }
+  const ml = e.target.closest("[data-mail]"); if (ml) { S.plaDay = ($("#pla-day") || {}).value || ""; showMail(); return; }
   const py = e.target.closest("[data-pay]"); if (py) { markPaid(py.dataset.pay); return; }
   const up = e.target.closest("[data-unpay]"); if (up) { unPaid(up.dataset.unpay); return; }
   const pu = e.target.closest("[data-pickup]"); if (pu) { setPickup(pu.dataset.pickup, pu.dataset.on === "1"); return; }
   const f = e.target.closest("[data-zf]"); if (f) { S.zf = f.dataset.zf; render(); return; }
 });
+document.addEventListener("input", e => { if (e.target.id === "pla-day") S.plaDay = e.target.value; });
 $("#q").oninput = e => { S.q = e.target.value; if (S.view === "den" && S.q) S.view = "zak"; if (S.view === "kz") S.view = "zak"; render(); };
 $("#burger").onclick = () => $("#side").classList.toggle("open");
 $("#old").onclick = () => { location.href = "../"; };
