@@ -352,7 +352,7 @@ function mkDetail(key) {
   const folder = x.folder ? (/^https?:/.test(x.folder) ? '<a href="' + esc(x.folder) + '" target="_blank" rel="noopener">' + esc(x.folder) + "</a>" : '<a href="https://drive.google.com/drive/search?q=' + encodeURIComponent(x.folder.split("/").filter(Boolean).pop()) + '" target="_blank" rel="noopener">' + esc(x.folder) + "</a>") : "";
   $("#dlg-body").innerHTML = '<div class="dlg-h"><b>' + esc(x.title) + '</b><button class="btn" id="dlg-x">Zavřít</button></div><div class="dlg-c" style="padding:16px 18px"><dl class="kv">'
     + "<dt>Typ</dt><dd>" + esc(MK.TYPE[x.t] || x.t) + (x.ch ? " · " + esc(x.ch) : "") + (x.n ? " · " + x.n + " fotek" : "") + "</dd>"
-    + "<dt>Termín</dt><dd>" + (x.at ? esc(new Date(x.at).toLocaleString("cs-CZ", {weekday: "long", day: "numeric", month: "long", year: "numeric", hour: "2-digit", minute: "2-digit"})) : "bez termínu") + "</dd>"
+    + "<dt>Termín</dt><dd>" + (x.at ? esc(new Date(x.at).toLocaleString("cs-CZ", Object.assign({weekday: "long", day: "numeric", month: "long", year: "numeric"}, x.k === "so" || x.timed ? {hour: "2-digit", minute: "2-digit"} : {}))) + (x.k === "nl" && !x.timed ? " (čas zatím neurčen)" : "") : "bez termínu") + "</dd>"
     + '<dt>Stav</dt><dd><select id="mk-st" style="height:32px;border-radius:8px">' + Object.entries(stMap).map(([v, n]) => '<option value="' + v + '"' + (v === x.status ? " selected" : "") + ">" + n + "</option>").join("") + "</select>"
     + (mkNext(x) ? ' <span class="tag bad">' + esc(mkNext(x)) + "</span>" : "") + "</dd>"
     + (folder ? "<dt>Fotky</dt><dd>" + folder + "</dd>" : "") + (x.link ? '<dt>Odkaz</dt><dd><a href="' + esc(x.link) + '" target="_blank" rel="noopener">' + esc(x.link) + "</a></dd>" : "")
@@ -360,7 +360,8 @@ function mkDetail(key) {
     + (x.text ? '<h3 style="font-size:14px;margin:16px 0 6px">Text</h3><div style="white-space:pre-wrap;border:1px solid #e7e7e3;border-radius:10px;padding:12px;font-size:14px;line-height:1.5">' + esc(x.text) + "</div>" : "")
     + '<div style="display:flex;gap:8px;margin-top:14px"><button class="btn" id="mk-edit">Upravit v plném editoru</button></div></div>';
   $("#dlg-x").onclick = () => $("#dlg").close();
-  $("#mk-edit").onclick = () => openDlg("Marketing – úprava", "some", "");
+  $("#mk-edit").onclick = () => { $("#dlg").classList.remove("small"); openDlg("Marketing – úprava", "some", ""); };
+  $("#dlg").classList.add("small"); $("#dlg").addEventListener("close", () => $("#dlg").classList.remove("small"), {once: true});
   $("#mk-st").onchange = async e => { try { await rpc(k === "nl" ? "app_newsletter_status" : "app_social_status", {p_id: id, p_status: e.target.value}); toast("Stav změněn."); $("#dlg").close(); refresh(); } catch (er) { toast("Nepovedlo se: " + er.message); } };
   $("#dlg").showModal();
 }
