@@ -18,7 +18,7 @@ async function rpc(fn, args = {}) { const {data, error} = await sb.rpc(fn, args)
 const safe = async (p, dflt) => { try { const r = await p; return r ?? dflt; } catch (e) { return dflt; } };
 function toast(t) { const m = $("#toast"); m.textContent = t; m.style.display = "block"; clearTimeout(toast.t); toast.t = setTimeout(() => m.style.display = "none", 3200); }
 
-const BUILD = 22;   // zvýšit při změně původního ARMANu (obejde mezipaměť prohlížeče)
+const BUILD = 23;   // zvýšit při změně původního ARMANu (obejde mezipaměť prohlížeče)
 const S = {view: "den", q: "", zf: "bezi", d: {}, me: null};
 const ved = () => S.me && S.me.role === "vedeni";
 
@@ -651,6 +651,7 @@ document.addEventListener("change", e => { const t = e.target.closest("[data-sol
 $("#q").oninput = e => { S.q = e.target.value; if (S.view === "den" && S.q) S.view = "zak"; if (S.view === "kz") S.view = "zak"; render(); };
 $("#burger").onclick = () => $("#side").classList.toggle("open");
 $("#old").onclick = () => { location.href = "../"; };
+$("#run-m").onclick = () => { $("#side").classList.remove("open"); $("#run").click(); };
 $("#logout").onclick = async () => { await sb.auth.signOut(); location.reload(); };
 $("#run").onclick = async () => { const b = $("#run"); b.disabled = true; b.textContent = "Spouštím…";
   try { const {data, error} = await sb.functions.invoke("spust-automat", {method: "POST"}); let m = data && data.msg;
