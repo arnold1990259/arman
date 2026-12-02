@@ -18,7 +18,7 @@ async function rpc(fn, args = {}) { const {data, error} = await sb.rpc(fn, args)
 const safe = async (p, dflt) => { try { const r = await p; return r ?? dflt; } catch (e) { return dflt; } };
 function toast(t) { const m = $("#toast"); m.textContent = t; m.style.display = "block"; clearTimeout(toast.t); toast.t = setTimeout(() => m.style.display = "none", 3200); }
 
-const BUILD = 18;   // zvýšit při změně původního ARMANu (obejde mezipaměť prohlížeče)
+const BUILD = 19;   // zvýšit při změně původního ARMANu (obejde mezipaměť prohlížeče)
 const S = {view: "den", q: "", zf: "bezi", d: {}, me: null};
 const ved = () => S.me && S.me.role === "vedeni";
 
@@ -491,7 +491,7 @@ function showEmbed(tab, sec) {
 /* ---------- podklad k faktuře po montáži (Tereza upraví → Martina) ---------- */
 function invReqText(o) {
   const n = o.notes || "", pr = ((S.d.am || {}).proto || {})[o.id] || {};
-  const dm = n.match(/(?:fa|faktur\w*)?\s*doprav\w*\s*[\/+a]?\s*montá\w*\s*([\d.\s]+,-?\s*Kč[^,;]*)/i);
+  const dm = n.match(/doprav\S*\s*(?:\/|\+|a)?\s*montá\S*\s*([\d][\d.\s]*,-?\s*Kč[^,;]*)/iu);
   const fa = ((S.d.fa || {})[o.id] || []).filter(f => f.kind === "zalohova");
   const mt = ((S.d.mont || {})[o.id] || []).map(x => x.day).sort(), last = o.pickup ? o.pickup_on : mt[mt.length - 1];
   return "Dobrý den, Martino,\n\nprosím o vystavení faktury k objednávce č. " + o.number + (o.pickup ? " (vyzvednuto " : " (montáž hotová ") + (last ? cz(last) : "") + ").\n\n"
@@ -499,7 +499,7 @@ function invReqText(o) {
     + (dm ? "doprava a montáž: " + dm[1].trim() + "\n" : o.pickup ? "" : "doprava a montáž: [doplnit] Kč bez DPH\n")
     + "doplatek za zboží: [doplnit / není]\n"
     + (fa.length ? "zálohy: " + fa.map(f => "ZF " + f.number).join(", ") + " – odečíst\n" : "")
-    + "splatnost: " + cz(iso(addD(today(), 7))) + "\n\nDěkuji Vám a s pozdravem";
+    + "splatnost: " + (x => x.getDate() + "." + (x.getMonth() + 1) + "." + x.getFullYear())(addD(today(), 7)) + "\n\nDěkuji Vám a s pozdravem";
 }
 function showInvReq(id) {
   const o = ORD(id); if (!o) return;
