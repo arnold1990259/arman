@@ -18,7 +18,7 @@ async function rpc(fn, args = {}) { const {data, error} = await sb.rpc(fn, args)
 const safe = async (p, dflt) => { try { const r = await p; return r ?? dflt; } catch (e) { return dflt; } };
 function toast(t) { const m = $("#toast"); m.textContent = t; m.style.display = "block"; clearTimeout(toast.t); toast.t = setTimeout(() => m.style.display = "none", 3200); }
 
-const BUILD = 23;   // zvýšit při změně původního ARMANu (obejde mezipaměť prohlížeče)
+const BUILD = 24;   // zvýšit při změně původního ARMANu (obejde mezipaměť prohlížeče)
 const S = {view: "den", q: "", zf: "bezi", d: {}, me: null};
 const ved = () => S.me && S.me.role === "vedeni";
 
@@ -228,6 +228,9 @@ function viewDen() {
 
 /* ---------- Zakázky ---------- */
 const hit = o => { const q = S.q.trim().toLowerCase(); return !q || [o.number, o.client_label, o.spec, o.arch, o.notes].some(x => String(x || "").toLowerCase().includes(q)); };
+const MESIC = ["leden", "únor", "březen", "duben", "květen", "červen", "červenec", "srpen", "září", "říjen", "listopad", "prosinec"];
+const monthLbl = m => MESIC[+m.slice(5, 7) - 1] + " " + m.slice(0, 4);
+const odLbl = o => (o.order_date_src === "odhad" ? "≈ " : "") + (+o.order_date.slice(8, 10)) + ". " + (+o.order_date.slice(5, 7)) + ". " + o.order_date.slice(0, 4);
 function viewZak() {
   const F = [["bezi", "Běžící"], ["problem", "Něco chybí"], ["montaz", "Montáž do 3 týdnů"], ["hotovo", "Hotové"], ["vse", "Vše"]];
   let ls = S.d.orders.filter(hit);
@@ -236,14 +239,26 @@ function viewZak() {
   if (S.zf === "hotovo") ls = ls.filter(o => o.status === "hotovo");
   if (S.zf === "problem") ls = ls.filter(o => o.status !== "hotovo" && steps(o).some(s => s.st === "bad"));
   if (S.zf === "montaz") ls = ls.filter(o => ((S.d.mont || {})[o.id] || []).some(m => m.day >= tod && daysTo(m.day) <= 21));
+  // výběr měsíce podle data objednávky (AA 2.12.2026)
+  const months = [...new Set(S.d.orders.filter(o => o.order_date).map(o => o.order_date.slice(0, 7)))].sort().reverse();
+  if (S.zm) ls = ls.filter(o => (o.order_date || "").slice(0, 7) === S.zm);
+  let msum = "";
+  if (S.zm) {
+    const P = S.d.profit ? Object.fromEntries(S.d.profit.map(z => [z.id, z])) : null;
+    const pz = P ? ls.map(o => P[o.id]).filter(z => z && z.zisk != null) : [];
+    msum = '<div class="card" style="margin-bottom:10px"><b>' + esc(monthLbl(S.zm)) + "</b> · " + ls.length + " zakázek"
+      + (P ? " · příjem " + kc(pz.reduce((a, z) => a + (+z.trzba_po || 0), 0)) + " · zisk <b>" + kc(pz.reduce((a, z) => a + (+z.zisk || 0), 0)) + "</b> (z " + pz.length + " zakázek s úplnými čísly)" : "")
+      + '<div class="s" style="font-size:12px;color:#777;margin-top:4px">Datum objednávky z potvrzenky / portálu LAGO nebo z faktury; „≈“ = odhad podle čísla zakázky.</div></div>';
+  }
   const shown = ls.slice(0, 300), keys = ["obj", "oc", "ceny", "sklad", "mont", "fa", "pay"];
   const head = ["Objednávka", "Potvrzenka", "Ceny", "Sklad", "Montáž", "Faktura", "Úhrada"];
   return '<div class="filters">' + F.map(([k, n]) => '<button class="chipf' + (S.zf === k ? " on" : "") + '" data-zf="' + k + '">' + n + "</button>").join("")
-    + '<span style="margin-left:auto"></span><button class="btn" data-go="v:new">Nová zakázka</button></div>'
+    + '<select id="zm" class="btn" aria-label="Měsíc"><option value="">všechny měsíce</option>' + months.map(m => '<option value="' + m + '"' + (S.zm === m ? " selected" : "") + ">" + esc(monthLbl(m)) + "</option>").join("") + "</select>"
+    + '<span style="margin-left:auto"></span><button class="btn" data-go="v:new">Nová zakázka</button></div>' + msum
     + '<div class="card" style="padding:0;overflow:auto"><table class="t"><thead><tr><th>Zakázka</th><th>Klient</th><th>Co</th><th title="' + head.join(" · ") + '">Průběh</th><th>Další montáž</th><th>Stav</th></tr></thead><tbody>'
     + (shown.map(o => { const st = steps(o), by = Object.fromEntries(st.map(s => [s.k, s])), nm = ((S.d.mont || {})[o.id] || []).map(m => m.day).filter(x => x >= tod).sort()[0];
         const bad = st.filter(s => s.st === "bad");
-        return '<tr class="click" data-go="kz:' + o.id + '"><td><b>' + esc(o.number) + "</b></td><td>" + esc(o.client_label || "") + (o.arch ? '<div class="s" style="font-size:12px;color:#777">' + esc(o.arch) + "</div>" : "") + '</td><td style="font-size:13px;color:#444;max-width:260px">' + esc(o.spec || "") + "</td>"
+        return '<tr class="click" data-go="kz:' + o.id + '"><td><b>' + esc(o.number) + "</b>" + (o.order_date ? '<div class="s" style="font-size:12px;color:#777;white-space:nowrap">' + esc(odLbl(o)) + "</div>" : "") + "</td><td>" + esc(o.client_label || "") + (o.arch ? '<div class="s" style="font-size:12px;color:#777">' + esc(o.arch) + "</div>" : "") + '</td><td style="font-size:13px;color:#444;max-width:260px">' + esc(o.spec || "") + "</td>"
           + '<td><div class="steps">' + keys.map((k, i) => '<span class="dot ' + ((by[k] || {}).st || "na") + '" title="' + esc(head[i] + ": " + ((by[k] || {}).v || "–")) + '"></span>').join("") + "</div></td>"
           + "<td>" + (nm ? esc(dayLbl(nm)) : '<span style="color:#aaa">–</span>') + "</td><td>" + (bad.length ? bad.map(s => '<span class="tag bad">' + esc(s.n) + "</span>").join("") : o.status === "hotovo" ? '<span class="tag ok">hotovo</span>' : '<span class="tag mut">běží</span>') + "</td></tr>"; }).join("")
       || '<tr><td colspan="6" class="empty">Nic nenalezeno.</td></tr>')
@@ -262,7 +277,7 @@ function viewKarta(id) {
     + '<div class="flow">' + st.map(s => '<div class="st ' + s.st + '"><div class="n">' + esc(s.n) + '</div><div class="v">' + esc(s.v) + "</div>"
       + (s.files && s.files.length ? '<div class="d files">' + s.files.map(f => fileLink(s.k === "fa" || f.bucket === "doklady" ? "doklady" : "zakazky", f, s.k === "fa" ? ((f.kind === "zalohova" ? "ZF " : "FA ") + f.number) : f.name)).join("") + "</div>" : "") + "</div>").join("") + "</div></div>"
     + '<div class="grid"><div class="card"><h2>Údaje</h2><dl class="kv">'
-    + [["Kontakt", o.client_contact], ["Poznámka", o.notes], ["Nakládka", o.loading_weeks], ["Balení", o.packages_note], ["Potvrzenky LAGO", null], ["Období", o.sheet_period]]
+    + [["Objednáno", o.order_date ? odLbl(o) + (o.order_date_src === "odhad" ? " (odhad podle čísla zakázky)" : "") : null], ["Kontakt", o.client_contact], ["Poznámka", o.notes], ["Nakládka", o.loading_weeks], ["Balení", o.packages_note], ["Potvrzenky LAGO", null], ["Období", o.sheet_period]]
       .filter(([, v]) => v).map(([k, v]) => "<dt>" + esc(k) + "</dt><dd>" + (k === "Kontakt" ? linkify(v) : esc(v)) + "</dd>").join("")
       + ((o.lago_oc_refs || []).length ? '<dt>Potvrzenky LAGO</dt><dd class="files">' + o.lago_oc_refs.map(r => { const m = (d.ocMap || {})[String(r).replace(/^0+/, "").replace(/\D.*$/, "")];
           return m ? fileLink("doklady", {path: m.path}, "OC " + r) : '<span title="PDF potvrzenky v ARMANu chybí" style="color:#999">' + esc(r) + "</span>"; }).join(" ") + "</dd>" : "") + "</dl></div>"
@@ -657,6 +672,12 @@ $("#run").onclick = async () => { const b = $("#run"); b.disabled = true; b.text
   try { const {data, error} = await sb.functions.invoke("spust-automat", {method: "POST"}); let m = data && data.msg;
     if (error) { try { m = (await error.context.json()).msg; } catch (x) { m = "Nepovedlo se: " + error.message; } } toast(m || "Hotovo."); } catch (x) { toast("Nepovedlo se: " + (x.message || x)); }
   b.disabled = false; b.textContent = "Zpracovat poštu"; };
+document.addEventListener("change", async e => {
+  if (e.target.id !== "zm") return;
+  S.zm = e.target.value || null;
+  if (S.zm && !S.d.profit && S.me && S.me.role === "vedeni") { try { const pr = await rpc("app_profit"); S.d.profit = Array.isArray(pr) ? pr : null; } catch (x) { S.d.profit = null; } }
+  render();
+});
 window.addEventListener("hashchange", () => { const h = location.hash.slice(1); if (h.startsWith("kz:")) { S.view = "kz"; S.kz = h.slice(3); } else if (h.startsWith("zv:")) { S.view = "zv"; S.zv = h.slice(3); } else if (h && (TITLES[h])) S.view = h; render(); });
 
 /* ---------- přihlášení ---------- */

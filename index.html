@@ -382,6 +382,11 @@ function editFak(id) {
 }
 
 const yearOf = n => { const x = +String(n).slice(1); return x >= 8017 ? "2026" : x >= 7837 ? "2025" : x >= 7700 ? "2024" : x >= 7530 ? "2023" : "do 2022"; };
+// rok a měsíc podle data objednávky (z dokladu, jinak odhad podle čísla) – AA 2.12.2026
+const MESIC = ["leden", "únor", "březen", "duben", "květen", "červen", "červenec", "srpen", "září", "říjen", "listopad", "prosinec"];
+const yearOfZ = z => z.date ? (z.date.slice(0, 4) < "2023" ? "do 2022" : z.date.slice(0, 4)) : yearOf(z.number);
+const monthLbl = m => MESIC[+m.slice(5, 7) - 1] + " " + m.slice(0, 4);
+const dateLbl = z => z.date ? (z.date_src === "odhad" ? "≈ " : "") + (+z.date.slice(8, 10)) + ". " + (+z.date.slice(5, 7)) + ". " + z.date.slice(0, 4) : "";
 // odměna interní architektky: 5 % z LAGO a 4 % z ostatních doplňků, vždy po slevě a skontu, bez DPH, bez dopravy a montáže
 function arwCell(z) {
   const r = (state.arw || {})[z.id];
@@ -394,13 +399,17 @@ function arwCell(z) {
 function renderZis() {
   const all = (state.zis || []).filter(z => match(z, ["number", "client", "spec", "odmena_kdo"]));
   const f = state.zf || {}, years = ["vše", "2026", "2025", "2024", "2023", "do 2022"];
-  const ls = all.filter(z => !f.y || f.y === "vše" || yearOf(z.number) === f.y).filter(z => !f.inc || (z.chybi || []).length);
+  const ly = all.filter(z => !f.y || f.y === "vše" || yearOfZ(z) === f.y);
+  const months = [...new Set(ly.filter(z => z.date).map(z => z.date.slice(0, 7)))].sort().reverse();
+  const ls = ly.filter(z => !f.m || (z.date || "").slice(0, 7) === f.m).filter(z => !f.inc || (z.chybi || []).length);
   const ok = ls.filter(z => z.zisk != null && !(z.chybi || []).filter(c => !/montáž/.test(c)).length);
   const sumT = ok.reduce((a, z) => a + (+z.trzba_po || 0), 0), sumZ = ok.reduce((a, z) => a + (+z.zisk || 0), 0);
   const dm = ls.filter(z => z.zisk_dm != null && z.dm_trzba != null), dmF = dm.reduce((a, z) => a + (+z.dm_trzba || 0), 0), dmZ = dm.reduce((a, z) => a + (+z.zisk_dm || 0), 0), dmL = dm.filter(z => z.dm_ztrata).length;
   const pct = v => v == null ? "–" : String(v).replace(".", ",") + " %";
   let out = '<div class="funnel" style="margin:6px 0 12px">' + years.map(y => '<button class="st" data-zy="' + y + '" aria-pressed="' + ((f.y || "vše") === y) + '">' + y + "</button>").join("")
-    + '<button class="st" data-zinc="1" aria-pressed="' + !!f.inc + '">jen neúplné</button></div>'
+    + '<button class="st" data-zinc="1" aria-pressed="' + !!f.inc + '">jen neúplné</button>'
+    + '<select id="zm" class="st" aria-label="Měsíc"><option value="">všechny měsíce</option>' + months.map(m => '<option value="' + m + '"' + (f.m === m ? " selected" : "") + ">" + esc(monthLbl(m)) + "</option>").join("") + "</select></div>"
+    + (f.m ? '<p class="note" style="margin:0 0 8px"><b>' + esc(monthLbl(f.m)) + "</b>: " + ls.length + " zakázek. Datum objednávky je z potvrzenky / portálu LAGO nebo z faktury; „≈“ = odhad podle čísla zakázky.</p>" : "")
     + '<p class="note" style="margin-top:0"><b>Materiál</b> (úplné zakázky ve výběru: ' + ok.length + "): příjem po slevě a skontu " + esc(kc(sumT)) + " · zisk <b>" + esc(kc(sumZ)) + "</b> · " + (sumT ? pct((100 * sumZ / sumT).toFixed(1)) : "–")
     + '<br><b>Doprava a montáž</b> (vedeno zvlášť, ' + dm.length + " zakázek): fakturováno " + esc(kc(dmF)) + " · výsledek " + (dmZ < 0 ? '<b style="color:var(--warn)">' : "<b>") + esc(kc(dmZ)) + "</b>" + (dmL ? ' · <span style="color:var(--warn)">' + dmL + " zakázek ve ztrátě</span>" : "")
     + '<br>Zisk = příjem za materiál po slevě a skontu − nákup LAGO − odměna interní architektky − provize externího architekta. U zakázek z vašeho přehledu vychází ze sloupce Z, u novějších z nákupu v my.lago.it (kurz ' + esc(String((state.zis.find(z => z.source !== "prehled") || {}).kurz || "25,1")).replace(".", ",") + ' Kč/EUR).</p>';
@@ -408,7 +417,7 @@ function renderZis() {
   return out + ls.slice(0, 300).map(z => {
     const miss = (z.chybi || []).length ? ' <span class="chip ai" title="Chybí: ' + esc(z.chybi.join(", ")) + '">chybí ' + esc(z.chybi.join(", ")) + "</span>" : "";
     const low = z.pct != null && +z.pct < 20;
-    return '<div class="row zisr" tabindex="0" data-zis="' + esc(z.id) + '"><div><div class="nm">' + esc(z.number) + " · " + esc(z.client || "") + miss + '</div><div class="sub">' + esc((z.spec || "").slice(0, 90)) + (z.odmena_kdo ? " · odměna " + esc(z.odmena_kdo) : "") + "</div></div>"
+    return '<div class="row zisr" tabindex="0" data-zis="' + esc(z.id) + '"><div><div class="nm">' + esc(z.number) + " · " + esc(z.client || "") + miss + '</div><div class="sub">' + (z.date ? esc(dateLbl(z)) + " · " : "") + esc((z.spec || "").slice(0, 90)) + (z.odmena_kdo ? " · odměna " + esc(z.odmena_kdo) : "") + "</div></div>"
       + '<div class="c2 sub">' + (z.trzba != null ? "příjem " + esc(kc(z.trzba_po)) + ((+z.sleva || +z.skonto) ? " (po slevě/skontu)" : "") : z.jen_zisk ? "jen zisk" : "") + (z.nakup_eur != null ? "<br>nákup " + esc(Math.round(z.nakup_eur).toLocaleString("cs-CZ")) + " EUR" : "")
         + ((+z.odmena || +z.provize) ? "<br>odměny/provize " + esc(kc((+z.odmena || 0) + (+z.provize || 0))) : "")
         + (z.dm_trzba != null || z.dm_naklad != null ? '<br><span' + (z.dm_ztrata ? ' style="color:var(--warn)"' : "") + ">montáž " + esc(z.dm_trzba != null ? kc(z.dm_trzba) : "?") + " / nákl. " + esc(z.dm_naklad != null ? kc(z.dm_naklad) : "?") + "</span>" : "") + "</div>"
@@ -821,6 +830,7 @@ function editInv(id) {
 }
 
 document.addEventListener("change", async e => {
+  if (e.target.id === "zm") { state.zf = {...(state.zf || {}), m: e.target.value || null}; render(); return; }
   const t = e.target; if (!t) return;
   if (t.id === "shf") { state.shf = t.value; render(); return; }
   if (["so-b", "so-s", "so-k"].includes(t.id)) { state.sof = {...(state.sof || {}), [t.id.slice(3)]: t.value}; render(); return; }
@@ -865,7 +875,7 @@ $("#list").onclick = async e => {
   const mk = e.target.closest("[data-mk]"); if (mk) { const [k, id] = mk.dataset.mk.split(":"); k === "nl" ? editNl(id) : editSome(id); return; }
   const fk = e.target.closest("[data-fak]"); if (fk) { editFak(fk.dataset.fak); return; }
   const lfu = e.target.closest("[data-lfu]"); if (lfu) { state.lfu = lfu.dataset.lfu; render(); return; }
-  const zy = e.target.closest("[data-zy]"); if (zy) { state.zf = {...(state.zf || {}), y: zy.dataset.zy}; render(); return; }
+  const zy = e.target.closest("[data-zy]"); if (zy) { state.zf = {...(state.zf || {}), y: zy.dataset.zy, m: null}; render(); return; }
   const zi = e.target.closest("[data-zinc]"); if (zi) { state.zf = {...(state.zf || {}), inc: !(state.zf || {}).inc}; render(); return; }
   const zr = e.target.closest("[data-zis]"); if (zr) { editZis(zr.dataset.zis); return; }
   const ok = e.target.closest("[data-ok]"), no = e.target.closest("[data-no]");
