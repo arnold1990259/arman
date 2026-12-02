@@ -129,3 +129,4 @@ dialog.small{height:auto;max-height:92vh;width:min(760px,96vw)}
   a[href^="tel:"],a[href^="mailto:"]{display:inline-block;padding:2px 0}
 }
 .tag.k-schuzka{background:#eaf1fd;color:#2f6fd6}.tag.k-montaz{background:#e8f7e9;color:#24802e}.tag.k-poznamka2{background:#fff3e0;color:#b36e00}.tag.k-nepritomnost{background:#f3ecfc;color:#7340b5}.tag.k-poznamka{background:#f3f3f1;color:#666}
+#run-m{display:none}@media(max-width:900px){#run-m{display:block}}
