@@ -42,7 +42,7 @@
       for (const m of rows) {
         const p = prev[m.month]; cum += +m.z_sum_czk || 0; cumP += p ? +p.z_sum_czk || 0 : 0;
         const part = m.year === curY && m.month === curM;
-        h += '<tr class="' + (part ? "part" : "") + '"><td>' + MES[m.month - 1] + (part ? " (běží)" : "") + "</td><td>" + n0(m.orders) + "</td><td>" + eur(m.nc_eur) + "</td><td>" + czk(m.pc6_czk) + "</td><td>" + czk(m.z_czk) + "</td><td>" + czk(m.z_other_czk)
+        h += '<tr class="' + (part ? "part" : "") + '"><td>' + MES[m.month - 1] + (part ? " (běží)" : "") + (/^ARMAN/.test(m.source || "") ? ' <span class="sub" title="Dopočteno z ARMANu (zakázky s datem objednávky v tomto měsíci) – měsíce po posledním načtení přehledu z Numbers">· ARMAN</span>' : "") + "</td><td>" + n0(m.orders) + "</td><td>" + eur(m.nc_eur) + "</td><td>" + czk(m.pc6_czk) + "</td><td>" + czk(m.z_czk) + "</td><td>" + czk(m.z_other_czk)
           + "</td><td><b>" + czk(m.z_sum_czk) + '</b><span class="pr-bar" style="width:' + Math.max(0, 60 * (+m.z_sum_czk || 0) / max).toFixed(0) + 'px"></span></td><td>' + pc(+m.pc6_czk ? m.z_sum_czk / m.pc6_czk : null) + "</td><td>" + (p ? ch(+m.z_sum_czk, +p.z_sum_czk) : "") + "</td></tr>";
       }
       h += '<tr class="sum"><td>Σ ' + y + "</td><td>" + n0(s("orders")) + "</td><td>" + eur(s("nc_eur")) + "</td><td>" + czk(s("pc6_czk")) + "</td><td>" + czk(s("z_czk")) + "</td><td>" + czk(s("z_other_czk")) + "</td><td>" + czk(s("z_sum_czk")) + "</td><td>" + pc(s("z_sum_czk") / s("pc6_czk")) + "</td><td>" + ch(cum, cumP) + "</td></tr>";
