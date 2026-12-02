@@ -67,6 +67,13 @@ function zNext(z) {
 }
 
 /* ---------- Přehled závozů ---------- */
+// otevřené zbytky z nakládek (část zakázky nenaložena, přijde později) – AA 2.12.2026
+function zbytkyOpen() {
+  const out = [];
+  for (const [oid, items] of Object.entries(S.d.sup || {})) for (const x of items) if (x.source === "zbytek" && !x.delivered) {
+    const o = (S.d.orders || []).find(y => y.id === oid) || {}; out.push({o, x}); }
+  return out;
+}
 function viewZav() {
   if (!S.d.zav) return '<div class="card empty">Přehled závozů vidí vedení a provoz.</div>';
   const all = Z().zav, act = all.filter(zActive), done = all.filter(z => !zActive(z)).slice(0, 15);
@@ -85,6 +92,9 @@ function viewZav() {
     + '<div class="card"><h2>Rozpracované závozy <span class="cnt">' + act.length + "</span></h2>" + (act.map(card).join("") || '<div class="empty">Žádný rozpracovaný závoz. Začněte tlačítkem „Nový závoz“.</div>')
     + '<p class="more">Kroky: ' + ZST.map((x, j) => (j + 1) + " " + x[1]).join(" · ") + "</p></div>"
     + (unl.length ? '<div class="card"><h2>Dodací listy bez závozu <span class="cnt">' + unl.length + "</span></h2>" + unl.map(plItem).join("") + "</div>" : "")
+    + (zbytkyOpen().length ? '<div class="card"><h2>Zbytky z nakládek – přidat do dalšího závozu <span class="cnt">' + zbytkyOpen().length + "</span></h2>"
+      + zbytkyOpen().map(({o, x}) => '<div class="item click" data-go="kz:' + esc(o.id || "") + '"><div class="t"><span class="tag bad">čeká</span>' + esc((o.number || "") + " " + (o.client_label || "") + " · " + supLbl(x)) + '</div><div class="s">' + esc(x.note || "") + "</div></div>").join("")
+      + '<p class="more">Zbytek se uzavře sám, až přijde dodací list s touto potvrzenkou, nebo ručně tlačítkem „Dorazilo“ na kartě zakázky.</p></div>' : "")
     + '<div class="card"><h2>Potvrzenky LAGO zatím bez závozu <span class="cnt">' + free.length + "</span></h2>" + (free.length ? ocTable(free.map(r => r.oc), null) : '<div class="empty">✓ Všechny potvrzenky mají závoz.</div>') + "</div>"
     + '<div class="card"><h2>Dokončené závozy</h2>' + (done.map(card).join("") || '<div class="empty">Zatím žádné.</div>') + "</div>"
     + '<div class="card"><h2>Dopravci</h2>' + Z().dop.map(d => '<div class="item"><div class="t">' + esc(d.name) + (d.active ? "" : ' <span class="tag mut">neaktivní</span>') + '</div><div class="s">' + esc((d.email || "bez e-mailu") + (d.contact ? " · " + d.contact : "")) + '</div><div class="a"><button class="btn sm" data-zdop="' + d.id + '">Upravit</button></div></div>').join("")
@@ -200,7 +210,7 @@ function zInquiry(id) {
     + "Adresa vykládky:\nSklady A.L.C.Z.\nMezi Úvozy 2000/3, Praha 9 - Horní Počernice, 193 00, tel: 777 252 903\nOtevírací doba skladu: 8:00 -15:00 hod (pracovní dny)\n\n"
     + "Děkuji Vám a s pozdravem\n" + SIG;
   zMailDlg("Poptávka dopravcům (" + car.length + ")", car.map(d => d.email).filter(Boolean).join(", "), subj, body,
-    '<p class="more">Více adres = odešle se jako skrytá kopie (každý dopravce vidí jen sebe). Náklad: ' + ocs.length + " potvrzenek (" + esc(ocs.join(", ")) + ")." + (s.fromPo ? " Část údajů je z potvrzenek – přesné hodnoty budou až v dodacím listu." : "") + (s.unknown.length ? ' <b style="color:#c62828">U ' + esc(s.unknown.join(", ")) + " neznáme balení – v součtu chybí, doplňte ručně.</b>" : "") + "</p>",
+    '<p class="more">Více adres = odešle se jako skrytá kopie (každý dopravce vidí jen sebe). Náklad: ' + ocs.length + " potvrzenek (" + esc(ocs.join(", ")) + ")." + (zbytkyOpen().length ? " <b>Pozor – čekají zbytky z dřívějších nakládek: " + esc(zbytkyOpen().map(({o, x}) => (o.number || "") + " " + supLbl(x)).join("; ")) + ". Přidejte je k nakládce (potvrzenku do závozu).</b>" : "") + (s.fromPo ? " Část údajů je z potvrzenek – přesné hodnoty budou až v dodacím listu." : "") + (s.unknown.length ? ' <b style="color:#c62828">U ' + esc(s.unknown.join(", ")) + " neznáme balení – v součtu chybí, doplňte ručně.</b>" : "") + "</p>",
     ["Poptávka odeslána – zapsat", async () => {
       const t = iso(today());
       const {error} = await sb.from("zavoz_nabidky").upsert(car.map(d => ({zavoz_id: id, carrier_id: d.id, requested_on: t})), {onConflict: "zavoz_id,carrier_id", ignoreDuplicates: false});
