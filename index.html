@@ -392,8 +392,10 @@ function arwCell(z) {
   const r = (state.arw || {})[z.id];
   if (!r) return '<div class="codm sub"></div>';
   if (!r.has_fa || (r.lago == null && r.dopl == null)) return '<div class="codm sub" title="Výpočet z vydané faktury – faktura zatím v ARMANu není">odměna ' + esc(r.kdo) + "<br>čeká na fakturu" + (r.numbers != null ? "<br>přehled " + esc(kc(r.numbers)) : "") + "</div>";
-  const calc = Math.round((+r.lago || 0) * SAZBA + (+r.dopl || 0) * SAZBA), num = r.numbers != null ? +r.numbers : null, diff = num == null ? null : Math.round(num - calc);
-  const t = "LAGO po slevě a skontu " + kc(r.lago) + " × 5 %\nostatní doplňky " + kc(r.dopl) + " × 4 %\n\n" + (r.det || []).map(d => d.fa + ": " + d.t + " " + kc(d.z) + " [" + ({lago: "LAGO", dopl: "doplňky", dm: "doprava/montáž – bez odměny", skonto: "skonto"}[d.k] || d.k) + "]").join("\n") + (/,/.test(r.kdo) ? "\n\nodměna je společná – rozdělení zkontrolujte" : "");
+  // provize X % z ceníku za přivedeného klienta se vede zvlášť a odečítá se z prodejní ceny, ze které je odměna X % (AA 2.12.2026)
+  const prov = r.provize != null && r.provize_kdo ? +r.provize : 0;
+  const calc = Math.round(Math.max(0, (+r.lago || 0) - prov) * SAZBA + (+r.dopl || 0) * SAZBA), num = r.numbers != null ? +r.numbers : null, diff = num == null ? null : Math.round(num - calc);
+  const t = "LAGO po slevě a skontu " + kc(r.lago) + (prov ? " − provize " + r.provize_kdo + " " + kc(prov) : "") + " × X %\nostatní doplňky " + kc(r.dopl) + " × X %\n\n" + (r.det || []).map(d => d.fa + ": " + d.t + " " + kc(d.z) + " [" + ({lago: "LAGO", dopl: "doplňky", dm: "doprava/montáž – bez odměny", skonto: "skonto"}[d.k] || d.k) + "]").join("\n") + (/,/.test(r.kdo) ? "\n\nodměna je společná – rozdělení zkontrolujte" : "");
   return '<div class="codm sub" title="' + esc(t) + '">odměna ' + esc(r.kdo) + "<br><b>" + esc(kc(calc)) + "</b>" + (num == null ? "" : Math.abs(diff) <= 1 ? '<br><span style="color:#5a8a1f">přehled sedí</span>' : '<br><span style="color:var(--warn)">přehled ' + esc(kc(num)) + " (" + (diff > 0 ? "+" : "") + esc(kc(diff)) + ")</span>") + "</div>";
 }
 function renderZis() {
