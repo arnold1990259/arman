@@ -142,8 +142,8 @@ function viewZv(id) {
           return "<tr" + (n.chosen ? ' style="background:#f4faef"' : "") + "><td><b>" + esc(zDop(n.carrier_id).name || "?") + "</b>" + (best && !n.chosen ? ' <span class="tag ok">nejlevnější</span>' : "") + '</td><td class="num">' + ni("price_czk", n.price_czk, "number")
             + "</td><td>" + ni("loading_date", n.loading_date, "date") + "</td><td>" + ni("unloading_date", n.unloading_date, "date") + "</td><td>" + ni("note", n.note, "text") + "</td><td>"
             + (n.chosen ? '<span class="tag ok">vybráno</span>' : '<button class="btn sm' + (best ? " dark" : "") + '" data-zpick="' + n.id + '"' + (n.price_czk == null ? " disabled" : "") + ">Vybrat</button>") + "</td></tr>"; }).join("")
-        + '</tbody></table></div><p class="more">Ceny z odpovědí dopravců zapište do tabulky (ukládá se hned). Vybraná nabídka se propíše do nákladů závozu.</p>'
-        : '<div class="empty">Nabídky se objeví po odeslání poptávky.</div>'))
+        + '</tbody></table></div><p class="more">Ceny a termíny z odpovědí dopravců zapisuje ARMAN sám z pošty servis@lago.cz (do hodiny po odpovědi). Zkontrolujte je, případně opravte přímo v tabulce (ukládá se hned). Vybraná nabídka se propíše do nákladů závozu.</p>'
+        : '<div class="empty">Po odeslání poptávky sem ARMAN sám zapíše ceny a termíny z odpovědí dopravců.</div>'))
     // 4 potvrzení
     + step("potvrzeno_lago", "Potvrzení dopravci a LAGO logistice", z.carrier_id
         ? '<p style="margin:0 0 10px">Vybraný dopravce: <b>' + esc(zDop(z.carrier_id).name) + "</b>" + (z.price_czk ? " · " + kc(z.price_czk) + " bez DPH" : "") + "</p>"
