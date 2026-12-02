@@ -18,7 +18,7 @@ async function rpc(fn, args = {}) { const {data, error} = await sb.rpc(fn, args)
 const safe = async (p, dflt) => { try { const r = await p; return r ?? dflt; } catch (e) { return dflt; } };
 function toast(t) { const m = $("#toast"); m.textContent = t; m.style.display = "block"; clearTimeout(toast.t); toast.t = setTimeout(() => m.style.display = "none", 3200); }
 
-const BUILD = 36;   // zvýšit při změně původního ARMANu (obejde mezipaměť prohlížeče)
+const BUILD = 37;   // zvýšit při změně původního ARMANu (obejde mezipaměť prohlížeče)
 const S = {view: "den", q: "", zf: "bezi", d: {}, me: null};
 const ved = () => S.me && S.me.role === "vedeni";
 
@@ -276,6 +276,12 @@ function clientShort(label) {
   if (firms.length) return firms.join(" / ") + (people.length ? " (" + people.join(" / ") + ")" : "");
   return people.join(" / ") || l;
 }
+// klient + „v závorce“ z úpravy zakázky (např. Vojkovský (RICHFOX)) – AA 2.12.2026
+function clientDisp(o) {
+  const c = clientShort(o.client_label), b = String(o.bracket_note || "").trim();
+  if (!b || c.toLowerCase().includes(b.toLowerCase())) return c;
+  return /\)$/.test(c) ? c.replace(/\)$/, " / " + b + ")") : c + " (" + b + ")";
+}
 function viewZak() {
   const F = [["bezi", "Běžící"], ["problem", "Něco chybí"], ["montaz", "Montáž do 3 týdnů"], ["hotovo", "Hotové"], ["vse", "Vše"]];
   let ls = S.d.orders.filter(hit);
@@ -303,7 +309,7 @@ function viewZak() {
     + '<div class="card" style="padding:0;overflow:auto"><table class="t"><thead><tr><th>Zakázka</th><th>Klient</th><th>Co</th><th title="' + head.join(" · ") + '">Průběh</th><th>Další montáž</th><th>Stav</th></tr></thead><tbody>'
     + (shown.map(o => { const st = steps(o), by = Object.fromEntries(st.map(s => [s.k, s])), nm = ((S.d.mont || {})[o.id] || []).map(m => m.day).filter(x => x >= tod).sort()[0];
         const bad = st.filter(s => s.st === "bad");
-        return '<tr class="click" data-go="kz:' + o.id + '"><td><b>' + esc(o.number) + "</b>" + (o.order_date ? '<div class="s" style="font-size:12px;color:#777;white-space:nowrap">' + esc(odLbl(o)) + "</div>" : "") + "</td><td title=\"" + esc(o.client_label || "") + "\">" + esc(clientShort(o.client_label)) + (o.arch ? '<div class="s" style="font-size:12px;color:#777">' + esc(o.arch) + "</div>" : "") + '</td><td style="font-size:13px;color:#444;max-width:260px">' + esc(o.spec || "") + "</td>"
+        return '<tr class="click" data-go="kz:' + o.id + '"><td><b>' + esc(o.number) + "</b>" + (o.order_date ? '<div class="s" style="font-size:12px;color:#777;white-space:nowrap">' + esc(odLbl(o)) + "</div>" : "") + "</td><td title=\"" + esc(o.client_label || "") + "\">" + esc(clientDisp(o)) + (o.arch ? '<div class="s" style="font-size:12px;color:#777">' + esc(o.arch) + "</div>" : "") + '</td><td style="font-size:13px;color:#444;max-width:260px">' + esc(o.spec || "") + "</td>"
           + '<td><div class="steps">' + keys.map((k, i) => '<span class="dot ' + ((by[k] || {}).st || "na") + '" title="' + esc(head[i] + ": " + ((by[k] || {}).v || "–")) + '"></span>').join("") + "</div></td>"
           + "<td>" + (nm ? esc(dayLbl(nm)) : '<span style="color:#aaa">–</span>') + "</td><td>" + (bad.length ? bad.map(s => '<span class="tag bad">' + esc(s.n) + "</span>").join("") : o.status === "hotovo" ? '<span class="tag ok">hotovo</span>' : '<span class="tag mut">běží</span>') + "</td></tr>"; }).join("")
       || '<tr><td colspan="6" class="empty">Nic nenalezeno.</td></tr>')
@@ -317,7 +323,7 @@ function viewKarta(id) {
   const st = steps(o), d = S.d;
   const mt = ((d.mont || {})[id] || []).slice().sort((a, b) => a.day < b.day ? -1 : 1), sup = (d.sup || {})[id] || [], fl = (d.files || {})[id] || [];
   const fileLink = (bucket, f, label) => '<a href="#" data-open="' + esc(bucket + "|" + f.path) + '">' + esc(label || f.name || f.number || "PDF") + "</a>";
-  return '<div class="card"><div class="kz-head"><div><h2>' + esc(o.number) + " · " + esc(clientShort(o.client_label)) + '</h2><div class="sub">' + esc(o.spec || "") + (o.arch ? " · architekt " + esc(o.arch) : "") + "</div></div>"
+  return '<div class="card"><div class="kz-head"><div><h2>' + esc(o.number) + " · " + esc(clientDisp(o)) + '</h2><div class="sub">' + esc(o.spec || "") + (o.arch ? " · architekt " + esc(o.arch) : "") + "</div></div>"
     + '<div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn" data-pickup="' + id + '" data-on="' + (o.pickup ? "0" : "1") + '">' + (o.pickup ? "Změnit na montáž" : "Vyzvedne si zákazník") + '</button>' + (o.pickup ? '<button class="btn" data-pickup="' + id + '" data-on="1">Termín vyzvednutí</button>' : "") + '<button class="btn" data-cstat="' + id + '">Stav pro klienta</button><button class="btn" data-go="v:costs:' + id + '">Náklady</button><button class="btn" data-go="v:proto:' + id + '">Předávací protokol</button><button class="btn" data-go="v:zakold:' + id + '">Upravit zakázku</button><button class="btn" data-go="v:zak">← Zakázky</button></div></div>'
     + '<div class="flow">' + st.map(s => '<div class="st ' + s.st + '"' + (s.t ? ' title="' + esc(s.t) + '"' : "") + '><div class="n">' + esc(s.n) + '</div><div class="v">' + esc(s.v) + "</div>"
       + (s.files && s.files.length ? '<div class="d files">' + s.files.map(f => fileLink(s.k === "fa" || f.bucket === "doklady" ? "doklady" : "zakazky", f, s.k === "fa" ? ((f.kind === "zalohova" ? "ZF " : "FA ") + f.number) : f.name)).join("") + "</div>" : "") + "</div>").join("") + "</div></div>"
