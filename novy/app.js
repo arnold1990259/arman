@@ -18,7 +18,7 @@ async function rpc(fn, args = {}) { const {data, error} = await sb.rpc(fn, args)
 const safe = async (p, dflt) => { try { const r = await p; return r ?? dflt; } catch (e) { return dflt; } };
 function toast(t) { const m = $("#toast"); m.textContent = t; m.style.display = "block"; clearTimeout(toast.t); toast.t = setTimeout(() => m.style.display = "none", 3200); }
 
-const BUILD = 32;   // zvýšit při změně původního ARMANu (obejde mezipaměť prohlížeče)
+const BUILD = 33;   // zvýšit při změně původního ARMANu (obejde mezipaměť prohlížeče)
 const S = {view: "den", q: "", zf: "bezi", d: {}, me: null};
 const ved = () => S.me && S.me.role === "vedeni";
 
@@ -113,13 +113,16 @@ function steps(o) {
   const S_ = [];
   const hasOc = oc && (oc.expected || []).length;
   S_.push({k: "obj", n: "Objednávka", st: objs.length ? "ok" : hasOc ? "na" : "warn", v: objs.length ? objs.length + "× nahrána" : hasOc ? "jen potvrzenka LAGO" : "není nahraná", files: objs});
-  const ocFiles = ((oc && oc.expected) || []).map(r => { const m = (d.ocMap || {})[String(r).replace(/^0+/, "")]; return m ? {path: m.path, name: "OC " + r, bucket: "doklady"} : null; }).filter(Boolean);
+  const ocFiles = ((oc && oc.expected) || []).map(r => { const m = (d.ocMap || {})[String(r).replace(/^0+/, "")]; return m && m.kind !== "proforma" ? {path: m.path, name: "OC " + r, bucket: "doklady"} : null; }).filter(Boolean);
   // proforma ≠ potvrzenka (AA 2.12.2026)
   const pfRefs = (o.lago_oc_refs || []).filter(r => { const m = (d.ocMap || {})[String(r).replace(/^0+/, "").replace(/\D.*$/, "")]; return m && m.kind === "proforma"; });
   const pfFiles = pfRefs.map(r => { const m = d.ocMap[String(r).replace(/^0+/, "").replace(/\D.*$/, "")]; return {path: m.path, name: "proforma " + r, bucket: "doklady"}; });
   const noOc = !oc || !(oc.expected || []).length;
-  S_.push({k: "oc", files: noOc ? pfFiles : ocFiles, n: "Potvrzenka LAGO", st: noOc ? (small && !pfRefs.length ? "na" : "warn") : (oc.missing || []).length ? "warn" : "ok",
-           v: noOc ? (pfRefs.length ? "zatím jen proforma " + pfRefs.join(", ") : small ? "bez LAGO" : "zatím není") : (oc.missing || []).length ? "chybí PDF " + oc.missing.join(", ") : "OC " + oc.expected.join(", ")});
+  const pfMiss = (oc && oc.missing || []).map(r => (d.ocMap || {})[r] && d.ocMap[r].kind === "proforma" ? {path: d.ocMap[r].path, name: "proforma " + r, bucket: "doklady"} : null).filter(Boolean);
+  S_.push({k: "oc", files: noOc ? pfFiles : ocFiles.concat(pfMiss.filter(f => !ocFiles.some(g => g.path === f.path))), n: "Potvrzenka LAGO", st: noOc ? (small && !pfRefs.length ? "na" : "warn") : (oc.missing || []).length ? "warn" : "ok",
+           v: noOc ? (pfRefs.length ? "zatím jen proforma " + pfRefs.join(", ") : small ? "bez LAGO" : "zatím není")
+             : (oc.missing || []).length ? (oc.missing.every(r => ((d.ocMap || {})[r] || {}).kind === "proforma") ? "zatím jen proforma " + oc.missing.join(", ") : "chybí PDF " + oc.missing.join(", "))
+             : "OC " + oc.expected.join(", ")});
   if (!checked(o)) S_.push({k: "ceny", n: "Nákupní ceny", st: "na", v: "nekontroluje se (zakázka do 08124)"});
   else S_.push({k: "ceny", n: "Nákupní ceny", st: !pc ? "na" : pc.ok ? "ok" : "bad", v: !pc ? "–" : pc.ok ? "sedí (" + pc.actual_pct + " %)" : pc.actual_pct + " % místo " + pc.expected_pct + " %"});
   S_.push({k: "nak", n: "Nakládka", st: o.loading_weeks ? "ok" : "na", v: o.loading_weeks ? "týden " + o.loading_weeks : "–"});
