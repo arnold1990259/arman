@@ -18,7 +18,7 @@ async function rpc(fn, args = {}) { const {data, error} = await sb.rpc(fn, args)
 const safe = async (p, dflt) => { try { const r = await p; return r ?? dflt; } catch (e) { return dflt; } };
 function toast(t) { const m = $("#toast"); m.textContent = t; m.style.display = "block"; clearTimeout(toast.t); toast.t = setTimeout(() => m.style.display = "none", 3200); }
 
-const BUILD = 21;   // zvýšit při změně původního ARMANu (obejde mezipaměť prohlížeče)
+const BUILD = 22;   // zvýšit při změně původního ARMANu (obejde mezipaměť prohlížeče)
 const S = {view: "den", q: "", zf: "bezi", d: {}, me: null};
 const ved = () => S.me && S.me.role === "vedeni";
 
@@ -137,14 +137,17 @@ function steps(o) {
 }
 
 /* ---------- Můj den ---------- */
+// typy kalendáře – barvy stejné jako v kalendáři v mobilu (AA 2.12.2026)
+const KC = {schuzka: 1, montaz: 1, poznamka: 1, poznamka2: 1, nepritomnost: 1};
+const KCN = {schuzka: "schůzka showhouse", montaz: "montáž / akce", poznamka: "poznámka", poznamka2: "personál", nepritomnost: "poznámky"};
 function tasks() {
   const d = S.d; if (!d.orders) return [];
   const t = iso(today()), wk = iso(addD(today(), 7)), out = [];
   const run = d.orders.filter(o => o.status !== "hotovo");
   // kalendář: dnes a příštích 7 dní
   const cal = (d.cal || []).filter(r => r.day >= t && r.day <= wk && r.kind !== "rezervace").sort((a, b) => a.day < b.day ? -1 : 1);
-  out.push({k: "cal", h: "Tento týden v kalendáři", items: cal.map(r => ({t: dayLbl(r.day) + " · " + (r.text || ""), s: {montaz: "montáž / akce", schuzka: "schůzka showhouse", personal: "personál", pozn: "poznámka"}[r.kind] || r.kind,
-    tag: r.kind === "montaz" ? ["info", "montáž"] : null, go: r.client_order_id ? "kz:" + r.client_order_id : "v:kal"})), empty: "Nic naplánováno."});
+  out.push({k: "cal", h: "Tento týden v kalendáři", items: cal.map(r => ({t: dayLbl(r.day) + " · " + (r.text || ""), s: "",
+    tag: [KC[r.kind] ? "k-" + r.kind : "mut", (KCN[r.kind] || r.kind)], go: r.client_order_id ? "kz:" + r.client_order_id : "v:kal"})), empty: "Nic naplánováno."});
   // faktury dodavatelů k rozdělení
   out.push({k: "nak", urgent: true, h: "Faktury dodavatelů k rozdělení na zakázky", items: (d.inv || []).map(i => ({t: (i.supplier || "dodavatel") + " " + (i.number || ""),
     s: "základ " + kc(i.base_czk) + (i.issued_on ? " · vystavena " + cz(i.issued_on) : "") + ((i.checks && i.checks.problemy || []).length ? " · " + i.checks.problemy[0] : ""),
