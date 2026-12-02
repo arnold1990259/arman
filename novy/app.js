@@ -18,7 +18,7 @@ async function rpc(fn, args = {}) { const {data, error} = await sb.rpc(fn, args)
 const safe = async (p, dflt) => { try { const r = await p; return r ?? dflt; } catch (e) { return dflt; } };
 function toast(t) { const m = $("#toast"); m.textContent = t; m.style.display = "block"; clearTimeout(toast.t); toast.t = setTimeout(() => m.style.display = "none", 3200); }
 
-const BUILD = 31;   // zvýšit při změně původního ARMANu (obejde mezipaměť prohlížeče)
+const BUILD = 32;   // zvýšit při změně původního ARMANu (obejde mezipaměť prohlížeče)
 const S = {view: "den", q: "", zf: "bezi", d: {}, me: null};
 const ved = () => S.me && S.me.role === "vedeni";
 
@@ -82,6 +82,7 @@ async function load() {
   S.d.mlink = await safe(rpc("app_montaz_suggestions"), []);
   S.d.odr = await safe(rpc("app_order_drafts"), {});
   S.d.am = await safe(rpc("app_after_montaz"), {});
+  S.d.logi = await safe(rpc("app_logistics_mails"), []);
   if (ved()) {
     const [dm, arw, claims] = await Promise.all([safe(rpc("app_order_dm"), {}), safe(rpc("app_arch_rewards"), []),
       safe(sb.from("arch_reward_claims").select("*").order("received_at", {ascending: false}).limit(20).then(r => r.data), [])]);
@@ -155,6 +156,11 @@ function tasks() {
   const run = d.orders.filter(o => o.status !== "hotovo");
   // kalendář: dnes a příštích 7 dní
   const cal = (d.cal || []).filter(r => r.day >= t && r.day <= wk && r.kind !== "rezervace").sort((a, b) => a.day < b.day ? -1 : 1);
+  // každý e-mail logistiky LAGO (posledních 5 dní) a co z něj ARMAN vyčetl – pojistka, aby výjimka nezapadla (AA 2.12.2026)
+  out.push({k: "logi", urgent: (d.logi || []).some(m => /^(NEJASNÉ|CHYBA)/.test(m.note || "")), h: "E-maily z logistiky LAGO (5 dní)",
+    items: (d.logi || []).map(m => ({t: (m.subject || "").replace(/^(re|fw|fwd):\s*/i, ""), s: cz(m.at.slice(0, 10)) + " " + m.at.slice(11, 16) + " · " + ((m.note || "").replace(/^logistika: /, "") || "bez textu"),
+      tag: /^ZBYTEK/.test(m.note || "") ? ["bad", "zbytek zapsán"] : /^NEJASNÉ/.test(m.note || "") ? ["warn", "zkontrolovat"] : /^CHYBA/.test(m.note || "") ? ["bad", "chyba"] : ["mut", "info"], go: "v:zav"})),
+    empty: "Žádné zprávy z logistiky LAGO."});
   out.push({k: "cal", h: "Tento týden v kalendáři", items: cal.map(r => ({t: dayLbl(r.day) + " · " + (r.text || ""), s: "",
     tag: [KC[r.kind] ? "k-" + r.kind : "mut", (KCN[r.kind] || r.kind)], go: r.client_order_id ? "kz:" + r.client_order_id : "v:kal"})), empty: "Nic naplánováno."});
   // faktury dodavatelů k rozdělení
