@@ -330,14 +330,16 @@ function mInstr(o) {
   const txt = fold([o.spec, o.client_label].concat((o.lago_oc_refs || []).map(r => { const p = (Z().pack[ocKey(r)] || {}).pl; return p ? p.ref : ""; })).join(" · "));
   return (window.MONT_INSTR || []).filter(i => { try { return new RegExp(i.re).test(txt); } catch (e) { return false; } });
 }
+// proforma ≠ potvrzenka (AA 2.12.2026): ARMAN zná druh dokladu z app_oc_docs
+function isPf(oc) { const m = (S.d.ocMap || {})[String(oc).replace(/^0+/, "")]; return !!(m && m.kind === "proforma"); }
 function zavKarta(o) {
   const refs = [...new Set((o.lago_oc_refs || []).map(ocKey).filter(Boolean))];
   const packs = refs.map(oc => [oc, ocPack(oc)]).filter(([, p]) => p);
   let h = "";
   if (S.d.zav && refs.length) {
     const zs = Z().zav.filter(z => z.status !== "zruseno" && zOcs(z.id).some(oc => refs.includes(oc)));
-    h += '<div class="card"><h2>Balení a doprava</h2>' + (packs.length ? packs.map(([oc, p]) => '<div class="item"><div class="t">OC ' + esc(oc) + " · " + p.packages + " balíků · " + kg(p.kg) + " · " + m3(p.m3) + '</div><div class="s">'
-        + esc(p.src === "pl" ? "Nejdelší kus: " + (p.max_item || mm(p.max_l)) + " · dodací list ze dne " + czD(p.file.doc_date) + (p.versions > 1 ? " (" + p.versions + ". verze)" : "") : "podle potvrzenky – přesně až z dodacího listu")
+    h += '<div class="card"><h2>Balení a doprava</h2>' + (packs.length ? packs.map(([oc, p]) => '<div class="item"><div class="t">' + (isPf(oc) ? "proforma " : "OC ") + esc(oc) + " · " + p.packages + " balíků · " + kg(p.kg) + " · " + m3(p.m3) + '</div><div class="s">'
+        + esc(p.src === "pl" ? "Nejdelší kus: " + (p.max_item || mm(p.max_l)) + " · dodací list ze dne " + czD(p.file.doc_date) + (p.versions > 1 ? " (" + p.versions + ". verze)" : "") : (isPf(oc) ? "podle proformy (potvrzenka zatím není) – přesně až z dodacího listu" : "podle potvrzenky – přesně až z dodacího listu"))
         + "</div>" + (p.src === "pl" && p.file.path ? '<div class="a"><a class="btn sm" href="#" data-open="zakazky|' + esc(p.file.path) + '">Dodací list</a></div>' : "") + "</div>").join("") : '<div class="empty">Balení zatím neznáme.</div>')
       + (zs.length ? '<div class="more">Závoz: ' + zs.map(z => '<a href="#" data-go="zv:' + z.id + '">' + esc((z.title || "Závoz") + (z.loading_date ? " " + czD(z.loading_date) : "") + " – " + (ZSTN[z.status] || "")) + "</a>").join(", ") + "</div>" : '<div class="more">Zatím v žádném závozu.</div>') + "</div>";
   }
