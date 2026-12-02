@@ -18,7 +18,7 @@ async function rpc(fn, args = {}) { const {data, error} = await sb.rpc(fn, args)
 const safe = async (p, dflt) => { try { const r = await p; return r ?? dflt; } catch (e) { return dflt; } };
 function toast(t) { const m = $("#toast"); m.textContent = t; m.style.display = "block"; clearTimeout(toast.t); toast.t = setTimeout(() => m.style.display = "none", 3200); }
 
-const BUILD = 27;   // zvýšit při změně původního ARMANu (obejde mezipaměť prohlížeče)
+const BUILD = 28;   // zvýšit při změně původního ARMANu (obejde mezipaměť prohlížeče)
 const S = {view: "den", q: "", zf: "bezi", d: {}, me: null};
 const ved = () => S.me && S.me.role === "vedeni";
 
@@ -113,8 +113,12 @@ function steps(o) {
   const hasOc = oc && (oc.expected || []).length;
   S_.push({k: "obj", n: "Objednávka", st: objs.length ? "ok" : hasOc ? "na" : "warn", v: objs.length ? objs.length + "× nahrána" : hasOc ? "jen potvrzenka LAGO" : "není nahraná", files: objs});
   const ocFiles = ((oc && oc.expected) || []).map(r => { const m = (d.ocMap || {})[String(r).replace(/^0+/, "")]; return m ? {path: m.path, name: "OC " + r, bucket: "doklady"} : null; }).filter(Boolean);
-  S_.push({k: "oc", files: ocFiles, n: "Potvrzenka LAGO", st: !oc || !(oc.expected || []).length ? (small ? "na" : "warn") : (oc.missing || []).length ? "warn" : "ok",
-           v: !oc || !(oc.expected || []).length ? (small ? "bez LAGO" : "zatím není") : (oc.missing || []).length ? "chybí PDF " + oc.missing.join(", ") : "OC " + oc.expected.join(", ")});
+  // proforma ≠ potvrzenka (AA 2.12.2026)
+  const pfRefs = (o.lago_oc_refs || []).filter(r => { const m = (d.ocMap || {})[String(r).replace(/^0+/, "").replace(/\D.*$/, "")]; return m && m.kind === "proforma"; });
+  const pfFiles = pfRefs.map(r => { const m = d.ocMap[String(r).replace(/^0+/, "").replace(/\D.*$/, "")]; return {path: m.path, name: "proforma " + r, bucket: "doklady"}; });
+  const noOc = !oc || !(oc.expected || []).length;
+  S_.push({k: "oc", files: noOc ? pfFiles : ocFiles, n: "Potvrzenka LAGO", st: noOc ? (small && !pfRefs.length ? "na" : "warn") : (oc.missing || []).length ? "warn" : "ok",
+           v: noOc ? (pfRefs.length ? "zatím jen proforma " + pfRefs.join(", ") : small ? "bez LAGO" : "zatím není") : (oc.missing || []).length ? "chybí PDF " + oc.missing.join(", ") : "OC " + oc.expected.join(", ")});
   if (!checked(o)) S_.push({k: "ceny", n: "Nákupní ceny", st: "na", v: "nekontroluje se (zakázka do 08124)"});
   else S_.push({k: "ceny", n: "Nákupní ceny", st: !pc ? "na" : pc.ok ? "ok" : "bad", v: !pc ? "–" : pc.ok ? "sedí (" + pc.actual_pct + " %)" : pc.actual_pct + " % místo " + pc.expected_pct + " %"});
   S_.push({k: "nak", n: "Nakládka", st: o.loading_weeks ? "ok" : "na", v: o.loading_weeks ? "týden " + o.loading_weeks : "–"});
@@ -279,8 +283,8 @@ function viewKarta(id) {
     + '<div class="grid"><div class="card"><h2>Údaje</h2><dl class="kv">'
     + [["Objednáno", o.order_date ? odLbl(o) + (o.order_date_src === "odhad" ? " (odhad podle čísla zakázky)" : "") : null], ["Kontakt", o.client_contact], ["Poznámka", o.notes], ["Nakládka", o.loading_weeks], ["Balení", o.packages_note], ["Potvrzenky LAGO", null], ["Období", o.sheet_period]]
       .filter(([, v]) => v).map(([k, v]) => "<dt>" + esc(k) + "</dt><dd>" + (k === "Kontakt" ? linkify(v) : esc(v)) + "</dd>").join("")
-      + ((o.lago_oc_refs || []).length ? '<dt>Potvrzenky LAGO</dt><dd class="files">' + o.lago_oc_refs.map(r => { const m = (d.ocMap || {})[String(r).replace(/^0+/, "").replace(/\D.*$/, "")];
-          return m ? fileLink("doklady", {path: m.path}, "OC " + r) : '<span title="PDF potvrzenky v ARMANu chybí" style="color:#999">' + esc(r) + "</span>"; }).join(" ") + "</dd>" : "") + "</dl></div>"
+      + ((o.lago_oc_refs || []).length ? '<dt>Potvrzenky / proformy LAGO</dt><dd class="files">' + o.lago_oc_refs.map(r => { const m = (d.ocMap || {})[String(r).replace(/^0+/, "").replace(/\D.*$/, "")];
+          return m ? fileLink("doklady", {path: m.path}, (m.kind === "proforma" ? "proforma " : "OC ") + r) : '<span title="PDF potvrzenky v ARMANu chybí" style="color:#999">' + esc(r) + "</span>"; }).join(" ") + "</dd>" : "") + "</dl></div>"
     + '<div class="card"><h2>Montáže v kalendáři <span class="cnt">' + mt.length + "</span></h2>" + (mt.map(m => '<div class="item"><div class="t">' + esc(dayLbl(m.day)) + '</div><div class="s">' + esc(m.text || "") + "</div></div>").join("") || '<div class="empty">Zatím žádná.</div>') + "</div>"
     + '<div class="card"><h2>Dodávky do skladu <span class="cnt">' + sup.length + "</span></h2>" + (sup.map(s => '<div class="item"><div class="t"><span class="tag ' + (s.delivered ? "ok" : "bad") + '">' + (s.delivered ? "dodáno" : "chybí") + "</span>" + esc(s.supplier + (s.ref ? " " + s.ref : "")) + '</div><div class="s">' + esc((s.note || "") + (s.delivered_on ? " · " + cz(s.delivered_on) : "")) + "</div></div>").join("") || '<div class="empty">Bez dodávek.</div>')
       + (sup.length && sup.every(s => s.delivered) ? '<div class="more" style="color:var(--ok);font-weight:600">✓ vše na skladě</div>' : "") + "</div>"
