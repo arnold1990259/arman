@@ -18,7 +18,7 @@ async function rpc(fn, args = {}) { const {data, error} = await sb.rpc(fn, args)
 const safe = async (p, dflt) => { try { const r = await p; return r ?? dflt; } catch (e) { return dflt; } };
 function toast(t) { const m = $("#toast"); m.textContent = t; m.style.display = "block"; clearTimeout(toast.t); toast.t = setTimeout(() => m.style.display = "none", 3200); }
 
-const BUILD = 28;   // zvýšit při změně původního ARMANu (obejde mezipaměť prohlížeče)
+const BUILD = 29;   // zvýšit při změně původního ARMANu (obejde mezipaměť prohlížeče)
 const S = {view: "den", q: "", zf: "bezi", d: {}, me: null};
 const ved = () => S.me && S.me.role === "vedeni";
 
@@ -135,7 +135,12 @@ function steps(o) {
     if (dm && (+dm.rev || +dm.cost || +dm.costn)) { const b = (+dm.rev) - (+dm.cost) - (+dm.costn);
       S_.push({k: "dm", n: "Doprava a montáž", st: !checked(o) ? "na" : +dm.costn ? "warn" : !(+dm.rev) || !(+dm.cost) ? "warn" : b >= 0 ? "ok" : "bad", v: "příjem " + kc(dm.rev) + " · náklady " + kc(+dm.cost + +dm.costn) + (+dm.costn ? " (část návrh)" : "")}); }
     const r = (d.arw || {})[id];
-    if (r) S_.push({k: "odm", n: "Odměna " + (r.kdo || ""), st: r.has_fa ? "ok" : "na", v: r.has_fa ? kc(Math.round(+r.lago * SAZBA + +r.dopl * SAZBA)) : "čeká na fakturu"});
+    // odměna VGJ/HM = X % LAGO / X % ostatní sortiment z prodejní ceny (po slevě, skontu a provizi); provize X % z ceníku zvlášť (AA 2.12.2026)
+    const prov = r && r.provize != null && r.provize_kdo && !/vizualiz|doprav/i.test(r.provize_kdo) ? +r.provize : 0;
+    if (r) S_.push({k: "odm", n: "Odměna " + (r.kdo || ""), st: r.has_fa ? "ok" : "na",
+      v: r.has_fa ? kc(Math.round(Math.max(0, (+r.lago || 0) - prov) * SAZBA + (+r.dopl || 0) * SAZBA)) : "čeká na fakturu",
+      t: r.has_fa ? "5 % z LAGO " + kc(Math.max(0, (+r.lago || 0) - prov)) + ((+r.dopl || 0) ? " + 4 % z ostatního sortimentu " + kc(r.dopl) : "") + " (prodejní cena po slevě, skontu" + (prov ? " a provizi" : "") + ")" : ""});
+    if (prov) S_.push({k: "prov", n: "Provize " + r.provize_kdo, st: "ok", v: kc(prov), t: "provize X % z ceníkové ceny za přivedení klienta – vede se zvlášť od odměny"});
   }
   return S_;
 }
@@ -278,7 +283,7 @@ function viewKarta(id) {
   const fileLink = (bucket, f, label) => '<a href="#" data-open="' + esc(bucket + "|" + f.path) + '">' + esc(label || f.name || f.number || "PDF") + "</a>";
   return '<div class="card"><div class="kz-head"><div><h2>' + esc(o.number) + " · " + esc(o.client_label || "") + '</h2><div class="sub">' + esc(o.spec || "") + (o.arch ? " · architekt " + esc(o.arch) : "") + "</div></div>"
     + '<div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn" data-pickup="' + id + '" data-on="' + (o.pickup ? "0" : "1") + '">' + (o.pickup ? "Změnit na montáž" : "Vyzvedne si zákazník") + '</button>' + (o.pickup ? '<button class="btn" data-pickup="' + id + '" data-on="1">Termín vyzvednutí</button>' : "") + '<button class="btn" data-cstat="' + id + '">Stav pro klienta</button><button class="btn" data-go="v:costs:' + id + '">Náklady</button><button class="btn" data-go="v:proto:' + id + '">Předávací protokol</button><button class="btn" data-go="v:zakold:' + id + '">Upravit zakázku</button><button class="btn" data-go="v:zak">← Zakázky</button></div></div>'
-    + '<div class="flow">' + st.map(s => '<div class="st ' + s.st + '"><div class="n">' + esc(s.n) + '</div><div class="v">' + esc(s.v) + "</div>"
+    + '<div class="flow">' + st.map(s => '<div class="st ' + s.st + '"' + (s.t ? ' title="' + esc(s.t) + '"' : "") + '><div class="n">' + esc(s.n) + '</div><div class="v">' + esc(s.v) + "</div>"
       + (s.files && s.files.length ? '<div class="d files">' + s.files.map(f => fileLink(s.k === "fa" || f.bucket === "doklady" ? "doklady" : "zakazky", f, s.k === "fa" ? ((f.kind === "zalohova" ? "ZF " : "FA ") + f.number) : f.name)).join("") + "</div>" : "") + "</div>").join("") + "</div></div>"
     + '<div class="grid"><div class="card"><h2>Údaje</h2><dl class="kv">'
     + [["Objednáno", o.order_date ? odLbl(o) + (o.order_date_src === "odhad" ? " (odhad podle čísla zakázky)" : "") : null], ["Kontakt", o.client_contact], ["Poznámka", o.notes], ["Nakládka", o.loading_weeks], ["Balení", o.packages_note], ["Potvrzenky LAGO", null], ["Období", o.sheet_period]]
