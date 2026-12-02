@@ -18,7 +18,7 @@ async function rpc(fn, args = {}) { const {data, error} = await sb.rpc(fn, args)
 const safe = async (p, dflt) => { try { const r = await p; return r ?? dflt; } catch (e) { return dflt; } };
 function toast(t) { const m = $("#toast"); m.textContent = t; m.style.display = "block"; clearTimeout(toast.t); toast.t = setTimeout(() => m.style.display = "none", 3200); }
 
-const BUILD = 33;   // zvýšit při změně původního ARMANu (obejde mezipaměť prohlížeče)
+const BUILD = 34;   // zvýšit při změně původního ARMANu (obejde mezipaměť prohlížeče)
 const S = {view: "den", q: "", zf: "bezi", d: {}, me: null};
 const ved = () => S.me && S.me.role === "vedeni";
 
@@ -72,29 +72,31 @@ async function load() {
   const L = await rpc("app_load");
   S.me = L.me; Object.assign(S.d, {orders: L.orders || [], leads: L.leads || [], loans: L.loans || [], inv: L.inv || []});
   const t = today();
-  const [sugg, deliv, cal, pay, mont, sup, ocSt, fa, files, pc, paidOn, ocMap] = await Promise.all([
-    safe(rpc("app_suggestions"), []), safe(rpc("app_delivery"), []),
-    safe(rpc("app_calendar", {p_from: iso(addD(t, -1)), p_to: iso(addD(t, 21))}), []),
-    safe(rpc("app_order_pay"), {}), safe(rpc("app_order_montaze"), {}), safe(rpc("app_order_supplies"), {}),
-    safe(rpc("app_order_oc_status"), {}), safe(rpc("app_order_invoice_docs"), {}), safe(rpc("app_order_files"), {}),
-    safe(rpc("app_order_price_check"), {}), safe(rpc("app_order_paid_on"), {}), safe(rpc("app_oc_docs"), {})]);
+  // všechny dotazy najednou (dřív se část čekala jeden po druhém → pomalé načítání; AA 2.12.2026)
+  const V = ved();
+  const [base, more, vd, topay, , fxr, pk, log] = await Promise.all([
+    Promise.all([safe(rpc("app_suggestions"), []), safe(rpc("app_delivery"), []),
+      safe(rpc("app_calendar", {p_from: iso(addD(t, -1)), p_to: iso(addD(t, 21))}), []),
+      safe(rpc("app_order_pay"), {}), safe(rpc("app_order_montaze"), {}), safe(rpc("app_order_supplies"), {}),
+      safe(rpc("app_order_oc_status"), {}), safe(rpc("app_order_invoice_docs"), {}), safe(rpc("app_order_files"), {}),
+      safe(rpc("app_order_price_check"), {}), safe(rpc("app_order_paid_on"), {}), safe(rpc("app_oc_docs"), {})]),
+    Promise.all([safe(rpc("app_montaz_suggestions"), []), safe(rpc("app_order_drafts"), {}), safe(rpc("app_after_montaz"), {}), safe(rpc("app_logistics_mails"), [])]),
+    V ? Promise.all([safe(rpc("app_order_dm"), {}), safe(rpc("app_arch_rewards"), []),
+      safe(sb.from("arch_reward_claims").select("*").order("received_at", {ascending: false}).limit(20).then(r => r.data), []),
+      safe(rpc("app_social_posts"), []), safe(rpc("app_newsletters"), [])]) : Promise.resolve(null),
+    safe(rpc("app_lago_to_pay"), []),
+    safe(zavLoad(), null),
+    safe(sb.from("fx_rates").select("day,czk").eq("currency", "EUR").order("day", {ascending: false}).limit(1).then(r => r.data), []),
+    safe(sb.from("client_orders").select("id,pickup,pickup_on").eq("pickup", true).then(r => r.data), []),
+    safe(sb.from("automat_log").select("step,at,error").in("step", ["prijem", "naklady", "odmeny_kontrola"]).order("at", {ascending: false}).limit(1).then(r => r.data), [])]);
+  const [sugg, deliv, cal, pay, mont, sup, ocSt, fa, files, pc, paidOn, ocMap] = base;
   Object.assign(S.d, {sugg, deliv, cal, pay, mont, sup, ocSt, fa, files, pc, paidOn, ocMap});
-  S.d.mlink = await safe(rpc("app_montaz_suggestions"), []);
-  S.d.odr = await safe(rpc("app_order_drafts"), {});
-  S.d.am = await safe(rpc("app_after_montaz"), {});
-  S.d.logi = await safe(rpc("app_logistics_mails"), []);
-  if (ved()) {
-    const [dm, arw, claims] = await Promise.all([safe(rpc("app_order_dm"), {}), safe(rpc("app_arch_rewards"), []),
-      safe(sb.from("arch_reward_claims").select("*").order("received_at", {ascending: false}).limit(20).then(r => r.data), [])]);
-    Object.assign(S.d, {dm, arw: Object.fromEntries((arw || []).map(r => [r.id, r])), claims});
-    const [some, nl] = await Promise.all([safe(rpc("app_social_posts"), []), safe(rpc("app_newsletters"), [])]); Object.assign(S.d, {some, nl});
-  }
-  S.d.topay = await safe(rpc("app_lago_to_pay"), []);
-  await safe(zavLoad(), null);
-  S.d.fx = (await safe(sb.from("fx_rates").select("day,czk").eq("currency", "EUR").order("day", {ascending: false}).limit(1).then(r => r.data), []) || [])[0] || null;
-  const pk = await safe(sb.from("client_orders").select("id,pickup,pickup_on").eq("pickup", true).then(r => r.data), []);
+  [S.d.mlink, S.d.odr, S.d.am, S.d.logi] = more;
+  if (vd) { const [dm, arw, claims, some, nl] = vd; Object.assign(S.d, {dm, arw: Object.fromEntries((arw || []).map(r => [r.id, r])), claims, some, nl}); }
+  S.d.topay = topay;
+  S.d.fx = (fxr || [])[0] || null;
   const pm = Object.fromEntries((pk || []).map(r => [r.id, r])); S.d.orders.forEach(o => { o.pickup = !!(pm[o.id]); o.pickup_on = pm[o.id] ? pm[o.id].pickup_on : null; });
-  S.d.log = await safe(sb.from("automat_log").select("step,at,error").in("step", ["prijem", "naklady", "odmeny_kontrola"]).order("at", {ascending: false}).limit(1).then(r => r.data), []);
+  S.d.log = log;
   S.loadedAt = new Date();
 }
 
