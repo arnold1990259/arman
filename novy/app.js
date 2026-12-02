@@ -18,7 +18,7 @@ async function rpc(fn, args = {}) { const {data, error} = await sb.rpc(fn, args)
 const safe = async (p, dflt) => { try { const r = await p; return r ?? dflt; } catch (e) { return dflt; } };
 function toast(t) { const m = $("#toast"); m.textContent = t; m.style.display = "block"; clearTimeout(toast.t); toast.t = setTimeout(() => m.style.display = "none", 3200); }
 
-const BUILD = 16;   // zvýšit při změně původního ARMANu (obejde mezipaměť prohlížeče)
+const BUILD = 17;   // zvýšit při změně původního ARMANu (obejde mezipaměť prohlížeče)
 const S = {view: "den", q: "", zf: "bezi", d: {}, me: null};
 const ved = () => S.me && S.me.role === "vedeni";
 
@@ -73,6 +73,7 @@ async function load() {
     safe(rpc("app_order_price_check"), {}), safe(rpc("app_order_paid_on"), {}), safe(rpc("app_oc_docs"), {})]);
   Object.assign(S.d, {sugg, deliv, cal, pay, mont, sup, ocSt, fa, files, pc, paidOn, ocMap});
   S.d.mlink = await safe(rpc("app_montaz_suggestions"), []);
+  S.d.odr = await safe(rpc("app_order_drafts"), {});
   if (ved()) {
     const [dm, arw, claims] = await Promise.all([safe(rpc("app_order_dm"), {}), safe(rpc("app_arch_rewards"), []),
       safe(sb.from("arch_reward_claims").select("*").order("received_at", {ascending: false}).limit(20).then(r => r.data), [])]);
@@ -237,7 +238,7 @@ function viewKarta(id) {
   const mt = ((d.mont || {})[id] || []).slice().sort((a, b) => a.day < b.day ? -1 : 1), sup = (d.sup || {})[id] || [], fl = (d.files || {})[id] || [];
   const fileLink = (bucket, f, label) => '<a href="#" data-open="' + esc(bucket + "|" + f.path) + '">' + esc(label || f.name || f.number || "PDF") + "</a>";
   return '<div class="card"><div class="kz-head"><div><h2>' + esc(o.number) + " · " + esc(o.client_label || "") + '</h2><div class="sub">' + esc(o.spec || "") + (o.arch ? " · architekt " + esc(o.arch) : "") + "</div></div>"
-    + '<div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn" data-pickup="' + id + '" data-on="' + (o.pickup ? "0" : "1") + '">' + (o.pickup ? "Změnit na montáž" : "Vyzvedne si zákazník") + '</button>' + (o.pickup ? '<button class="btn" data-pickup="' + id + '" data-on="1">Termín vyzvednutí</button>' : "") + '<button class="btn" data-go="v:costs:' + id + '">Náklady</button><button class="btn" data-go="v:proto:' + id + '">Předávací protokol</button><button class="btn" data-go="v:zakold:' + id + '">Upravit zakázku</button><button class="btn" data-go="v:zak">← Zakázky</button></div></div>'
+    + '<div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn" data-pickup="' + id + '" data-on="' + (o.pickup ? "0" : "1") + '">' + (o.pickup ? "Změnit na montáž" : "Vyzvedne si zákazník") + '</button>' + (o.pickup ? '<button class="btn" data-pickup="' + id + '" data-on="1">Termín vyzvednutí</button>' : "") + '<button class="btn" data-cstat="' + id + '">Stav pro klienta</button><button class="btn" data-go="v:costs:' + id + '">Náklady</button><button class="btn" data-go="v:proto:' + id + '">Předávací protokol</button><button class="btn" data-go="v:zakold:' + id + '">Upravit zakázku</button><button class="btn" data-go="v:zak">← Zakázky</button></div></div>'
     + '<div class="flow">' + st.map(s => '<div class="st ' + s.st + '"><div class="n">' + esc(s.n) + '</div><div class="v">' + esc(s.v) + "</div>"
       + (s.files && s.files.length ? '<div class="d files">' + s.files.map(f => fileLink(s.k === "fa" || f.bucket === "doklady" ? "doklady" : "zakazky", f, s.k === "fa" ? ((f.kind === "zalohova" ? "ZF " : "FA ") + f.number) : f.name)).join("") + "</div>" : "") + "</div>").join("") + "</div></div>"
     + '<div class="grid"><div class="card"><h2>Údaje</h2><dl class="kv">'
@@ -475,6 +476,52 @@ function showEmbed(tab, sec) {
   const nf = host.querySelector("iframe"); nf.addEventListener("load", () => { try { nf.contentWindow.__armanLoaded = Date.now(); } catch (e) {} }, {once: true});
 }
 
+
+/* ---------- stav zakázky pro klienta (AA 2.12.2026): koncept do info@lago.cz, uloží automat (Podpis #3), nic se neodesílá ---------- */
+function clientStatus(o) {
+  const d = S.d, id = o.id, tod = iso(today());
+  const DN = ["neděle", "pondělí", "úterý", "středa", "čtvrtek", "pátek", "sobota"];
+  const full = x => { const t = pd(x); return DN[t.getDay()] + " " + t.getDate() + ". " + (t.getMonth() + 1) + ". " + t.getFullYear(); };
+  const dd = x => { const t = pd(x); return t.getDate() + ". " + (t.getMonth() + 1) + ". " + t.getFullYear(); };
+  const lbl = o.client_label || "";
+  const m = lbl.match(/\bp[ií]\.?\s+(?:(?:Ing|Mgr|MUDr|JUDr|Bc)\.\s+)*([A-ZÁČĎÉĚÍŇÓŘŠŤÚŮÝŽ][^\s,\/]+)/);
+  const hi = m ? "Dobrý den paní " + m[1] + "," : "Dobrý den,";
+  const mt = ((d.mont || {})[id] || []).map(x => x.day).sort(), next = mt.find(x => x >= tod);
+  const sup = (d.sup || {})[id] || [], allIn = sup.length && sup.every(x => x.delivered);
+  const ocs = new Set(((o.lago_oc_refs) || []).map(x => String(x).replace(/^0+/, "")));
+  const zv = (typeof Z === "function" ? Z().zav : []).filter(z => Z().zoc.some(r => r.zavoz_id === z.id && ocs.has(String(r.oc).replace(/^0+/, ""))))
+    .sort((a, b) => (b.loading_date || "") < (a.loading_date || "") ? -1 : 1)[0];
+  const L = [];
+  if (o.spec) L.push("- objednané zboží: " + o.spec);
+  if (allIn || (zv && zv.status === "ve_skladu")) L.push("- zboží je " + (allIn ? "kompletně " : "") + "na skladě v Praze");
+  else if (zv && zv.status === "nalozeno") L.push("- zboží bylo naloženo v Itálii " + dd(zv.loading_date) + (zv.unloading_by ? ", do skladu v Praze dorazí do " + dd(zv.unloading_by) : " a je na cestě do Prahy"));
+  else if (o.loading_weeks) L.push("- výroba v LAGO probíhá, nakládka v Itálii je plánovaná na týden " + o.loading_weeks);
+  else L.push("- objednávka je zadaná ve výrobě LAGO, termín nakládky Vám upřesníme");
+  if (o.pickup) L.push(o.pickup_on ? "- vyzvednutí ve skladu: " + full(o.pickup_on) : "- termín vyzvednutí ve skladu s Vámi domluvíme, jakmile bude zboží na skladě");
+  else if (next) L.push("- montáž: " + full(next) + (mt.length > 1 ? " (" + mt.filter(x => x >= tod).length + " dny)" : ""));
+  else if (!o.no_delivery) L.push("- termín dopravy a montáže Vám navrhneme, jakmile bude zboží na skladě");
+  const text = hi + "\n\nposíláme Vám aktuální stav Vaší objednávky č. " + o.number + ":\n\n" + L.join("\n") + "\n\nV případě dotazů jsme Vám k dispozici.";
+  const mail = ((o.client_contact || "").match(/[\w.+-]+@[\w-]+(\.[\w-]+)+/) || [""])[0];
+  return {to: mail, subject: "Stav Vaší objednávky č. " + o.number + " – LAGO showhouse Praha", text};
+}
+function showClientStatus(id) {
+  const o = ORD(id); if (!o) return; const c = clientStatus(o);
+  const prev = ((S.d.odr || {})[id] || []);
+  $("#dlg-body").innerHTML = '<div class="dlg-h"><b>Stav zakázky ' + esc(o.number) + ' pro klienta</b><button class="btn" id="dlg-x">Zavřít</button></div><div class="dlg-c" style="padding:16px 18px">'
+    + '<div style="display:grid;grid-template-columns:90px 1fr;gap:8px;align-items:center"><span class="more" style="padding:0">Komu</span><input id="cs-to" value="' + esc(c.to) + '" placeholder="e-mail klienta" style="height:34px;border:1px solid #d6d6d2;border-radius:8px;padding:0 10px">'
+    + '<span class="more" style="padding:0">Předmět</span><input id="cs-subj" value="' + esc(c.subject) + '" style="height:34px;border:1px solid #d6d6d2;border-radius:8px;padding:0 10px"></div>'
+    + '<textarea id="cs-text" style="width:100%;min-height:260px;margin-top:10px;border:1px solid #d6d6d2;border-radius:10px;padding:12px;font:12pt Helvetica,Arial,sans-serif">' + esc(c.text) + "</textarea>"
+    + '<div style="display:flex;gap:8px;margin-top:12px"><button class="btn dark" id="cs-save">Uložit do Konceptů info@lago.cz</button></div>'
+    + '<p class="more">Text upravte podle potřeby. Podpis LAGO STORE Praha a „Děkuji Vám a s pozdravem“ doplní ARMAN sám. Koncept bude do hodiny v info@lago.cz → Koncepty – zkontrolujete a odešlete sami. ARMAN nic neodesílá.</p>'
+    + (prev.length ? '<p class="more">Dříve připravené: ' + prev.slice(0, 5).map(x => esc(cz(x.at.slice(0, 10))) + (x.saved ? " (v Konceptech)" : " (čeká na uložení)")).join(", ") + "</p>" : "") + "</div>";
+  $("#dlg").showModal();
+  $("#dlg-x").onclick = () => $("#dlg").close();
+  $("#cs-save").onclick = async () => { const b = $("#cs-save"); b.disabled = true;
+    const {error} = await sb.rpc("app_queue_draft", {p_order: id, p_to: $("#cs-to").value, p_subject: $("#cs-subj").value, p_text: $("#cs-text").value});
+    if (error) { toast("Nepovedlo se: " + error.message); b.disabled = false; return; }
+    $("#dlg").close(); toast("Připraveno – koncept bude do hodiny v info@lago.cz → Koncepty."); refresh(); };
+}
+
 /* ---------- směrování ---------- */
 const TITLES = Object.fromEntries(MENU.map(m => [m[0], m[1]]));
 function render() {
@@ -520,6 +567,7 @@ document.addEventListener("click", async e => {
   const a = e.target.closest("[data-v]"); if (a) { e.preventDefault(); S.view = a.dataset.v; location.hash = S.view; $("#side").classList.remove("open"); render(); scrollTo(0, 0); return; }
   const op = e.target.closest("[data-open]"); if (op) { e.preventDefault(); e.stopPropagation(); const [b, p] = op.dataset.open.split("|"); const w = window.open("", "_blank");
     const {data, error} = await sb.storage.from(b).createSignedUrl(p, 600); if (error) { if (w) w.close(); toast("Soubor se nepodařilo otevřít."); } else if (w) w.location = data.signedUrl; return; }
+  const cst = e.target.closest("[data-cstat]"); if (cst) { e.stopPropagation(); showClientStatus(cst.dataset.cstat); return; }
   const mlk = e.target.closest("[data-mlink]"); if (mlk) { e.stopPropagation(); mlk.disabled = true;
     sb.from("calendar_entry_orders").insert({entry_id: mlk.dataset.mlink, client_order_id: mlk.dataset.o || null, source: "rucne"}).then(({error}) => {
       if (error) { toast("Nepovedlo se: " + error.message); mlk.disabled = false; return; } toast(mlk.dataset.o ? "Montáž propojena se zakázkou." : "Označeno – není zakázka."); refresh(); }); return; }
