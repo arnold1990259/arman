@@ -68,6 +68,7 @@ textarea{min-height:76px;resize:vertical}
 .num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .due{font-size:14px;white-space:nowrap}
 .due.late{color:var(--warn);font-weight:600}
+.due.inv-prob{white-space:normal;font-size:12px;font-weight:500;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-width:0}.row>.c2{min-width:0}
 .due.today{color:var(--acc);font-weight:600}
 .ch{display:inline-grid;place-items:center;width:2.2em;height:2.2em;border:1px solid var(--ink);font-weight:700}
 .ch.none{border-style:dashed;color:var(--mut);border-color:var(--mut)}
@@ -683,7 +684,7 @@ function renderInv() {
   return state.inv.map(i => {
     const rows = typeof i.rows === "string" ? JSON.parse(i.rows) : (i.rows || []);
     const prob = (i.checks && i.checks.problemy) || [];
-    return '<div class="row" tabindex="0" data-inv="' + esc(i.id) + '"><div><div class="nm">' + esc(i.supplier || "neznámý dodavatel") + " " + esc(i.number || "") + '</div><div class="sub">' + esc(i.filename || "") + (i.issued_on ? " · " + esc(cz(i.issued_on)) : "") + '</div></div><div class="c2 sub">' + (rows.length ? rows.map(r => esc(r.number) + " " + esc(kc(r.amount))).join(", ") : "bez návrhu") + (prob.length ? '<div class="due late">' + esc(prob.join("; ")) + "</div>" : "") + '</div><div class="c3"><span class="chip">' + esc(Object.fromEntries(CATS)[i.category] || "") + '</span></div><div class="c4 num">' + esc(kc(i.base_czk)) + '</div><div class="sub">bez DPH</div></div>';
+    return '<div class="row" tabindex="0" data-inv="' + esc(i.id) + '"><div><div class="nm">' + esc(i.supplier || "neznámý dodavatel") + " " + esc(i.number || "") + '</div><div class="sub">' + esc(i.filename || "") + (i.issued_on ? " · " + esc(cz(i.issued_on)) : "") + '</div></div><div class="c2 sub">' + (rows.length ? rows.map(r => esc(r.number) + " " + esc(kc(r.amount))).join(", ") : "bez návrhu") + (prob.length ? '<div class="due late inv-prob" title="' + esc(prob.join("; ")) + '">' + esc(prob.join("; ")) + "</div>" : "") + '</div><div class="c3"><span class="chip">' + esc(Object.fromEntries(CATS)[i.category] || "") + '</span></div><div class="c4 num">' + esc(kc(i.base_czk)) + '</div><div class="sub">bez DPH</div></div>';
   }).join("");
 }
 
