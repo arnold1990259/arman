@@ -18,7 +18,7 @@ async function rpc(fn, args = {}) { const {data, error} = await sb.rpc(fn, args)
 const safe = async (p, dflt) => { try { const r = await p; return r ?? dflt; } catch (e) { return dflt; } };
 function toast(t) { const m = $("#toast"); m.textContent = t; m.style.display = "block"; clearTimeout(toast.t); toast.t = setTimeout(() => m.style.display = "none", 3200); }
 
-const BUILD = 15;   // zvýšit při změně původního ARMANu (obejde mezipaměť prohlížeče)
+const BUILD = 16;   // zvýšit při změně původního ARMANu (obejde mezipaměť prohlížeče)
 const S = {view: "den", q: "", zf: "bezi", d: {}, me: null};
 const ved = () => S.me && S.me.role === "vedeni";
 
@@ -72,6 +72,7 @@ async function load() {
     safe(rpc("app_order_oc_status"), {}), safe(rpc("app_order_invoice_docs"), {}), safe(rpc("app_order_files"), {}),
     safe(rpc("app_order_price_check"), {}), safe(rpc("app_order_paid_on"), {}), safe(rpc("app_oc_docs"), {})]);
   Object.assign(S.d, {sugg, deliv, cal, pay, mont, sup, ocSt, fa, files, pc, paidOn, ocMap});
+  S.d.mlink = await safe(rpc("app_montaz_suggestions"), []);
   if (ved()) {
     const [dm, arw, claims] = await Promise.all([safe(rpc("app_order_dm"), {}), safe(rpc("app_arch_rewards"), []),
       safe(sb.from("arch_reward_claims").select("*").order("received_at", {ascending: false}).limit(20).then(r => r.data), [])]);
@@ -157,6 +158,11 @@ function tasks() {
   out.push({k: "plan", urgent: true, h: "Naplánovat montáž / domluvit vyzvednutí", items: plan.map(o => ({t: o.number + " " + (o.client_label || ""),
     s: (o.pickup ? "zákazník si vyzvedne ve skladu – domluvit termín" : "potvrzeno z Itálie – naplánovat termín montáže") + (o.loading_weeks ? " · nakládka " + o.loading_weeks : ""),
     tag: o.pickup ? ["info", "vyzvednutí"] : ["warn", "montáž"], go: "kz:" + o.id})), empty: "Všechny potvrzené zakázky mají termín."});
+  // montáže v kalendáři, u kterých nejde jednoznačně poznat zakázku (AA 2.12.2026) – jednoznačné propojuje databáze sama
+  out.push({k: "mlink", urgent: (d.mlink || []).length > 0, h: "Montáž v kalendáři – ke které zakázce?", items: (d.mlink || []).map(m => ({t: cz(m.day) + " · " + m.text,
+    s: "„" + m.tok + "“ sedí na víc zakázek – vyberte, ke které montáž patří:", go: "",
+    acts: (m.cand || []).map(c => '<button class="btn sm" data-mlink="' + esc(m.id) + '" data-o="' + esc(c.id) + '">' + esc(c.n + " " + (c.c || "")) + "</button>").join("")
+      + '<button class="btn sm" data-mlink="' + esc(m.id) + '" data-o="">Není zakázka</button>'})), empty: "Všechny montáže v kalendáři jsou u zakázek."});
   { const zt = typeof zavTasks === "function" ? zavTasks() : null; if (zt) out.push(zt); }
   // potvrzenky a ceny
   const lagoI = [];
@@ -191,7 +197,8 @@ function viewDen() {
   const kp = urg.map(s => '<button class="kpi ' + (s.items.length ? (s.items.some(i => i.tag && i.tag[0] === "bad") ? "bad" : "warn") : "ok") + '" data-jump="' + s.k + '"><b>' + s.items.length + "</b><span>" + esc(s.h) + "</span></button>").join("");
   const card = s => '<div class="card" id="c-' + s.k + '"><h2>' + esc(s.h) + ' <span class="cnt">' + s.items.length + "</span></h2>"
     + (s.items.length ? s.items.slice(0, 12).map(i => '<div class="item click" data-go="' + esc(i.go || "") + '"><div class="t">' + (i.tag ? '<span class="tag ' + i.tag[0] + '">' + esc(i.tag[1]) + "</span>" : "") + esc(i.t) + '</div><div class="s">' + esc((i.s || "").length > 220 ? i.s.slice(0, 220) + "…" : (i.s || "")) + "</div>"
-      + (i.btn ? '<div class="a"><button class="btn sm" data-go="' + esc(i.go) + '">' + esc(i.btn) + "</button></div>" : "") + "</div>").join("") + (s.items.length > 12 ? '<div class="more">… a dalších ' + (s.items.length - 12) + "</div>" : "")
+      + (i.btn ? '<div class="a"><button class="btn sm" data-go="' + esc(i.go) + '">' + esc(i.btn) + "</button></div>" : "")
+      + (i.acts ? '<div class="a" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">' + i.acts + "</div>" : "") + "</div>").join("") + (s.items.length > 12 ? '<div class="more">… a dalších ' + (s.items.length - 12) + "</div>" : "")
       : '<div class="empty">✓ ' + esc(s.empty) + "</div>") + "</div>";
   const lg = (S.d.log || [])[0];
   return '<div class="kpis">' + kp + "</div>" + '<div class="grid">' + ts.map(card).join("") + "</div>"
@@ -513,6 +520,9 @@ document.addEventListener("click", async e => {
   const a = e.target.closest("[data-v]"); if (a) { e.preventDefault(); S.view = a.dataset.v; location.hash = S.view; $("#side").classList.remove("open"); render(); scrollTo(0, 0); return; }
   const op = e.target.closest("[data-open]"); if (op) { e.preventDefault(); e.stopPropagation(); const [b, p] = op.dataset.open.split("|"); const w = window.open("", "_blank");
     const {data, error} = await sb.storage.from(b).createSignedUrl(p, 600); if (error) { if (w) w.close(); toast("Soubor se nepodařilo otevřít."); } else if (w) w.location = data.signedUrl; return; }
+  const mlk = e.target.closest("[data-mlink]"); if (mlk) { e.stopPropagation(); mlk.disabled = true;
+    sb.from("calendar_entry_orders").insert({entry_id: mlk.dataset.mlink, client_order_id: mlk.dataset.o || null, source: "rucne"}).then(({error}) => {
+      if (error) { toast("Nepovedlo se: " + error.message); mlk.disabled = false; return; } toast(mlk.dataset.o ? "Montáž propojena se zakázkou." : "Označeno – není zakázka."); refresh(); }); return; }
   const g = e.target.closest("[data-go]"); if (g) { e.stopPropagation(); go(g.dataset.go); return; }
   const j = e.target.closest("[data-jump]"); if (j) { const c = $("#c-" + j.dataset.jump); if (c) c.scrollIntoView({behavior: "smooth", block: "start"}); return; }
   const sc = e.target.closest("[data-sec]"); if (sc) { S.sec = sc.dataset.sec; try { localStorage.setItem("arman-sec", S.sec); } catch (er) {}
