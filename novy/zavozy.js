@@ -78,8 +78,8 @@ function viewZav() {
       + esc(z.title || "Závoz") + (z.loading_date ? " · nakládka " + esc(czD(z.loading_date)) : " · termín nakládky zatím není") + '</div><div class="s">'
       + esc(ocs.length + " potvrzenek · " + s.packages + " balíků · " + kg(s.kg) + " · " + m3(s.m3) + (z.carrier_id ? " · " + (zDop(z.carrier_id).name || "") + (z.price_czk ? " " + kc(z.price_czk) : "") : ""))
       + '</div><div class="a"><div class="steps">' + ZST.map((x, j) => '<span class="dot ' + (j < i ? "ok" : j === i ? "warn" : "na") + '" title="' + esc(x[1]) + '"></span>').join("") + "</div></div></div>"; };
-  return '<div class="filters"><button class="btn dark" data-znew="1">Nový závoz</button><label class="btn" style="display:inline-flex;align-items:center;cursor:pointer">Nahrát dodací list (PDF)<input type="file" accept="application/pdf" multiple data-pkup="" hidden></label>'
-    + '<span class="more" style="padding:0 0 0 8px;align-self:center">nebo PDF přetáhněte kamkoli na tuto stránku</span></div>'
+  return '<div class="filters"><button class="btn dark" data-znew="1">Nový závoz</button><label class="btn" style="display:inline-flex;align-items:center;cursor:pointer">Nahrát dodací list ručně (PDF)<input type="file" accept="application/pdf" multiple data-pkup="" hidden></label>'
+    + '<span class="more" style="padding:0 0 0 8px;align-self:center">Dodací listy z e-mailu logistiky LAGO (consegne@lago.it → servis@lago.cz) nahrává ARMAN sám, do hodiny. Ručně jen když přišel jinak.</span></div>'
     + '<div class="kpis"><div class="kpi ' + (act.length ? "warn" : "ok") + '"><b>' + act.length + '</b><span>rozpracované závozy</span></div><div class="kpi ' + (free.length ? "warn" : "ok") + '"><b>' + free.length + '</b><span>potvrzenky LAGO zatím bez závozu</span></div>'
     + '<div class="kpi' + (unl.length ? " warn" : "") + '"><b>' + unl.length + '</b><span>dodací listy nepřiřazené k závozu</span></div></div>'
     + '<div class="card"><h2>Rozpracované závozy <span class="cnt">' + act.length + "</span></h2>" + (act.map(card).join("") || '<div class="empty">Žádný rozpracovaný závoz. Začněte tlačítkem „Nový závoz“.</div>')
@@ -151,8 +151,8 @@ function viewZv(id) {
           + (z.lago_confirmed_on ? '<span class="tag ok" style="align-self:center">LAGO potvrzeno ' + cz(z.lago_confirmed_on) + "</span>" : '<button class="btn dark" data-zconf="' + id + '">LAGO potvrdilo nakládku</button>') + "</div>"
         : '<div class="empty">Nejdřív vyberte dopravce.</div>')
     // 5 dodací list
-    + step("nalozeno", "Finální dodací list", (pls.length ? pls.map(plItem).join("") + plDiff(id) : '<div class="empty">LAGO pošle dodací list po nakládce (na servis@lago.cz). Nahrajte ho sem – může přijít i víckrát, platí vždy poslední verze.</div>')
-      + '<div style="margin-top:10px"><label class="btn" style="display:inline-flex;align-items:center;cursor:pointer">Nahrát dodací list (PDF)<input type="file" accept="application/pdf" multiple data-pkup="' + id + '" hidden></label></div>')
+    + step("nalozeno", "Finální dodací list", (pls.length ? pls.map(plItem).join("") + plDiff(id) : '<div class="empty">Čeká se na dodací list. Logistika LAGO ho pošle po nakládce na servis@lago.cz a ARMAN si ho sám nahraje (do hodiny) a přiřadí k závozu. Může přijít i víckrát – platí vždy poslední verze.</div>')
+      + '<div style="margin-top:10px"><label class="btn" style="display:inline-flex;align-items:center;cursor:pointer">Nahrát ručně (PDF)<input type="file" accept="application/pdf" multiple data-pkup="' + id + '" hidden></label> <span class="more" style="padding:0 0 0 6px">jen když dodací list nepřišel e-mailem</span></div>')
     // 6 sklad
     + step("ve_skladu", "Ve skladu A.L.C.Z.", z.status === "ve_skladu" ? '<span class="tag ok">zboží je ve skladu</span>'
         : '<button class="btn' + (z.status === "nalozeno" ? " dark" : "") + '" data-zst="' + id + '|ve_skladu">Zboží je ve skladu</button><p class="more">Pak zakázky v Můj den nabídnou naplánování montáže nebo domluvu vyzvednutí (u vyzvednutí i s montážními instrukcemi).</p>');
@@ -162,7 +162,7 @@ function plDiff(id) {
   const ocs = zOcs(id), pack = Z().pack, out = [];
   const inPl = new Set(Object.entries(pack).filter(([, v]) => v.pl && zPls(id).some(p => p.id === v.pl.list_id)).map(([k]) => k));
   const miss = ocs.filter(oc => !inPl.has(oc)), extra = [...inPl].filter(oc => !ocs.includes(oc));
-  if (miss.length) out.push('<span class="tag bad">v dodacího listu chybí OC ' + esc(miss.join(", ")) + "</span>");
+  if (miss.length) out.push('<span class="tag bad">v dodacím listu chybí OC ' + esc(miss.join(", ")) + "</span>");
   if (extra.length) out.push('<span class="tag warn">navíc OC ' + esc(extra.join(", ")) + ' – <a href="#" data-zaddx="' + id + "|" + esc(extra.join(",")) + '">přidat do závozu</a></span>');
   for (const oc of inPl) { const v = pack[oc], po = v.po; if (po && po.packages && v.pl && +po.packages !== +v.pl.packages) out.push('<span class="tag warn">OC ' + esc(oc) + ": " + v.pl.packages + " balíků, potvrzenka uváděla " + po.packages + "</span>");
     if (v.pl && +v.pl.versions > 1) out.push('<span class="tag info">OC ' + esc(oc) + ": " + v.pl.versions + " verze dodacího listu – platí ze dne " + czD(v.pl.doc_date) + "</span>"); }
@@ -200,7 +200,7 @@ function zInquiry(id) {
     + "Adresa vykládky:\nSklady A.L.C.Z.\nMezi Úvozy 2000/3, Praha 9 - Horní Počernice, 193 00, tel: 777 252 903\nOtevírací doba skladu: 8:00 -15:00 hod (pracovní dny)\n\n"
     + "Děkuji Vám a s pozdravem\n" + SIG;
   zMailDlg("Poptávka dopravcům (" + car.length + ")", car.map(d => d.email).filter(Boolean).join(", "), subj, body,
-    '<p class="more">Více adres = odešle se jako skrytá kopie (každý dopravce vidí jen sebe). Náklad: ' + ocs.length + " potvrzenek (" + esc(ocs.join(", ")) + ")." + (s.fromPo ? " Část údajů je z potvrzenek – přesné hodnoty budou až v dodacího listu." : "") + (s.unknown.length ? ' <b style="color:#c62828">U ' + esc(s.unknown.join(", ")) + " neznáme balení – v součtu chybí, doplňte ručně.</b>" : "") + "</p>",
+    '<p class="more">Více adres = odešle se jako skrytá kopie (každý dopravce vidí jen sebe). Náklad: ' + ocs.length + " potvrzenek (" + esc(ocs.join(", ")) + ")." + (s.fromPo ? " Část údajů je z potvrzenek – přesné hodnoty budou až v dodacím listu." : "") + (s.unknown.length ? ' <b style="color:#c62828">U ' + esc(s.unknown.join(", ")) + " neznáme balení – v součtu chybí, doplňte ručně.</b>" : "") + "</p>",
     ["Poptávka odeslána – zapsat", async () => {
       const t = iso(today());
       const {error} = await sb.from("zavoz_nabidky").upsert(car.map(d => ({zavoz_id: id, carrier_id: d.id, requested_on: t})), {onConflict: "zavoz_id,carrier_id", ignoreDuplicates: false});
