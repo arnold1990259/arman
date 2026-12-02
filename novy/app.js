@@ -18,7 +18,7 @@ async function rpc(fn, args = {}) { const {data, error} = await sb.rpc(fn, args)
 const safe = async (p, dflt) => { try { const r = await p; return r ?? dflt; } catch (e) { return dflt; } };
 function toast(t) { const m = $("#toast"); m.textContent = t; m.style.display = "block"; clearTimeout(toast.t); toast.t = setTimeout(() => m.style.display = "none", 3200); }
 
-const BUILD = 19;   // zvýšit při změně původního ARMANu (obejde mezipaměť prohlížeče)
+const BUILD = 20;   // zvýšit při změně původního ARMANu (obejde mezipaměť prohlížeče)
 const S = {view: "den", q: "", zf: "bezi", d: {}, me: null};
 const ved = () => S.me && S.me.role === "vedeni";
 
@@ -41,7 +41,14 @@ const MENU = [
 ];
 const secOf = m => m[5] || "lago";
 const curSec = () => ved() ? (S.sec || "lago") : "lago";
+const TABBAR = [["den", "Můj den", "◉"], ["zak", "Zakázky", "☰"], ["kal", "Kalendář", "▦"], ["zav", "Závozy", "⇄"]];
+function drawTabbar() {
+  let tb = $("#tabbar"); if (!tb) { tb = document.createElement("nav"); tb.id = "tabbar"; tb.className = "tabbar"; tb.setAttribute("aria-label", "Rychlé menu"); document.body.appendChild(tb); }
+  tb.innerHTML = TABBAR.map(([k, n, i]) => '<a href="#' + k + '" data-v="' + k + '"' + (S.view === k || (S.view === "kz" && k === "zak") || (S.view === "zv" && k === "zav") ? ' class="on"' : "") + '><i>' + i + "</i>" + n + "</a>").join("")
+    + '<a href="#" data-burger="1"><i>≡</i>Menu</a>';
+}
 function drawNav() {
+  try { drawTabbar(); } catch (e) {}
   const c = counts(); let g = null, h = "", sec = curSec();
   $("#secs").style.display = ved() ? "" : "none";
   $("#secs").innerHTML = SECS.map(([k, n]) => '<button role="tab" data-sec="' + k + '" aria-selected="' + (k === sec) + '">' + n + "</button>").join("");
@@ -253,7 +260,7 @@ function viewKarta(id) {
       + (s.files && s.files.length ? '<div class="d files">' + s.files.map(f => fileLink(s.k === "fa" || f.bucket === "doklady" ? "doklady" : "zakazky", f, s.k === "fa" ? ((f.kind === "zalohova" ? "ZF " : "FA ") + f.number) : f.name)).join("") + "</div>" : "") + "</div>").join("") + "</div></div>"
     + '<div class="grid"><div class="card"><h2>Údaje</h2><dl class="kv">'
     + [["Kontakt", o.client_contact], ["Poznámka", o.notes], ["Nakládka", o.loading_weeks], ["Balení", o.packages_note], ["Potvrzenky LAGO", null], ["Období", o.sheet_period]]
-      .filter(([, v]) => v).map(([k, v]) => "<dt>" + esc(k) + "</dt><dd>" + esc(v) + "</dd>").join("")
+      .filter(([, v]) => v).map(([k, v]) => "<dt>" + esc(k) + "</dt><dd>" + (k === "Kontakt" ? linkify(v) : esc(v)) + "</dd>").join("")
       + ((o.lago_oc_refs || []).length ? '<dt>Potvrzenky LAGO</dt><dd class="files">' + o.lago_oc_refs.map(r => { const m = (d.ocMap || {})[String(r).replace(/^0+/, "").replace(/\D.*$/, "")];
           return m ? fileLink("doklady", {path: m.path}, "OC " + r) : '<span title="PDF potvrzenky v ARMANu chybí" style="color:#999">' + esc(r) + "</span>"; }).join(" ") + "</dd>" : "") + "</dl></div>"
     + '<div class="card"><h2>Montáže v kalendáři <span class="cnt">' + mt.length + "</span></h2>" + (mt.map(m => '<div class="item"><div class="t">' + esc(dayLbl(m.day)) + '</div><div class="s">' + esc(m.text || "") + "</div></div>").join("") || '<div class="empty">Zatím žádná.</div>') + "</div>"
@@ -488,6 +495,13 @@ function showEmbed(tab, sec) {
 
 
 
+
+// telefon a e-mail v kontaktu jako odkazy (na mobilu rovnou volat / psát) – AA 2.12.2026
+function linkify(t) {
+  return esc(t).replace(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, m => '<a href="mailto:' + m + '">' + m + "</a>")
+    .replace(/(\+?\d[\d  ]{7,15}\d)/g, m => { const n = m.replace(/[^\d+]/g, ""); return n.length >= 9 ? '<a href="tel:' + n + '">' + m + "</a>" : m; });
+}
+
 /* ---------- podklad k faktuře po montáži (Tereza upraví → Martina) ---------- */
 function invReqText(o) {
   const n = o.notes || "", pr = ((S.d.am || {}).proto || {})[o.id] || {};
@@ -608,6 +622,7 @@ document.addEventListener("click", async e => {
     const {data, error} = await sb.storage.from(b).createSignedUrl(p, 600); if (error) { if (w) w.close(); toast("Soubor se nepodařilo otevřít."); } else if (w) w.location = data.signedUrl; return; }
   const irq = e.target.closest("[data-invreq]"); if (irq) { e.stopPropagation(); showInvReq(irq.dataset.invreq); return; }
   const cst = e.target.closest("[data-cstat]"); if (cst) { e.stopPropagation(); showClientStatus(cst.dataset.cstat); return; }
+  const bg = e.target.closest("[data-burger]"); if (bg) { e.preventDefault(); $("#side").classList.toggle("open"); return; }
   const mlk = e.target.closest("[data-mlink]"); if (mlk) { e.stopPropagation(); mlk.disabled = true;
     sb.from("calendar_entry_orders").insert({entry_id: mlk.dataset.mlink, client_order_id: mlk.dataset.o || null, source: "rucne"}).then(({error}) => {
       if (error) { toast("Nepovedlo se: " + error.message); mlk.disabled = false; return; } toast(mlk.dataset.o ? "Montáž propojena se zakázkou." : "Označeno – není zakázka."); refresh(); }); return; }
