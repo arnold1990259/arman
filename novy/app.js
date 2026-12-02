@@ -18,7 +18,7 @@ async function rpc(fn, args = {}) { const {data, error} = await sb.rpc(fn, args)
 const safe = async (p, dflt) => { try { const r = await p; return r ?? dflt; } catch (e) { return dflt; } };
 function toast(t) { const m = $("#toast"); m.textContent = t; m.style.display = "block"; clearTimeout(toast.t); toast.t = setTimeout(() => m.style.display = "none", 3200); }
 
-const BUILD = 30;   // zvýšit při změně původního ARMANu (obejde mezipaměť prohlížeče)
+const BUILD = 31;   // zvýšit při změně původního ARMANu (obejde mezipaměť prohlížeče)
 const S = {view: "den", q: "", zf: "bezi", d: {}, me: null};
 const ved = () => S.me && S.me.role === "vedeni";
 
@@ -241,7 +241,7 @@ const MESIC = ["leden", "únor", "březen", "duben", "květen", "červen", "čer
 const monthLbl = m => MESIC[+m.slice(5, 7) - 1] + " " + m.slice(0, 4);
 const odLbl = o => (o.order_date_src === "odhad" ? "≈ " : "") + (+o.order_date.slice(8, 10)) + ". " + (+o.order_date.slice(5, 7)) + ". " + o.order_date.slice(0, 4);
 // dodávka do skladu; zbytek z nakládky (část zakázky nenaložena, přijde později) – AA 2.12.2026
-const supLbl = x => x.source === "zbytek" ? "zbytek LAGO " + (x.ref || "") + ": " + ((x.note || "").match(/nenaloženo: ([^;(]+)/) || [, "část"])[1].trim() + (((x.note || "").match(/přijde: ([^(]+)/) || [])[1] ? " (přijde " + (x.note.match(/přijde: ([^(]+)/)[1].trim()) + ")" : "") : x.supplier + (x.ref ? " " + x.ref : "");
+const supLbl = x => x.source === "zbytek" ? "zbytek LAGO " + String(x.ref || "").split(" ")[0] + ": " + ((x.note || "").match(/nenaloženo: ([^;(]+)/) || [, "část"])[1].trim() + (((x.note || "").match(/přijde: ([^(]+)/) || [])[1] ? " (přijde " + (x.note.match(/přijde: ([^(]+)/)[1].trim()) + ")" : "") : x.supplier + (x.ref ? " " + x.ref : "");
 function viewZak() {
   const F = [["bezi", "Běžící"], ["problem", "Něco chybí"], ["montaz", "Montáž do 3 týdnů"], ["hotovo", "Hotové"], ["vse", "Vše"]];
   let ls = S.d.orders.filter(hit);
