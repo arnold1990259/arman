@@ -18,7 +18,7 @@ async function rpc(fn, args = {}) { const {data, error} = await sb.rpc(fn, args)
 const safe = async (p, dflt) => { try { const r = await p; return r ?? dflt; } catch (e) { return dflt; } };
 function toast(t) { const m = $("#toast"); m.textContent = t; m.style.display = "block"; clearTimeout(toast.t); toast.t = setTimeout(() => m.style.display = "none", 3200); }
 
-const BUILD = 37;   // zvýšit při změně původního ARMANu (obejde mezipaměť prohlížeče)
+const BUILD = 38;   // zvýšit při změně původního ARMANu (obejde mezipaměť prohlížeče)
 const S = {view: "den", q: "", zf: "bezi", d: {}, me: null};
 const ved = () => S.me && S.me.role === "vedeni";
 
@@ -278,7 +278,7 @@ function clientShort(label) {
 }
 // klient + „v závorce“ z úpravy zakázky (např. Vojkovský (RICHFOX)) – AA 2.12.2026
 function clientDisp(o) {
-  const c = clientShort(o.client_label), b = String(o.bracket_note || "").trim();
+  const c = clientShort(o.client_label), b = clientShort(String(o.bracket_note || "").trim());
   if (!b || c.toLowerCase().includes(b.toLowerCase())) return c;
   return /\)$/.test(c) ? c.replace(/\)$/, " / " + b + ")") : c + " (" + b + ")";
 }
