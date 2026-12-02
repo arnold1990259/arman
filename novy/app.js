@@ -18,7 +18,7 @@ async function rpc(fn, args = {}) { const {data, error} = await sb.rpc(fn, args)
 const safe = async (p, dflt) => { try { const r = await p; return r ?? dflt; } catch (e) { return dflt; } };
 function toast(t) { const m = $("#toast"); m.textContent = t; m.style.display = "block"; clearTimeout(toast.t); toast.t = setTimeout(() => m.style.display = "none", 3200); }
 
-const BUILD = 17;   // zvýšit při změně původního ARMANu (obejde mezipaměť prohlížeče)
+const BUILD = 18;   // zvýšit při změně původního ARMANu (obejde mezipaměť prohlížeče)
 const S = {view: "den", q: "", zf: "bezi", d: {}, me: null};
 const ved = () => S.me && S.me.role === "vedeni";
 
@@ -74,6 +74,7 @@ async function load() {
   Object.assign(S.d, {sugg, deliv, cal, pay, mont, sup, ocSt, fa, files, pc, paidOn, ocMap});
   S.d.mlink = await safe(rpc("app_montaz_suggestions"), []);
   S.d.odr = await safe(rpc("app_order_drafts"), {});
+  S.d.am = await safe(rpc("app_after_montaz"), {});
   if (ved()) {
     const [dm, arw, claims] = await Promise.all([safe(rpc("app_order_dm"), {}), safe(rpc("app_arch_rewards"), []),
       safe(sb.from("arch_reward_claims").select("*").order("received_at", {ascending: false}).limit(20).then(r => r.data), [])]);
@@ -164,6 +165,15 @@ function tasks() {
     s: "„" + m.tok + "“ sedí na víc zakázek – vyberte, ke které montáž patří:", go: "",
     acts: (m.cand || []).map(c => '<button class="btn sm" data-mlink="' + esc(m.id) + '" data-o="' + esc(c.id) + '">' + esc(c.n + " " + (c.c || "")) + "</button>").join("")
       + '<button class="btn sm" data-mlink="' + esc(m.id) + '" data-o="">Není zakázka</button>'})), empty: "Všechny montáže v kalendáři jsou u zakázek."});
+  // po montáži / vyzvednutí: podklad k faktuře – Tereza upraví a pošle Martině (AA 2.12.2026)
+  { const am = d.am || {}, req = am.req || {}, proto = am.proto || {}, lim = iso(addD(today(), -60));
+    const inv = run.map(o => { const mt = ((d.mont || {})[o.id] || []).map(x => x.day).sort(), pr = proto[o.id] && proto[o.id].day;
+        const done = o.pickup ? o.pickup_on : (mt.some(x => x >= t) ? null : mt[mt.length - 1]) || pr;
+        return {o, done: pr && (!done || pr > done) ? pr : done}; })
+      .filter(x => x.done && x.done < t && x.done >= lim && !req[x.o.id] && !((d.fa || {})[x.o.id] || []).some(f => f.kind === "faktura" && (f.issued_on || "") >= x.done));
+    out.push({k: "fak", urgent: inv.length > 0, h: "Po montáži – podklad k faktuře pro Martinu", items: inv.map(x => ({t: x.o.number + " " + (x.o.client_label || ""),
+      s: (x.o.pickup ? "vyzvednuto " : "montáž hotová ") + cz(x.done) + " – připravte podklad k vyúčtování", tag: ["warn", "faktura"], go: "", acts: '<button class="btn sm dark" data-invreq="' + x.o.id + '">Připravit podklad</button>'})),
+      empty: "Po montážích nic nečeká na vyúčtování."}); }
   { const zt = typeof zavTasks === "function" ? zavTasks() : null; if (zt) out.push(zt); }
   // potvrzenky a ceny
   const lagoI = [];
@@ -477,6 +487,35 @@ function showEmbed(tab, sec) {
 }
 
 
+
+/* ---------- podklad k faktuře po montáži (Tereza upraví → Martina) ---------- */
+function invReqText(o) {
+  const n = o.notes || "", pr = ((S.d.am || {}).proto || {})[o.id] || {};
+  const dm = n.match(/(?:fa|faktur\w*)?\s*doprav\w*\s*[\/+a]?\s*montá\w*\s*([\d.\s]+,-?\s*Kč[^,;]*)/i);
+  const fa = ((S.d.fa || {})[o.id] || []).filter(f => f.kind === "zalohova");
+  const mt = ((S.d.mont || {})[o.id] || []).map(x => x.day).sort(), last = o.pickup ? o.pickup_on : mt[mt.length - 1];
+  return "Dobrý den, Martino,\n\nprosím o vystavení faktury k objednávce č. " + o.number + (o.pickup ? " (vyzvednuto " : " (montáž hotová ") + (last ? cz(last) : "") + ").\n\n"
+    + "FA údaje: " + (pr.client || o.client_label || "[doplnit]") + (pr.address ? ", " + pr.address : "") + "\n"
+    + (dm ? "doprava a montáž: " + dm[1].trim() + "\n" : o.pickup ? "" : "doprava a montáž: [doplnit] Kč bez DPH\n")
+    + "doplatek za zboží: [doplnit / není]\n"
+    + (fa.length ? "zálohy: " + fa.map(f => "ZF " + f.number).join(", ") + " – odečíst\n" : "")
+    + "splatnost: " + cz(iso(addD(today(), 7))) + "\n\nDěkuji Vám a s pozdravem";
+}
+function showInvReq(id) {
+  const o = ORD(id); if (!o) return;
+  $("#dlg-body").innerHTML = '<div class="dlg-h"><b>Podklad k faktuře – ' + esc(o.number + " " + (o.client_label || "")) + '</b><button class="btn" id="dlg-x">Zavřít</button></div><div class="dlg-c" style="padding:16px 18px">'
+    + '<dl class="kv"><dt>Komu</dt><dd>martina@arnold.cz</dd><dt>Předmět</dt><dd id="ir-subj">Objednávka č. ' + esc(o.number) + ' - faktura</dd></dl>'
+    + '<textarea id="ir-text" style="width:100%;min-height:280px;margin-top:10px;border:1px solid #d6d6d2;border-radius:10px;padding:12px;font:12pt Helvetica,Arial,sans-serif">' + esc(invReqText(o)) + "</textarea>"
+    + '<div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap"><button class="btn dark" id="ir-open">Otevřít v poště</button><button class="btn" id="ir-done">Odesláno – hotovo</button></div>'
+    + '<p class="more">Doplňte a zkontrolujte částky ([doplnit]). „Otevřít v poště“ připraví e-mail Martině – odešlete sami. Po odeslání klikněte „Odesláno – hotovo“ a zakázka z Mého dne zmizí. ARMAN nic neodesílá.</p></div>';
+  $("#dlg").showModal();
+  $("#dlg-x").onclick = () => $("#dlg").close();
+  $("#ir-open").onclick = () => { if (/\[doplnit/.test($("#ir-text").value) && !confirm("V textu je ještě [doplnit]. Otevřít i tak?")) return;
+    location.href = "mailto:martina@arnold.cz?subject=" + encodeURIComponent($("#ir-subj").textContent) + "&body=" + encodeURIComponent($("#ir-text").value.replace(/\n/g, "\r\n")); };
+  $("#ir-done").onclick = async () => { const {error} = await sb.from("invoice_requests").upsert({client_order_id: id, body: $("#ir-text").value, sent_at: new Date().toISOString()});
+    if (error) { toast("Nepovedlo se: " + error.message); return; } $("#dlg").close(); toast("Zapsáno – podklad k faktuře odeslán."); refresh(); };
+}
+
 /* ---------- stav zakázky pro klienta (AA 2.12.2026): koncept do info@lago.cz, uloží automat (Podpis #3), nic se neodesílá ---------- */
 function clientStatus(o) {
   const d = S.d, id = o.id, tod = iso(today());
@@ -567,6 +606,7 @@ document.addEventListener("click", async e => {
   const a = e.target.closest("[data-v]"); if (a) { e.preventDefault(); S.view = a.dataset.v; location.hash = S.view; $("#side").classList.remove("open"); render(); scrollTo(0, 0); return; }
   const op = e.target.closest("[data-open]"); if (op) { e.preventDefault(); e.stopPropagation(); const [b, p] = op.dataset.open.split("|"); const w = window.open("", "_blank");
     const {data, error} = await sb.storage.from(b).createSignedUrl(p, 600); if (error) { if (w) w.close(); toast("Soubor se nepodařilo otevřít."); } else if (w) w.location = data.signedUrl; return; }
+  const irq = e.target.closest("[data-invreq]"); if (irq) { e.stopPropagation(); showInvReq(irq.dataset.invreq); return; }
   const cst = e.target.closest("[data-cstat]"); if (cst) { e.stopPropagation(); showClientStatus(cst.dataset.cstat); return; }
   const mlk = e.target.closest("[data-mlink]"); if (mlk) { e.stopPropagation(); mlk.disabled = true;
     sb.from("calendar_entry_orders").insert({entry_id: mlk.dataset.mlink, client_order_id: mlk.dataset.o || null, source: "rucne"}).then(({error}) => {
