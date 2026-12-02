@@ -1,3 +1,4 @@
+[hidden]{display:none!important}
 /* ARMAN – nová verze (30.11.2026): boční menu, „Můj den“, karta zakázky. Klidné, přehledné, Helvetica. */
 :root{--bg:#f6f6f4;--card:#fff;--ink:#111;--mut:#6f6f6f;--line:#e7e7e3;--soft:#f1f1ee;--ok:#2f7d32;--okb:#e3f2d9;--warn:#b26a00;--warnb:#fff3d6;--bad:#c62828;--badb:#fde6e4;--info:#1f5fa8;--infob:#e3eefb;--r:12px}
 *{box-sizing:border-box;min-width:0}
