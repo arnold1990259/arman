@@ -17,7 +17,7 @@
   .pr-kpi small{display:block;color:var(--mut);font-size:12px}.pr-kpi b{font-size:19px;font-weight:600}
   table.pr{width:100%;border-collapse:collapse;font-size:13.5px;font-variant-numeric:tabular-nums}table.pr th{font-weight:500;color:var(--mut);text-align:right;padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
   table.pr th:first-child,table.pr td:first-child{text-align:left}table.pr td{text-align:right;padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
-  table.pr tr.sum td{font-weight:600;border-top:2px solid var(--ink)}table.pr tr.part td{color:var(--mut)}
+  table.pr tr.sum td{font-weight:600;border-top:2px solid var(--ink)}table.pr tr.part td{color:var(--mut)}table.pr tr.prov td{font-style:italic}
   .pr-wrap{overflow-x:auto}.pr-bar{display:inline-block;height:8px;background:var(--acc);border-radius:4px;vertical-align:middle;margin-left:6px;opacity:.75}
   .pr-ch{font-size:11.5px;margin-left:4px}.pr-ch.up{color:var(--acc)}.pr-ch.dn{color:var(--warn)}.pr h3{margin:22px 0 8px;font-size:15px}`;
   document.head.appendChild(css);
@@ -42,10 +42,10 @@
       for (const m of rows) {
         const p = prev[m.month]; cum += +m.z_sum_czk || 0; cumP += p ? +p.z_sum_czk || 0 : 0;
         const part = m.year === curY && m.month === curM;
-        h += '<tr class="' + (part ? "part" : "") + '"><td>' + MES[m.month - 1] + (part ? " (běží)" : "") + (/^ARMAN/.test(m.source || "") ? ' <span class="sub" title="Dopočteno z ARMANu (zakázky s datem objednávky v tomto měsíci) – měsíce po posledním načtení přehledu z Numbers">· ARMAN</span>' : "") + "</td><td>" + n0(m.orders) + "</td><td>" + eur(m.nc_eur) + "</td><td>" + czk(m.pc6_czk) + "</td><td>" + czk(m.z_czk) + "</td><td>" + czk(m.z_other_czk)
+        h += '<tr class="' + (part ? "part" : "") + (m.prov ? " prov" : "") + '"' + (m.prov ? ' title="Předběžné – část nákupu je z proformy LAGO, definitivní až po potvrzence"' : "") + '><td>' + MES[m.month - 1] + (part ? " (běží)" : "") + (/^ARMAN/.test(m.source || "") ? ' <span class="sub" title="Dopočteno z ARMANu (zakázky s datem objednávky v tomto měsíci) – měsíce po posledním načtení přehledu z Numbers">· ARMAN</span>' : "") + "</td><td>" + n0(m.orders) + "</td><td>" + eur(m.nc_eur) + "</td><td>" + czk(m.pc6_czk) + "</td><td>" + czk(m.z_czk) + "</td><td>" + czk(m.z_other_czk)
           + "</td><td><b>" + czk(m.z_sum_czk) + '</b><span class="pr-bar" style="width:' + Math.max(0, 60 * (+m.z_sum_czk || 0) / max).toFixed(0) + 'px"></span></td><td>' + pc(+m.pc6_czk ? m.z_sum_czk / m.pc6_czk : null) + "</td><td>" + (p ? ch(+m.z_sum_czk, +p.z_sum_czk) : "") + "</td></tr>";
       }
-      h += '<tr class="sum"><td>Σ ' + y + "</td><td>" + n0(s("orders")) + "</td><td>" + eur(s("nc_eur")) + "</td><td>" + czk(s("pc6_czk")) + "</td><td>" + czk(s("z_czk")) + "</td><td>" + czk(s("z_other_czk")) + "</td><td>" + czk(s("z_sum_czk")) + "</td><td>" + pc(s("z_sum_czk") / s("pc6_czk")) + "</td><td>" + ch(cum, cumP) + "</td></tr>";
+      h += '<tr class="sum' + (rows.some(m => m.prov) ? " prov" : "") + '"><td>Σ ' + y + "</td><td>" + n0(s("orders")) + "</td><td>" + eur(s("nc_eur")) + "</td><td>" + czk(s("pc6_czk")) + "</td><td>" + czk(s("z_czk")) + "</td><td>" + czk(s("z_other_czk")) + "</td><td>" + czk(s("z_sum_czk")) + "</td><td>" + pc(s("z_sum_czk") / s("pc6_czk")) + "</td><td>" + ch(cum, cumP) + "</td></tr>";
       h += '<tr><td>⌀ / měsíc</td><td></td><td>' + eur(s("nc_eur") / rows.length) + "</td><td>" + czk(s("pc6_czk") / rows.length) + "</td><td></td><td></td><td>" + czk(s("z_sum_czk") / rows.length) + "</td><td></td><td></td></tr></table></div>";
       const pp = P.filter(p => p.year === y);
       if (pp.length) {
@@ -53,7 +53,7 @@
         const tot = pp.reduce((a, p) => a + (+p.pc6_czk || 0), 0);
         for (const k of Object.keys(PEOPLE)) {
           const r = pp.filter(p => p.person === k), f = c => r.reduce((a, p) => a + (+p[c] || 0), 0);
-          h += "<tr><td>" + PEOPLE[k] + "</td><td>" + eur(f("nc_eur")) + "</td><td>" + czk(f("pc6_czk")) + "</td><td>" + czk(f("z_czk")) + "</td><td>" + czk(f("reward_czk")) + "</td><td>" + pc(tot ? f("pc6_czk") / tot : null) + "</td></tr>";
+          h += "<tr" + (r.some(p => p.prov) ? ' class="prov" title="Předběžné – část nákupu je z proformy LAGO"' : "") + "><td>" + PEOPLE[k] + "</td><td>" + eur(f("nc_eur")) + "</td><td>" + czk(f("pc6_czk")) + "</td><td>" + czk(f("z_czk")) + "</td><td>" + czk(f("reward_czk")) + "</td><td>" + pc(tot ? f("pc6_czk") / tot : null) + "</td></tr>";
         }
         h += "</table></div>";
       }

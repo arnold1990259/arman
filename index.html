@@ -418,11 +418,11 @@ function renderZis() {
     const miss = (z.chybi || []).length ? ' <span class="chip ai" title="Chybí: ' + esc(z.chybi.join(", ")) + '">chybí ' + esc(z.chybi.join(", ")) + "</span>" : "";
     const low = z.pct != null && +z.pct < 20;
     return '<div class="row zisr" tabindex="0" data-zis="' + esc(z.id) + '"><div><div class="nm">' + esc(z.number) + " · " + esc(z.client || "") + miss + '</div><div class="sub">' + (z.date ? esc(dateLbl(z)) + " · " : "") + esc((z.spec || "").slice(0, 90)) + (z.odmena_kdo ? " · odměna " + esc(z.odmena_kdo) : "") + "</div></div>"
-      + '<div class="c2 sub">' + (z.trzba != null ? "příjem " + esc(kc(z.trzba_po)) + ((+z.sleva || +z.skonto) ? " (po slevě/skontu)" : "") : z.jen_zisk ? "jen zisk" : "") + (z.nakup_eur != null ? "<br>nákup " + esc(Math.round(z.nakup_eur).toLocaleString("cs-CZ")) + " EUR" : "")
+      + '<div class="c2 sub">' + (z.trzba != null ? "příjem " + esc(kc(z.trzba_po)) + ((+z.sleva || +z.skonto) ? " (po slevě/skontu)" : "") : z.jen_zisk ? "jen zisk" : "") + (z.nakup_eur != null ? "<br>" + (z.nakup_prov ? '<i title="Předběžné – nákup z proformy LAGO, platí až potvrzenka">nákup ' + esc(Math.round(z.nakup_eur).toLocaleString("cs-CZ")) + " EUR (proforma)</i>" : "nákup " + esc(Math.round(z.nakup_eur).toLocaleString("cs-CZ")) + " EUR") : "")
         + ((+z.odmena || +z.provize) ? "<br>odměny/provize " + esc(kc((+z.odmena || 0) + (+z.provize || 0))) : "")
         + (z.dm_trzba != null || z.dm_naklad != null ? '<br><span' + (z.dm_ztrata ? ' style="color:var(--warn)"' : "") + ">montáž " + esc(z.dm_trzba != null ? kc(z.dm_trzba) : "?") + " / nákl. " + esc(z.dm_naklad != null ? kc(z.dm_naklad) : "?") + "</span>" : "") + "</div>"
       + arwCell(z)
-      + '<div class="c3"><span class="due' + (low ? " late" : "") + '">' + esc(pct(z.pct)) + '</span></div><div class="c4 num"><b>' + esc(kc(z.zisk)) + '</b></div><div class="sub">' + (z.source === "prehled" ? "přehled" : z.source === "rucne" ? "ručně" : "systém") + "</div></div>";
+      + '<div class="c3"><span class="due' + (low ? " late" : "") + '">' + esc(pct(z.pct)) + '</span></div><div class="c4 num">' + (z.nakup_prov ? '<b title="Předběžné – nákup z proformy LAGO, definitivní až po potvrzence"><i>' + esc(kc(z.zisk)) + "</i></b>" : "<b>" + esc(kc(z.zisk)) + "</b>") + '</div><div class="sub">' + (z.source === "prehled" ? "přehled" : z.source === "rucne" ? "ručně" : "systém") + "</div></div>";
   }).join("") + (ls.length > 300 ? '<div class="empty">Zobrazeno 300 z ' + ls.length + ". Zužte výběr rokem nebo hledáním.</div>" : "");
 }
 function editZis(id) {
@@ -982,7 +982,7 @@ function setPassword() {
 }
 </script>
 <script src="kalendar.js?v=21"></script>
-<script src="prodeje.js?v=3"></script><script src="zakazky.js?v=27"></script><script src="sekce.js?v=2"></script><script src="showhouse.js?v=15"></script><script src="zajemci.js"></script>
+<script src="prodeje.js?v=4"></script><script src="zakazky.js?v=27"></script><script src="sekce.js?v=2"></script><script src="showhouse.js?v=15"></script><script src="zajemci.js"></script>
 <script>
 /* vložení do nového ARMANu (…/novy/): ?embed=<záložka> – bez hlavičky a záložek, jen obsah (30.11.2026) */
 (()=>{const q=new URLSearchParams(location.search),e=q.get("embed");if(!e)return;document.documentElement.classList.add("embed");

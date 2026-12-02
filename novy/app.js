@@ -18,7 +18,7 @@ async function rpc(fn, args = {}) { const {data, error} = await sb.rpc(fn, args)
 const safe = async (p, dflt) => { try { const r = await p; return r ?? dflt; } catch (e) { return dflt; } };
 function toast(t) { const m = $("#toast"); m.textContent = t; m.style.display = "block"; clearTimeout(toast.t); toast.t = setTimeout(() => m.style.display = "none", 3200); }
 
-const BUILD = 25;   // zvýšit při změně původního ARMANu (obejde mezipaměť prohlížeče)
+const BUILD = 26;   // zvýšit při změně původního ARMANu (obejde mezipaměť prohlížeče)
 const S = {view: "den", q: "", zf: "bezi", d: {}, me: null};
 const ved = () => S.me && S.me.role === "vedeni";
 
@@ -247,7 +247,7 @@ function viewZak() {
     const P = S.d.profit ? Object.fromEntries(S.d.profit.map(z => [z.id, z])) : null;
     const pz = P ? ls.map(o => P[o.id]).filter(z => z && z.zisk != null) : [];
     msum = '<div class="card" style="margin-bottom:10px"><b>' + esc(monthLbl(S.zm)) + "</b> · " + ls.length + " zakázek"
-      + (P ? " · příjem " + kc(pz.reduce((a, z) => a + (+z.trzba_po || 0), 0)) + " · zisk <b>" + kc(pz.reduce((a, z) => a + (+z.zisk || 0), 0)) + "</b> (z " + pz.length + " zakázek s úplnými čísly)" : "")
+      + (P ? " · příjem " + kc(pz.reduce((a, z) => a + (+z.trzba_po || 0), 0)) + " · zisk " + (pz.some(z => z.nakup_prov) ? '<b><i title="Předběžné – část nákupu je z proformy LAGO">' + kc(pz.reduce((a, z) => a + (+z.zisk || 0), 0)) + "</i></b> <i>(předběžně – proforma)</i>" : "<b>" + kc(pz.reduce((a, z) => a + (+z.zisk || 0), 0)) + "</b>") + " (z " + pz.length + " zakázek s úplnými čísly)" : "")
       + '<div class="s" style="font-size:12px;color:#777;margin-top:4px">Datum objednávky z potvrzenky / portálu LAGO nebo z faktury; „≈“ = odhad podle čísla zakázky.</div></div>';
   }
   const shown = ls.slice(0, 300), keys = ["obj", "oc", "ceny", "sklad", "mont", "fa", "pay"];
