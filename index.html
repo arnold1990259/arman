@@ -200,20 +200,18 @@ async function load() {
   try {
     const d = await rpc("app_load");
     Object.assign(state, {leads: d.leads, loans: d.loans, orders: d.orders, arch: d.arch, inv: d.inv, sales: d.sales, me: d.me});
-    try { state.sugg = await rpc("app_suggestions") || []; } catch (e) { state.sugg = []; }
-    try { state.dl = Object.fromEntries((await rpc("app_delivery") || []).map(d => [d.client_order_id, d])); } catch (e) { state.dl = {}; }
-    try { state.show = await rpc("app_showroom") || []; } catch (e) { state.show = []; }
-    try { state.dod = await rpc("app_partners") || []; state.terms = await rpc("app_terms") || []; } catch (e) { state.dod = []; state.terms = []; }
-    state.fak = null;
-    state.zis = null; state.pro = null;
-    state.some = null; state.nl = null;
-    try { state.fak = await rpc("app_invoices"); } catch (e) { state.fak = null; }   // faktury a částky vidí všichni (30.11.2026)
-    if (!sb || (d.me && d.me.role === "vedeni")) {
-      try { state.zis = await rpc("app_profit"); } catch (e) { state.zis = null; }
-      try { state.arw = Object.fromEntries((await rpc("app_arch_rewards") || []).map(r => [r.id, r])); } catch (e) { state.arw = {}; }
-      try { state.pro = await rpc("app_sales_overview"); } catch (e) { state.pro = null; }
-      try { state.some = await rpc("app_social_posts") || []; state.nl = await rpc("app_newsletters") || []; } catch (e) { state.some = null; state.nl = null; }
-    }
+    // vše najednou – dřív 12 dotazů po sobě, předávací protokol / úpravy zakázky se otevíraly pomalu (AA 2.12.2026)
+    const S0 = (p, d) => p.then(x => x, () => d);
+    const ved = !sb || (d.me && d.me.role === "vedeni");
+    const [sugg, dl, show, dod, terms, fak, zis, arw, pro, some, nl] = await Promise.all([
+      S0(rpc("app_suggestions"), []), S0(rpc("app_delivery"), []), S0(rpc("app_showroom"), []), S0(rpc("app_partners"), []), S0(rpc("app_terms"), []),
+      S0(rpc("app_invoices"), null),
+      ved ? S0(rpc("app_profit"), null) : null, ved ? S0(rpc("app_arch_rewards"), []) : null, ved ? S0(rpc("app_sales_overview"), null) : null,
+      ved ? S0(rpc("app_social_posts"), null) : null, ved ? S0(rpc("app_newsletters"), null) : null]);
+    state.sugg = sugg || []; state.dl = Object.fromEntries((dl || []).map(x => [x.client_order_id, x])); state.show = show || [];
+    state.dod = dod || []; state.terms = terms || []; state.fak = fak;
+    state.zis = ved ? zis : null; state.arw = ved ? Object.fromEntries((arw || []).map(r => [r.id, r])) : {}; state.pro = ved ? pro : null;
+    state.some = ved ? (some || []) : null; state.nl = ved ? (nl || []) : null;
     $("#fresh").textContent = "Načteno " + new Date().toLocaleTimeString("cs-CZ", {hour: "2-digit", minute: "2-digit"}) + " přímo z databáze systému. Změny se ukládají okamžitě.";
     $("#err").innerHTML = "";
     render();
