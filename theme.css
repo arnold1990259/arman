@@ -95,3 +95,14 @@ form.ed h2{font-weight:500}
 .kal tbody tr.kal-wfirst>th,.kal tbody tr.kal-wfirst>td{border-top:2px solid #111!important}
 .kal tbody tr.kal-wlast>th,.kal tbody tr.kal-wlast>td{border-bottom:2px solid #111!important}
 .kal-mw{border:2px solid #111;border-radius:6px;padding:0 8px;margin:0 0 10px}.kal-mw .kal-md:last-child{border-bottom:0}
+
+/* mobil: barevné rozlišení typů v kalendáři (AA 2.12.2026) – stejné barvy jako v Můj den */
+@media (max-width:760px){
+  .kal-mi{border-left:4px solid #bbb;border-radius:6px;margin:4px 6px;padding:4px 8px!important;background:#f7f7f5}
+  .kal-mi small{font-weight:700!important}
+  .kal-mi.km-schuzka{border-color:#2f6fd6;background:#eaf1fd}.kal-mi.km-schuzka small{color:#2f6fd6!important}
+  .kal-mi.km-montaz{border-color:#2e9e3a;background:#e8f7e9}.kal-mi.km-montaz small{color:#24802e!important}
+  .kal-mi.km-poznamka2{border-color:#e08a00;background:#fff3e0}.kal-mi.km-poznamka2 small{color:#b36e00!important}
+  .kal-mi.km-nepritomnost{border-color:#8a4fd1;background:#f3ecfc}.kal-mi.km-nepritomnost small{color:#7340b5!important}
+  .kal-mi.km-poznamka{border-color:#9a9a94;background:#f3f3f1}.kal-mi.km-poznamka small{color:#666!important}
+}
