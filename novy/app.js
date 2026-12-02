@@ -18,7 +18,7 @@ async function rpc(fn, args = {}) { const {data, error} = await sb.rpc(fn, args)
 const safe = async (p, dflt) => { try { const r = await p; return r ?? dflt; } catch (e) { return dflt; } };
 function toast(t) { const m = $("#toast"); m.textContent = t; m.style.display = "block"; clearTimeout(toast.t); toast.t = setTimeout(() => m.style.display = "none", 3200); }
 
-const BUILD = 14;   // zvýšit při změně původního ARMANu (obejde mezipaměť prohlížeče)
+const BUILD = 15;   // zvýšit při změně původního ARMANu (obejde mezipaměť prohlížeče)
 const S = {view: "den", q: "", zf: "bezi", d: {}, me: null};
 const ved = () => S.me && S.me.role === "vedeni";
 
@@ -278,24 +278,36 @@ function buildMail() {
   const open = (S.d.topay || []).filter(r => !r.paid_on && r.status !== "Processed" && S.sel.has(r.oc));
   const sum = open.reduce((a, r) => a + (+r.eur || 0), 0), fx = S.d.fx, rate = fx ? +fx.czk : 25, day = (S.plaDay || "").trim();
   const subject = "Platba Itálie - nakládka" + (day ? " " + day : "");
-  const body = "Dobrý den, Martino,\n" + (day ? "posílám seznam objednávek nakládky plánované na " + day + "\n" : "posílám seznam objednávek k zaplacení do Itálie\n")
-    + open.map(r => r.name + " " + (r.reference || "") + " " + eurCz(r.eur) + " EUR").join("\n")
-    + "\nCelkem: " + eurCz(sum) + " EUR"
-    + "\n(orientačně " + Math.round(sum * rate).toLocaleString("cs-CZ") + " Kč při kurzu " + (fx ? "ČNB " + String(rate).replace(".", ",") + " Kč/EUR k " + cz(fx.day) : "25 Kč/EUR") + ")"
-    + "\nDěkuji Vám a s pozdravem";
-  return {to: "martina@arnold.cz", subject, body, n: open.length, unk: open.filter(r => r.eur_src === "potvrzenka" || r.eur == null).map(r => r.oc)};
+  const intro = day ? "posílám seznam objednávek nakládky plánované na " + day + ":" : "posílám seznam objednávek k zaplacení do Itálie:";
+  const kc = "orientačně " + Math.round(sum * rate).toLocaleString("cs-CZ") + " Kč při kurzu " + (fx ? "ČNB " + String(rate).replace(".", ",") + " Kč/EUR k " + cz(fx.day) : "25 Kč/EUR");
+  // čistý text (pro poštu bez formátování) – řádek potvrzenky musí zůstat celý, čte ho automat (lago_platby.py)
+  const body = "Dobrý den, Martino,\n\n" + intro + "\n\n"
+    + open.map(r => r.name + " · " + (r.reference || "") + " · " + eurCz(r.eur) + " EUR").join("\n")
+    + "\n\nCelkem: " + eurCz(sum) + " EUR\n(" + kc + ")\n\nDěkuji Vám a s pozdravem";
+  // formátovaná verze (AA 2.12.2026): číslo potvrzenky tučně, cena podtržená, mezera před Celkem; Helvetica 12
+  const F = "font-family:Helvetica,Arial,sans-serif;font-size:12pt;color:#000";
+  const html = '<div style="' + F + '">Dobrý den, Martino,<br><br>' + esc(intro) + "<br><br>"
+    + '<table style="border-collapse:collapse;' + F + '">' + open.map(r => '<tr><td style="padding:2px 18px 2px 0"><b>' + esc(r.name) + '</b></td><td style="padding:2px 18px 2px 0;color:#555">' + esc(r.reference || "") + '</td><td style="padding:2px 0;text-align:right;white-space:nowrap"><u>' + esc(eurCz(r.eur)) + "&nbsp;EUR</u></td></tr>").join("") + "</table>"
+    + "<br><b><u>Celkem: " + esc(eurCz(sum)) + "&nbsp;EUR</u></b><br>(" + esc(kc) + ")<br><br>Děkuji Vám a s pozdravem</div>";
+  return {to: "martina@arnold.cz", subject, body, html, n: open.length, unk: open.filter(r => r.eur_src === "potvrzenka" || r.eur == null).map(r => r.oc)};
 }
 function showMail() {
   const m = buildMail();
   $("#dlg-body").innerHTML = '<div class="dlg-h"><b>E-mail Martině – platba do Itálie</b><button class="btn" id="dlg-x">Zavřít</button></div><div class="dlg-c" style="padding:16px 18px">'
     + '<dl class="kv"><dt>Komu</dt><dd>' + esc(m.to) + "</dd><dt>Předmět</dt><dd>" + esc(m.subject) + "</dd></dl>"
     + (m.unk.length ? '<p class="tag warn" style="margin:10px 0;display:inline-block">Ověřte částku u OC ' + esc(m.unk.join(", ")) + " – v portálu LAGO chybí, vzato z potvrzenky.</p>" : "")
-    + '<textarea id="mail-body" style="width:100%;min-height:300px;margin-top:10px;border:1px solid #d6d6d2;border-radius:10px;padding:12px;font:12pt Helvetica,Arial,sans-serif">' + esc(m.body) + "</textarea>"
-    + '<div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap"><button class="btn dark" id="mail-open">Otevřít v poště (odešlete sami)</button><button class="btn" id="mail-copy">Kopírovat text</button></div>'
-    + '<p class="more">ARMAN nic neodesílá sám – e-mail se otevře ve vaší poště, zkontrolujete ho a odešlete. Jakmile dorazí Martině, automat potvrzenky do hodiny sám označí jako zaplacené.</p></div>';
+    + '<div id="mail-body" contenteditable="true" style="margin-top:10px;border:1px solid #d6d6d2;border-radius:10px;padding:14px 16px;min-height:260px;max-height:52vh;overflow:auto;background:#fff">' + m.html + "</div>"
+    + '<div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap"><button class="btn dark" id="mail-open">Otevřít v poště a vložit text</button><button class="btn" id="mail-copy">Jen zkopírovat text</button></div>'
+    + '<p class="more">Po kliknutí se otevře nový e-mail Martině s předmětem a naformátovaný text je ve schránce – v e-mailu stiskněte <b>⌘V</b> (Windows: Ctrl+V). ARMAN nic neodesílá sám. Jakmile e-mail dorazí Martině, automat potvrzenky do hodiny označí jako zaplacené.</p></div>';
   $("#dlg-x").onclick = () => $("#dlg").close();
-  $("#mail-open").onclick = () => { location.href = "mailto:" + m.to + "?subject=" + encodeURIComponent(m.subject) + "&body=" + encodeURIComponent($("#mail-body").value.replace(/\n/g, "\r\n")); };
-  $("#mail-copy").onclick = async () => { try { await navigator.clipboard.writeText($("#mail-body").value); toast("Text zkopírován."); } catch (e) { toast("Kopírování se nepovedlo – označte text ručně."); } };
+  // formátovaný text do schránky (HTML + čistý text), pak nový e-mail s adresou a předmětem
+  const copyRich = async () => { const el = $("#mail-body"), html = el.innerHTML, txt = el.innerText;
+    try { await navigator.clipboard.write([new ClipboardItem({"text/html": new Blob([html], {type: "text/html"}), "text/plain": new Blob([txt], {type: "text/plain"})})]); return true; }
+    catch (e) { try { const r = document.createRange(); r.selectNodeContents(el); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); const ok = document.execCommand("copy"); sel.removeAllRanges(); return ok; } catch (x) { return false; } } };
+  $("#mail-open").onclick = async () => { const ok = await copyRich();
+    location.href = "mailto:" + m.to + "?subject=" + encodeURIComponent(m.subject) + (ok ? "" : "&body=" + encodeURIComponent($("#mail-body").innerText.replace(/\n/g, "\r\n")));
+    toast(ok ? "Text je ve schránce – v novém e-mailu stiskněte ⌘V (Ctrl+V)." : "Formátování se nepodařilo zkopírovat – e-mail se otevřel s čistým textem."); };
+  $("#mail-copy").onclick = async () => toast((await copyRich()) ? "Text zkopírován i s formátováním." : "Kopírování se nepovedlo – označte text ručně.");
   $("#dlg").showModal();
 }
 async function markPaid(oc) {
