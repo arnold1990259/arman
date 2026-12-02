@@ -18,7 +18,7 @@ async function rpc(fn, args = {}) { const {data, error} = await sb.rpc(fn, args)
 const safe = async (p, dflt) => { try { const r = await p; return r ?? dflt; } catch (e) { return dflt; } };
 function toast(t) { const m = $("#toast"); m.textContent = t; m.style.display = "block"; clearTimeout(toast.t); toast.t = setTimeout(() => m.style.display = "none", 3200); }
 
-const BUILD = 20;   // zvýšit při změně původního ARMANu (obejde mezipaměť prohlížeče)
+const BUILD = 21;   // zvýšit při změně původního ARMANu (obejde mezipaměť prohlížeče)
 const S = {view: "den", q: "", zf: "bezi", d: {}, me: null};
 const ved = () => S.me && S.me.role === "vedeni";
 
@@ -656,10 +656,33 @@ $("#run").onclick = async () => { const b = $("#run"); b.disabled = true; b.text
 window.addEventListener("hashchange", () => { const h = location.hash.slice(1); if (h.startsWith("kz:")) { S.view = "kz"; S.kz = h.slice(3); } else if (h.startsWith("zv:")) { S.view = "zv"; S.zv = h.slice(3); } else if (h && (TITLES[h])) S.view = h; render(); });
 
 /* ---------- přihlášení ---------- */
+// nové heslo přes odkaz z e-mailu (AA 2.12.2026)
+function newPassword() {
+  const L = $("#login"); L.hidden = false; $("#app").hidden = true;
+  $("#login-msg").textContent = "Zadejte nové heslo (aspoň 8 znaků) a uložte.";
+  $("#l-mail").hidden = true; $("#l-pass").placeholder = "nové heslo"; $("#l-pass").autocomplete = "new-password";
+  let p2 = $("#l-pass2"); if (!p2) { p2 = document.createElement("input"); p2.id = "l-pass2"; p2.type = "password"; p2.placeholder = "nové heslo znovu"; p2.autocomplete = "new-password"; $("#l-pass").after(p2); }
+  $("#l-go").textContent = "Uložit heslo";
+  $("#l-go").onclick = async () => {
+    const a = $("#l-pass").value, b = p2.value;
+    if (a.length < 8) { $("#login-msg").textContent = "Heslo musí mít aspoň 8 znaků."; return; }
+    if (a !== b) { $("#login-msg").textContent = "Hesla se neshodují."; return; }
+    const {error} = await sb.auth.updateUser({password: a});
+    if (error) { $("#login-msg").textContent = "Uložení se nepovedlo: " + error.message; return; }
+    history.replaceState(null, "", location.pathname + "#den"); location.reload();
+  };
+}
 async function start() {
+  const recovery = /type=recovery/.test(location.hash + location.search);
   const {data: {session}} = await sb.auth.getSession();
+  if (session && recovery) { newPassword(); return; }
   if (!session) {
     $("#login").hidden = false;
+    let fg = $("#l-forgot"); if (!fg) { fg = document.createElement("button"); fg.id = "l-forgot"; fg.className = "lnk"; fg.textContent = "Zapomněl(a) jsem heslo"; $("#l-go").after(fg); }
+    fg.onclick = async () => { const m = $("#l-mail").value.trim();
+      if (!m) { $("#login-msg").textContent = "Napište nahoru svůj e-mail a klikněte znovu."; return; }
+      const {error} = await sb.auth.resetPasswordForEmail(m, {redirectTo: location.origin + location.pathname});
+      $("#login-msg").textContent = error ? "Nepovedlo se: " + error.message : "Poslal jsem odkaz na " + m + ". Otevřete ho a nastavte nové heslo."; };
     $("#l-go").onclick = async () => { const {error} = await sb.auth.signInWithPassword({email: $("#l-mail").value.trim(), password: $("#l-pass").value});
       if (error) { $("#login-msg").textContent = "Přihlášení se nepovedlo: " + error.message; return; } location.reload(); };
     return;
