@@ -25,9 +25,10 @@
     doc.setTextColor(...INK);
     const who = d.client + (d.phone ? " (" + d.phone + ")" : "");
     fit(who, 11, true, 79); doc.text(who, 20.6, 68.6);
-    f(10); const adr = doc.splitTextToSize(d.address || "", 79).slice(0, d.email ? 2 : 3);
+    f(10); const adr = (d.street || d.city ? [d.street, d.city].filter(Boolean).map(t => doc.splitTextToSize(t, 79)[0]) : doc.splitTextToSize(d.address || "", 79)).slice(0, d.email ? 2 : 3);
     if (d.email) adr.push(d.email);
-    adr.forEach((t, i) => doc.text(t, 20.6, 74.9 + i * 6.3));
+    const st = adr.length > 2 ? 4.8 : 6.3, y0 = adr.length > 2 ? 74.2 : 74.9;   // 3 řádky (ulice, město, e-mail) se vejdou nad čáru
+    adr.forEach((t, i) => doc.text(t, 20.6, y0 + i * st));
     f(11, true); doc.text("ARNOLD 1990 s.r.o.", 111.9, 68.6);
     f(10); doc.text("Ledkovská 3253/4", 111.9, 74.9); doc.text("193 00 Praha 9", 111.9, 81.2);
 
