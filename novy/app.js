@@ -753,8 +753,14 @@ async function refresh() { try { await load(); render(); } catch (e) { toast("Ob
 document.addEventListener("click", async e => {
   if (typeof zavClick === "function" && zavClick(e)) return;
   const a = e.target.closest("[data-v]"); if (a) { e.preventDefault(); S.view = a.dataset.v; location.hash = S.view; $("#side").classList.remove("open"); render(); scrollTo(0, 0); return; }
-  const op = e.target.closest("[data-open]"); if (op) { e.preventDefault(); e.stopPropagation(); const [b, p] = op.dataset.open.split("|"); const w = window.open("", "_blank");
-    const {data, error} = await sb.storage.from(b).createSignedUrl(p, 600); if (error) { if (w) w.close(); toast("Soubor se nepodařilo otevřít."); } else if (w) w.location = data.signedUrl; return; }
+  const op = e.target.closest("[data-open]"); if (op) { e.preventDefault(); e.stopPropagation(); const [b, p] = op.dataset.open.split("|");
+    // mobil / aplikace na ploše: nové okno se často neotevře → otevřít ve stejném okně (AA 3.12.2026)
+    const mob = matchMedia("(max-width: 900px)").matches || navigator.standalone || matchMedia("(display-mode: standalone)").matches;
+    const w = mob ? null : window.open("", "_blank");
+    const {data, error} = await sb.storage.from(b).createSignedUrl(p, 600);
+    if (error) { if (w) w.close(); toast("Soubor se nepodařilo otevřít: " + (error.message || error)); return; }
+    if (w && !w.closed) { try { w.location = data.signedUrl; return; } catch (_) { w.close(); } }
+    location.href = data.signedUrl; return; }
   const irq = e.target.closest("[data-invreq]"); if (irq) { e.stopPropagation(); showInvReq(irq.dataset.invreq); return; }
   const cst = e.target.closest("[data-cstat]"); if (cst) { e.stopPropagation(); showClientStatus(cst.dataset.cstat); return; }
   const zba = e.target.closest("[data-zbadd]");
