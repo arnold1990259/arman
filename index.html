@@ -137,7 +137,7 @@ header h1 .app{font-weight:700;letter-spacing:.08em;margin-right:.5em}
 <dialog id="dlg"><form class="ed" id="ed" method="dialog"></form></dialog>
 <div class="msg" id="msg" role="status"></div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
-<script src="protokol.js"></script>
+<script src="protokol.js?v=2"></script>
 <script>
 {
 const PROJECT = "bjkfjuuauqnmlckrpafq";
@@ -727,6 +727,13 @@ async function editOrder(id) {
   if (!$("#dlg").open) $("#dlg").showModal();
 }
 
+// adresa objednatele jako u zhotovitele: zvlášť ulice a zvlášť PSČ + město (AA 3.12.2026)
+function splitAddr(a) {
+  a = String(a || "").replace(/\s+/g, " ").trim(); if (!a) return ["", ""];
+  const m = a.match(/^(.*?)[,\s]+(\d{3}\s?\d{2}\b.*)$/); if (m && m[1]) return [m[1].replace(/,\s*$/, ""), m[2]];
+  const i = a.lastIndexOf(","); return i > 0 ? [a.slice(0, i).trim(), a.slice(i + 1).trim()] : [a, ""];
+}
+const joinAddr = () => [$("#p-street").value.trim(), $("#p-city").value.trim()].filter(Boolean).join(", ");
 function protocolForm(o) {
   $("#ed").innerHTML = "<h2>Protokol o převzetí – " + esc(o.number) + "</h2><p class=\"sub\">Načítám návrh z kalendáře montáží…</p>";
   rpc("app_handover", {p_order: o.id}).then(s => protocolFill(o, s || {})).catch(e => protocolFill(o, {err: e.message || String(e)}));
@@ -752,7 +759,7 @@ function protocolFill(o, s) {
   $("#ed").innerHTML = "<h2>Protokol o převzetí – " + esc(o.number) + "</h2>"
     + '<p class="full sub">Vše je jen návrh z dřívějších údajů – upravte, co u této zakázky platí jinak.</p>'
     + fld("Objednatel", inp("p-client", sv.client || o.client_label)) + fld("Telefon", inp("p-phone", sv.phone ?? phone0))
-    + fld("E-mail", inp("p-mail", sv.email ?? mail0)) + fld("Adresa", inp("p-addr", addr), true)
+    + fld("E-mail", inp("p-mail", sv.email ?? mail0)) + fld("Ulice a číslo", inp("p-street", splitAddr(addr)[0])) + fld("PSČ a město", inp("p-city", splitAddr(addr)[1]))
     + fld("Číslo objednávky", inp("p-order", o.number)) + fld("Datum předání", inp("p-date", date0, "date"))
     + fld("Místo (např. V Praze)", inp("p-place", place0))
     + '<p class="full sub">' + hint + "</p>" + evList
@@ -761,7 +768,7 @@ function protocolFill(o, s) {
     + '<p class="full sub">Přejímka (A/B) a závady zůstanou prázdné k vyplnění při předání.</p>'
     + '<div class="acts"><button type="button" class="btn" id="back">Zpět</button><button type="button" class="btn" id="psave">Uložit údaje</button><button type="button" class="btn dark" id="gen">Uložit a stáhnout PDF</button></div>';
   const vals = () => ({handover_date: $("#p-date").value, client: $("#p-client").value, phone: $("#p-phone").value, email: $("#p-mail").value,
-    address: $("#p-addr").value, place: $("#p-place").value, contractor: $("#p-contr").value, notes: $("#p-notes").value});
+    address: joinAddr(), place: $("#p-place").value, contractor: $("#p-contr").value, notes: $("#p-notes").value});
   const save = async () => { await rpc("app_save_handover", {p_order: o.id, v: vals()}); };
   $("#back").onclick = () => editOrder(o.id);
   $("#psave").onclick = async () => { try { await save(); msg("Údaje protokolu uloženy."); } catch (e) { msg("Uložení se nepovedlo: " + (e.message || e)); } };
@@ -773,7 +780,7 @@ function protocolFill(o, s) {
       const b64 = async u => { const r = await fetch(u); const a = new Uint8Array(await r.arrayBuffer()); let s = ""; for (let i = 0; i < a.length; i += 32768) s += String.fromCharCode.apply(null, a.subarray(i, i + 32768)); return btoa(s); };
       const [medium, bold, logo] = await Promise.all([b64("fonts/LAGOSans-Medium.ttf"), b64("fonts/LAGOSans-Bold.ttf"), b64("logo-lago.png")]);
       const doc = window.makeProtocol(window.jspdf.jsPDF, {medium, bold}, {data: "data:image/png;base64," + logo, w: 600, h: 182},
-        {client: $("#p-client").value, phone: $("#p-phone").value, address: $("#p-addr").value, order: $("#p-order").value, place: placeTxt, email: $("#p-mail").value, contractor: $("#p-contr").value, hours: $("#p-hours").value, notes: $("#p-notes").value});
+        {client: $("#p-client").value, phone: $("#p-phone").value, address: joinAddr(), street: $("#p-street").value.trim(), city: $("#p-city").value.trim(), order: $("#p-order").value, place: placeTxt, email: $("#p-mail").value, contractor: $("#p-contr").value, hours: $("#p-hours").value, notes: $("#p-notes").value});
       const name = "Protokol o převzetí " + $("#p-order").value + " " + $("#p-client").value.replace(/[^\p{L}\d .-]/gu, "") + ".pdf";
       const blob = new Blob([doc.output("arraybuffer")], {type: "application/pdf"});
       if (dl) await dl.save({filename: name, data: blob});
