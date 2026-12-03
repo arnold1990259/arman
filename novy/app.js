@@ -74,7 +74,7 @@ async function load() {
   const t = today();
   // všechny dotazy najednou (dřív se část čekala jeden po druhém → pomalé načítání; AA 2.12.2026)
   const V = ved();
-  const [base, more, vd, topay, , fxr, pk, log] = await Promise.all([
+  const [base, more, vd, topay, pp, , fxr, pk, log] = await Promise.all([
     Promise.all([safe(rpc("app_suggestions"), []), safe(rpc("app_delivery"), []),
       safe(rpc("app_calendar", {p_from: iso(addD(t, -1)), p_to: iso(addD(t, 21))}), []),
       safe(rpc("app_order_pay"), {}), safe(rpc("app_order_montaze"), {}), safe(rpc("app_order_supplies"), {}),
@@ -84,7 +84,7 @@ async function load() {
     V ? Promise.all([safe(rpc("app_order_dm"), {}), safe(rpc("app_arch_rewards"), []),
       safe(sb.from("arch_reward_claims").select("*").order("received_at", {ascending: false}).limit(20).then(r => r.data), []),
       safe(rpc("app_social_posts"), []), safe(rpc("app_newsletters"), [])]) : Promise.resolve(null),
-    safe(rpc("app_lago_to_pay"), []),
+    safe(rpc("app_lago_to_pay"), []), safe(rpc("app_order_payplan"), {}),
     safe(zavLoad(), null),
     safe(sb.from("fx_rates").select("day,czk").eq("currency", "EUR").order("day", {ascending: false}).limit(1).then(r => r.data), []),
     safe(sb.from("client_orders").select("id,pickup,pickup_on,no_install").or("pickup.eq.true,no_install.eq.true").then(r => r.data), []),
@@ -93,7 +93,7 @@ async function load() {
   Object.assign(S.d, {sugg, deliv, cal, pay, mont, sup, ocSt, fa, files, pc, paidOn, ocMap});
   [S.d.mlink, S.d.odr, S.d.am, S.d.logi] = more;
   if (vd) { const [dm, arw, claims, some, nl] = vd; Object.assign(S.d, {dm, arw: Object.fromEntries((arw || []).map(r => [r.id, r])), claims, some, nl}); }
-  S.d.topay = topay;
+  S.d.topay = topay; S.d.pp = pp || {};
   S.d.fx = (fxr || [])[0] || null;
   const pm = Object.fromEntries((pk || []).map(r => [r.id, r])); S.d.orders.forEach(o => { o.pickup = !!(pm[o.id] && pm[o.id].pickup); o.no_install = !!(pm[o.id] && pm[o.id].no_install); o.pickup_on = pm[o.id] ? pm[o.id].pickup_on : null; });
   S.d.log = log;
@@ -105,6 +105,23 @@ const ORD = id => S.d.orders.find(o => o.id === id);
 // AA 1.12.2026: ziskovost zakázek nahraných do ARMANu do 08124 včetně je v pořádku – kontroluje se až od nových zakázek
 const CHECK_FROM = "08125";
 const checked = o => String(o.number || "") >= CHECK_FROM;
+/* ---------- platební plán: I. ZF / II. ZF / konečná faktura (AA 3.12.2026) ---------- */
+// výchozí 50/42/8: I. ZF při objednání, II. ZF před dodáním (upozornit 4 týdny před montáží), konečná FA po dodání; 100 = vše při objednání
+function payPlan(o) {
+  const r = (S.d.pp || {})[o.id]; if (!r) return null;
+  const inv = r.inv || [], zf = inv.filter(i => i.kind === "zalohova"), fa = inv.filter(i => i.kind === "faktura");
+  // faktura bez záloh = zaplaceno najednou (100 %), i když plán není ručně změněn
+  const plan = !zf.length && fa.length ? "100" : r.plan || "50/42/8", pct = plan.split("/").map(Number);
+  const n = pct.length, rows = pct.map((p, i) => ({p, name: n === 1 ? "Faktura" : i === n - 1 ? "Konečná faktura" : ["I.", "II.", "III.", "IV."][i] + " ZF", inv: null}));
+  if (n === 1) rows[0].inv = fa[0] || zf[0] || null;
+  else { zf.slice(0, n - 1).forEach((z, i) => rows[i].inv = z); rows[n - 1].inv = fa[fa.length - 1] || null; }
+  // celková cena (s DPH) odvozená z vystavené zálohy / faktury – jen orientačně
+  const k = rows.findIndex(x => x.inv && +x.inv.total && x.p); const base = k >= 0 ? +rows[k].inv.total * 100 / rows[k].p : null;
+  rows.forEach(x => { x.est = base ? Math.round(base * x.p / 100) : null; });
+  return {plan, pct, rows, base};
+}
+const nextDelivery = o => { const t = iso(today()); if (o.pickup) return o.pickup_on && o.pickup_on >= t ? o.pickup_on : null;
+  const m = ((S.d.mont || {})[o.id] || []).map(x => x.day).filter(x => x >= t).sort(); return m[0] || null; };
 function steps(o) {
   const d = S.d, id = o.id, fl = (d.files || {})[id] || [], oc = (d.ocSt || {})[id], pc = (d.pc || {})[id], sup = (d.sup || {})[id] || [],
         mt = ((d.mont || {})[id] || []).slice().sort((a, b) => a.day < b.day ? -1 : 1), fa = (d.fa || {})[id] || [], pay = (d.pay || {})[id];
@@ -134,6 +151,10 @@ function steps(o) {
   else S_.push({k: "mont", n: o.no_install ? "Doprava (bez montáže)" : "Montáž", st: next ? "ok" : last ? "ok" : o.no_delivery ? "na" : "warn", v: next ? dayLbl(next.day) + (mt.length > 1 ? " · celkem " + mt.length + " dní (" + cz(mt[0].day) + " – " + cz(mt[mt.length - 1].day) + ")" : "") : last ? "proběhla " + cz(last.day) + (mt.length > 1 ? " · " + mt.length + " dní" : "") : o.no_delivery ? "bez montáže" : o.no_install ? "termín dopravy není v kalendáři" : "není v kalendáři"});
   S_.push({k: "pod", n: "Podklady", st: pod.length ? "ok" : o.needs_podklady ? "bad" : "na", v: pod.length ? pod.length + "× nahráno" : o.needs_podklady ? "chybí" : "–"});
   S_.push({k: "fa", n: "Faktura", st: fa.length ? "ok" : "na", v: fa.length ? fa.map(f => (f.kind === "zalohova" ? "ZF " : "FA ") + f.number).join(", ") : "zatím není", files: fa});
+  { const P = payPlan(o); if (P && !/^\s*expo/i.test(o.client_label || "")) {
+    const st = P.rows.every(x => x.inv && x.inv.paid) ? "ok" : P.rows.some(x => x.inv && !x.inv.paid && x.inv.due_on && x.inv.due_on < tod) ? "bad" : P.rows.some(x => x.inv) ? "warn" : "na";
+    S_.push({k: "pp", n: "Platby " + P.plan + " %", st, t: "Kliknutím na „Platební plán“ změníte rozdělení plateb.",
+      v: P.rows.map(x => x.name + ": " + (x.inv ? (x.inv.paid ? "uhrazeno" + (x.inv.paid_on ? " " + cz(x.inv.paid_on) : "") : "vystaveno " + cz(x.inv.issued_on) + ", neuhrazeno") : "zatím ne" + (x.est ? " (≈ " + kc(x.est) + ")" : ""))).join(" · ")}); } }
   S_.push({k: "pay", n: "Úhrada", st: pay === "zaplaceno" ? "ok" : pay === "po_splatnosti" ? "bad" : "na",
            v: pay === "zaplaceno" ? "zaplaceno" + (((d.paidOn || {})[id] || []).length ? " " + d.paidOn[id].map(cz).join(", ") : "") : pay === "po_splatnosti" ? "po splatnosti" : "–"});
   if (ved()) {
@@ -190,6 +211,19 @@ function tasks() {
   out.push({k: "plan", urgent: true, h: "Naplánovat montáž / dopravu / vyzvednutí", items: plan.map(o => ({t: o.number + " " + (o.client_label || ""),
     s: (o.pickup ? "zákazník si vyzvedne ve skladu – domluvit termín" : o.no_install ? "potvrzeno z Itálie – naplánovat termín dopravy (bez montáže)" : "potvrzeno z Itálie – naplánovat termín montáže") + (o.loading_weeks ? " · nakládka " + o.loading_weeks : ""),
     tag: o.pickup ? ["info", "vyzvednutí"] : o.no_install ? ["info", "doprava"] : ["warn", "montáž"], go: "kz:" + o.id})), empty: "Všechny potvrzené zakázky mají termín."});
+  // zálohové faktury: I. ZF po objednání, II. ZF 4 týdny před montáží / dodáním (AA 3.12.2026)
+  { const lim = iso(addD(today(), 28)), old = iso(addD(today(), -45)), items = [];
+    run.filter(o => !/^\s*expo/i.test(o.client_label || "") && !o.no_delivery).forEach(o => { const P = payPlan(o); if (!P) return;
+      const i = P.rows.findIndex(x => !x.inv); if (i < 0 || i === P.rows.length - 1 && P.rows.length > 1) return;   // konečnou FA řeší „Po montáži“
+      const nd = nextDelivery(o), dl = (d.deliv || []).find(x => x.client_order_id === o.id), est = nd || (dl && dl.deadline_from);
+      if (i === 0) { if (!o.order_date || o.order_date < old) return;
+        items.push({t: o.number + " " + (o.client_label || ""), s: "objednáno " + cz(o.order_date) + " – vystavit " + (P.rows.length === 1 ? "fakturu (100 %)" : "I. ZF (" + P.rows[0].p + " %)"), tag: ["warn", "záloha"], go: "",
+          acts: '<button class="btn sm dark" data-zfreq="' + o.id + '">Podklad pro Martinu</button>'}); return; }
+      if (!est || est > lim) return;
+      items.push({t: o.number + " " + (o.client_label || ""), s: (nd ? (o.pickup ? "vyzvednutí " : o.no_install ? "doprava " : "montáž ") + cz(nd) : "montáž zatím není v kalendáři, dodání očekáváme od " + cz(est))
+        + " – vystavit " + P.rows[i].name + " (" + P.rows[i].p + " %" + (P.rows[i].est ? " ≈ " + kc(P.rows[i].est) : "") + ")", tag: [est <= iso(addD(today(), 14)) ? "bad" : "warn", P.rows[i].name], go: "",
+        acts: '<button class="btn sm dark" data-zfreq="' + o.id + '">Podklad pro Martinu</button>'}); });
+    out.push({k: "zf", urgent: items.length > 0, h: "Zálohové faktury k vystavení", items, empty: "Žádná záloha teď nečeká na vystavení."}); }
   // montáže v kalendáři, u kterých nejde jednoznačně poznat zakázku (AA 2.12.2026) – jednoznačné propojuje databáze sama
   out.push({k: "mlink", urgent: (d.mlink || []).length > 0, h: "Montáž v kalendáři – ke které zakázce?", items: (d.mlink || []).map(m => ({t: cz(m.day) + " · " + m.text,
     s: "„" + m.tok + "“ sedí na víc zakázek – vyberte, ke které montáž patří:", go: "",
@@ -324,7 +358,7 @@ function viewKarta(id) {
   const mt = ((d.mont || {})[id] || []).slice().sort((a, b) => a.day < b.day ? -1 : 1), sup = (d.sup || {})[id] || [], fl = (d.files || {})[id] || [];
   const fileLink = (bucket, f, label) => '<a href="#" data-open="' + esc(bucket + "|" + f.path) + '">' + esc(label || f.name || f.number || "PDF") + "</a>";
   return '<div class="card"><div class="kz-head"><div><h2>' + esc(o.number) + " · " + esc(clientDisp(o)) + '</h2><div class="sub">' + esc(o.spec || "") + (o.arch ? " · architekt " + esc(o.arch) : "") + "</div></div>"
-    + '<div style="display:flex;gap:6px;flex-wrap:wrap">' + (o.status === "hotovo" ? '<button class="btn" data-done="' + id + '" data-on="0">Vrátit mezi běžící</button>' : '<button class="btn dark" data-done="' + id + '" data-on="1">✓ Dokončeno – do hotových</button>') + (o.pickup || o.no_install ? '<button class="btn" data-mode="' + id + '" data-m="montaz">Změnit na montáž</button>' : "") + (o.no_install ? "" : '<button class="btn" data-mode="' + id + '" data-m="doprava">Jen doprava (bez montáže)</button>') + (o.pickup ? "" : '<button class="btn" data-pickup="' + id + '" data-on="1">Vyzvedne si zákazník</button>') + (o.pickup ? '<button class="btn" data-pickup="' + id + '" data-on="1">Termín vyzvednutí</button>' : "") + '<button class="btn" data-cstat="' + id + '">Stav pro klienta</button><button class="btn" data-go="v:costs:' + id + '">Náklady</button><button class="btn" data-go="v:proto:' + id + '">Předávací protokol</button><button class="btn" data-go="v:zakold:' + id + '">Upravit zakázku</button><button class="btn" data-go="v:zak">← Zakázky</button></div></div>'
+    + '<div style="display:flex;gap:6px;flex-wrap:wrap">' + (o.status === "hotovo" ? '<button class="btn" data-done="' + id + '" data-on="0">Vrátit mezi běžící</button>' : '<button class="btn dark" data-done="' + id + '" data-on="1">✓ Dokončeno – do hotových</button>') + (o.pickup || o.no_install ? '<button class="btn" data-mode="' + id + '" data-m="montaz">Změnit na montáž</button>' : "") + (o.no_install ? "" : '<button class="btn" data-mode="' + id + '" data-m="doprava">Jen doprava (bez montáže)</button>') + (o.pickup ? "" : '<button class="btn" data-pickup="' + id + '" data-on="1">Vyzvedne si zákazník</button>') + (o.pickup ? '<button class="btn" data-pickup="' + id + '" data-on="1">Termín vyzvednutí</button>' : "") + '<button class="btn" data-cstat="' + id + '">Stav pro klienta</button><button class="btn" data-pplan="' + id + '">Platební plán</button><button class="btn" data-go="v:costs:' + id + '">Náklady</button><button class="btn" data-go="v:proto:' + id + '">Předávací protokol</button><button class="btn" data-go="v:zakold:' + id + '">Upravit zakázku</button><button class="btn" data-go="v:zak">← Zakázky</button></div></div>'
     + '<div class="flow">' + st.map(s => '<div class="st ' + s.st + '"' + (s.t ? ' title="' + esc(s.t) + '"' : "") + '><div class="n">' + esc(s.n) + '</div><div class="v">' + esc(s.v) + "</div>"
       + (s.files && s.files.length ? '<div class="d files">' + s.files.map(f => fileLink(s.k === "fa" || f.bucket === "doklady" ? "doklady" : "zakazky", f, s.k === "fa" ? ((f.kind === "zalohova" ? "ZF " : "FA ") + f.number) : f.name)).join("") + "</div>" : "") + "</div>").join("") + "</div></div>"
     + '<div class="grid"><div class="card"><h2>Údaje</h2><dl class="kv">'
@@ -413,6 +447,29 @@ async function markPaid(oc) {
   toast("OC " + oc + " označena jako zaplacená " + cz(d) + "."); refresh();
 }
 async function unPaid(oc) { const {error} = await sb.from("lago_oc_payments").delete().eq("oc", oc); if (error) { toast("Nepovedlo se: " + error.message); return; } refresh(); }
+async function setPayPlan(id) {
+  const o = ORD(id), P = payPlan(o) || {plan: "50/42/8"};
+  const v = prompt("Platební plán zakázky " + o.number + " v procentech:\n50/42/8 = I. ZF při objednání, II. ZF před dodáním, konečná faktura po dodání (výchozí)\n100 = vše při objednání (skonto)\njinak např. 35/57/8", P.plan); if (v === null) return;
+  try { await rpc("app_set_payplan", {p_id: id, p_plan: v}); toast("Platební plán uložen."); refresh(); } catch (e) { toast("Nepovedlo se: " + e.message); }
+}
+function zfReqText(o) {
+  const P = payPlan(o), r = P.rows.find(x => !x.inv), nd = nextDelivery(o);
+  return "Dobrý den, Martino,\n\nprosím o vystavení " + (r ? r.name.replace("ZF", "zálohové faktury") : "faktury") + " k objednávce č. " + o.number + " (" + (o.client_label || "") + ").\n\n"
+    + "výše: " + (r ? r.p + " %" : "") + (r && r.est ? " = " + kc(r.est) + " vč. DPH (z celkové ceny " + kc(P.base) + ")" : " z celkové ceny vč. dopravy a montáže: [doplnit] Kč") + "\n"
+    + (nd ? "termín " + (o.pickup ? "vyzvednutí" : o.no_install ? "dopravy" : "montáže") + ": " + cz(nd) + "\n" : "")
+    + "splatnost: " + (x => x.getDate() + "." + (x.getMonth() + 1) + "." + x.getFullYear())(addD(today(), 7)) + "\n\nDěkuji Vám a s pozdravem";
+}
+function showZfReq(id) {
+  const o = ORD(id); if (!o) return;
+  $("#dlg-body").innerHTML = '<div class="dlg-h"><b>Podklad k záloze – ' + esc(o.number + " " + (o.client_label || "")) + '</b><button class="btn" id="dlg-x">Zavřít</button></div><div class="dlg-c" style="padding:16px 18px">'
+    + '<dl class="kv"><dt>Komu</dt><dd>martina@arnold.cz</dd><dt>Předmět</dt><dd>Objednávka č. ' + esc(o.number) + ' - zálohová faktura</dd></dl>'
+    + '<textarea id="zr-text" style="width:100%;min-height:220px;margin-top:10px;border:1px solid #d6d6d2;border-radius:10px;padding:12px;font:12pt Helvetica,Arial,sans-serif">' + esc(zfReqText(o)) + "</textarea>"
+    + '<div style="display:flex;gap:8px;margin-top:12px"><button class="btn dark" id="zr-open">Otevřít v poště</button></div>'
+    + '<p class="more">Upozornění zmizí samo, jakmile automat najde vystavenou zálohovou fakturu od Martiny. ARMAN nic neodesílá.</p></div>';
+  $("#dlg-x").onclick = () => $("#dlg").close();
+  $("#zr-open").onclick = () => { location.href = "mailto:martina@arnold.cz?subject=" + encodeURIComponent("Objednávka č. " + o.number + " - zálohová faktura") + "&body=" + encodeURIComponent($("#zr-text").value); };
+  $("#dlg").showModal();
+}
 async function setDone(id, on) {
   const o = ORD(id);
   try { await rpc("app_set_order_done", {p_id: id, p_done: on}); toast(on ? "Zakázka " + o.number + " je v hotových." : "Zakázka " + o.number + " je zpět mezi běžícími."); refresh(); } catch (e) { toast("Nepovedlo se: " + e.message); }
@@ -590,7 +647,7 @@ function invReqText(o) {
     + "FA údaje: " + (pr.client || o.client_label || "[doplnit]") + (pr.address ? ", " + pr.address : "") + "\n"
     + (dm ? "doprava a montáž: " + dm[1].trim() + "\n" : o.pickup ? "" : "doprava a montáž: [doplnit] Kč bez DPH\n")
     + "doplatek za zboží: [doplnit / není]\n"
-    + (fa.length ? "zálohy: " + fa.map(f => "ZF " + f.number).join(", ") + " – odečíst\n" : "")
+    + (fa.length ? "zálohy: " + fa.map(f => { const x = (((S.d.pp || {})[o.id] || {}).inv || []).find(i => i.number === f.number); return "ZF " + f.number + (x && +x.total ? " (" + kc(x.total) + (x.paid ? ", uhrazeno" : ", NEUHRAZENO") + ")" : ""); }).join(", ") + " – odečíst\n" : "")
     + "splatnost: " + (x => x.getDate() + "." + (x.getMonth() + 1) + "." + x.getFullYear())(addD(today(), 7)) + "\n\nDěkuji Vám a s pozdravem";
 }
 function showInvReq(id) {
@@ -728,6 +785,8 @@ document.addEventListener("click", async e => {
   const ml = e.target.closest("[data-mail]"); if (ml) { S.plaDay = ($("#pla-day") || {}).value || ""; showMail(); return; }
   const py = e.target.closest("[data-pay]"); if (py) { markPaid(py.dataset.pay); return; }
   const up = e.target.closest("[data-unpay]"); if (up) { unPaid(up.dataset.unpay); return; }
+  const ppl = e.target.closest("[data-pplan]"); if (ppl) { setPayPlan(ppl.dataset.pplan); return; }
+  const zr = e.target.closest("[data-zfreq]"); if (zr) { e.stopPropagation(); showZfReq(zr.dataset.zfreq); return; }
   const dn = e.target.closest("[data-done]"); if (dn) { setDone(dn.dataset.done, dn.dataset.on === "1"); return; }
   const mo = e.target.closest("[data-mode]"); if (mo) { setMode(mo.dataset.mode, mo.dataset.m); return; }
   const pu = e.target.closest("[data-pickup]"); if (pu) { setPickup(pu.dataset.pickup, pu.dataset.on === "1"); return; }
