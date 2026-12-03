@@ -371,7 +371,7 @@ function viewKarta(id) {
       + (s.source === "zbytek" && !s.delivered ? '<div class="a"><button class="btn sm" data-zbok="' + esc(s.id) + '">Dorazilo</button></div>' : "") + "</div>").join("") || '<div class="empty">Bez dodávek.</div>')
     + '<div style="margin-top:8px"><button class="btn sm" data-zbadd="' + esc(o.id) + '">Část nenaložena (zbytek)</button></div>'
       + (sup.length && sup.every(s => s.delivered) ? '<div class="more" style="color:var(--ok);font-weight:600">✓ vše na skladě</div>' : "") + "</div>"
-    + '<div class="card"><h2>Soubory <span class="cnt">' + fl.length + '</span></h2><div class="files">' + (fl.map(f => fileLink("zakazky", f, (f.kind === "objednavka" ? "objednávka: " : "") + f.name)).join("<br>") || '<span class="empty">Žádné.</span>') + "</div></div>"
+    + '<div class="card"><h2>Soubory <span class="cnt">' + fl.length + '</span></h2><div class="files">' + (fl.map(f => fileLink("zakazky", f, (f.kind === "objednavka" ? "objednávka: " : f.kind === "montaz" ? "montážní podklady: " : "") + f.name)).join("<br>") || '<span class="empty">Žádné.</span>') + "</div></div>"
     + (typeof zavKarta === "function" ? zavKarta(o) : "") + "</div>";
 }
 
