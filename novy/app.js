@@ -213,11 +213,11 @@ function tasks() {
     tag: o.pickup ? ["info", "vyzvednutí"] : o.no_install ? ["info", "doprava"] : ["warn", "montáž"], go: "kz:" + o.id})), empty: "Všechny potvrzené zakázky mají termín."});
   // zálohové faktury: I. ZF po objednání, II. ZF 4 týdny před montáží / dodáním (AA 3.12.2026)
   { const lim = iso(addD(today(), 28)), old = iso(addD(today(), -45)), items = [];
-    run.filter(o => !/^\s*expo/i.test(o.client_label || "") && !o.no_delivery).forEach(o => { const P = payPlan(o); if (!P) return;
+    run.filter(o => !/^\s*expo/i.test(o.client_label || "") && !o.no_delivery).forEach(o => { const P = payPlan(o); if (!P || ((S.d.pp || {})[o.id] || {}).paid_manual) return;
       const i = P.rows.findIndex(x => !x.inv); if (i < 0 || i === P.rows.length - 1 && P.rows.length > 1) return;   // konečnou FA řeší „Po montáži“
       const nd = nextDelivery(o), dl = (d.deliv || []).find(x => x.client_order_id === o.id), est = nd || (dl && dl.deadline_from);
-      if (i === 0) { if (!o.order_date || o.order_date < old) return;
-        items.push({t: o.number + " " + (o.client_label || ""), s: "objednáno " + cz(o.order_date) + " – vystavit " + (P.rows.length === 1 ? "fakturu (100 %)" : "I. ZF (" + P.rows[0].p + " %)"), tag: ["warn", "záloha"], go: "",
+      if (i === 0) { if (!(o.order_date && o.order_date >= old) && !(est && est <= lim)) return;
+        items.push({t: o.number + " " + (o.client_label || ""), s: (nd ? (o.pickup ? "vyzvednutí " : o.no_install ? "doprava " : "montáž ") + cz(nd) + " a v ARMANu není žádná faktura" : "objednáno " + cz(o.order_date)) + " – vystavit " + (P.rows.length === 1 ? "fakturu (100 %)" : "I. ZF (" + P.rows[0].p + " %)"), tag: ["warn", "záloha"], go: "",
           acts: '<button class="btn sm dark" data-zfreq="' + o.id + '">Podklad pro Martinu</button>'}); return; }
       if (!est || est > lim) return;
       items.push({t: o.number + " " + (o.client_label || ""), s: (nd ? (o.pickup ? "vyzvednutí " : o.no_install ? "doprava " : "montáž ") + cz(nd) : "montáž zatím není v kalendáři, dodání očekáváme od " + cz(est))
