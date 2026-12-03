@@ -149,7 +149,7 @@ function steps(o) {
            v: !sup.length ? "bez dodávek" : missSup.length ? "chybí " + missSup.length + " z " + sup.length + ": " + missSup.slice(0, 4).map(supLbl).join(", ") + (missSup.length > 4 ? "…" : "") : "vše na skladě (" + sup.length + ")"});
   if (o.pickup) S_.push({k: "mont", n: "Vyzvednutí zákazníkem", st: o.pickup_on ? "ok" : "warn", v: o.pickup_on ? dayLbl(o.pickup_on) + " ve skladu" : "domluvit termín vyzvednutí"});
   else S_.push({k: "mont", n: o.no_install ? "Doprava (bez montáže)" : "Montáž", st: next ? "ok" : last ? "ok" : o.no_delivery ? "na" : "warn", v: next ? dayLbl(next.day) + (mt.length > 1 ? " · celkem " + mt.length + " dní (" + cz(mt[0].day) + " – " + cz(mt[mt.length - 1].day) + ")" : "") : last ? "proběhla " + cz(last.day) + (mt.length > 1 ? " · " + mt.length + " dní" : "") : o.no_delivery ? "bez montáže" : o.no_install ? "termín dopravy není v kalendáři" : "není v kalendáři"});
-  S_.push({k: "pod", n: "Podklady", st: pod.length ? "ok" : o.needs_podklady ? "bad" : "na", v: pod.length ? pod.length + "× nahráno" : o.needs_podklady ? "chybí" : "–"});
+  S_.push({k: "pod", n: "Podklady", st: pod.length ? "ok" : o.needs_podklady ? "bad" : "na", v: pod.length ? pod.length + "× nahráno" : o.needs_podklady ? "chybí" : "–", files: pod});
   S_.push({k: "fa", n: "Faktura", st: fa.length ? "ok" : "na", v: fa.length ? fa.map(f => (f.kind === "zalohova" ? "ZF " : "FA ") + f.number).join(", ") : "zatím není", files: fa});
   { const P = payPlan(o); if (P && !/^\s*expo/i.test(o.client_label || "")) {
     const st = P.rows.every(x => x.inv && x.inv.paid) ? "ok" : P.rows.some(x => x.inv && !x.inv.paid && x.inv.due_on && x.inv.due_on < tod) ? "bad" : P.rows.some(x => x.inv) ? "warn" : "na";
