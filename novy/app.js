@@ -87,7 +87,7 @@ async function load() {
     safe(rpc("app_lago_to_pay"), []),
     safe(zavLoad(), null),
     safe(sb.from("fx_rates").select("day,czk").eq("currency", "EUR").order("day", {ascending: false}).limit(1).then(r => r.data), []),
-    safe(sb.from("client_orders").select("id,pickup,pickup_on").eq("pickup", true).then(r => r.data), []),
+    safe(sb.from("client_orders").select("id,pickup,pickup_on,no_install").or("pickup.eq.true,no_install.eq.true").then(r => r.data), []),
     safe(sb.from("automat_log").select("step,at,error").in("step", ["prijem", "naklady", "odmeny_kontrola"]).order("at", {ascending: false}).limit(1).then(r => r.data), [])]);
   const [sugg, deliv, cal, pay, mont, sup, ocSt, fa, files, pc, paidOn, ocMap] = base;
   Object.assign(S.d, {sugg, deliv, cal, pay, mont, sup, ocSt, fa, files, pc, paidOn, ocMap});
@@ -95,7 +95,7 @@ async function load() {
   if (vd) { const [dm, arw, claims, some, nl] = vd; Object.assign(S.d, {dm, arw: Object.fromEntries((arw || []).map(r => [r.id, r])), claims, some, nl}); }
   S.d.topay = topay;
   S.d.fx = (fxr || [])[0] || null;
-  const pm = Object.fromEntries((pk || []).map(r => [r.id, r])); S.d.orders.forEach(o => { o.pickup = !!(pm[o.id]); o.pickup_on = pm[o.id] ? pm[o.id].pickup_on : null; });
+  const pm = Object.fromEntries((pk || []).map(r => [r.id, r])); S.d.orders.forEach(o => { o.pickup = !!(pm[o.id] && pm[o.id].pickup); o.no_install = !!(pm[o.id] && pm[o.id].no_install); o.pickup_on = pm[o.id] ? pm[o.id].pickup_on : null; });
   S.d.log = log;
   S.loadedAt = new Date();
 }
@@ -131,7 +131,7 @@ function steps(o) {
   S_.push({k: "sklad", n: "Sklad", st: !sup.length ? "na" : missSup.length ? (next && daysTo(next.day) <= 14 ? "bad" : "warn") : "ok",
            v: !sup.length ? "bez dodávek" : missSup.length ? "chybí " + missSup.length + " z " + sup.length + ": " + missSup.slice(0, 4).map(supLbl).join(", ") + (missSup.length > 4 ? "…" : "") : "vše na skladě (" + sup.length + ")"});
   if (o.pickup) S_.push({k: "mont", n: "Vyzvednutí zákazníkem", st: o.pickup_on ? "ok" : "warn", v: o.pickup_on ? dayLbl(o.pickup_on) + " ve skladu" : "domluvit termín vyzvednutí"});
-  else S_.push({k: "mont", n: "Montáž", st: next ? "ok" : last ? "ok" : o.no_delivery ? "na" : "warn", v: next ? dayLbl(next.day) + (mt.length > 1 ? " · celkem " + mt.length + " dní (" + cz(mt[0].day) + " – " + cz(mt[mt.length - 1].day) + ")" : "") : last ? "proběhla " + cz(last.day) + (mt.length > 1 ? " · " + mt.length + " dní" : "") : o.no_delivery ? "bez montáže" : "není v kalendáři"});
+  else S_.push({k: "mont", n: o.no_install ? "Doprava (bez montáže)" : "Montáž", st: next ? "ok" : last ? "ok" : o.no_delivery ? "na" : "warn", v: next ? dayLbl(next.day) + (mt.length > 1 ? " · celkem " + mt.length + " dní (" + cz(mt[0].day) + " – " + cz(mt[mt.length - 1].day) + ")" : "") : last ? "proběhla " + cz(last.day) + (mt.length > 1 ? " · " + mt.length + " dní" : "") : o.no_delivery ? "bez montáže" : o.no_install ? "termín dopravy není v kalendáři" : "není v kalendáři"});
   S_.push({k: "pod", n: "Podklady", st: pod.length ? "ok" : o.needs_podklady ? "bad" : "na", v: pod.length ? pod.length + "× nahráno" : o.needs_podklady ? "chybí" : "–"});
   S_.push({k: "fa", n: "Faktura", st: fa.length ? "ok" : "na", v: fa.length ? fa.map(f => (f.kind === "zalohova" ? "ZF " : "FA ") + f.number).join(", ") : "zatím není", files: fa});
   S_.push({k: "pay", n: "Úhrada", st: pay === "zaplaceno" ? "ok" : pay === "po_splatnosti" ? "bad" : "na",
@@ -187,9 +187,9 @@ function tasks() {
   const conf = new Set((d.topay || []).filter(r => r.order_id && (r.paid_on || /carico|spedibilit/.test(r.status_desc || ""))).map(r => r.order_id));
   const plan = run.filter(o => conf.has(o.id) && !o.no_delivery && !/^\s*expo/i.test(o.client_label || "")).filter(o => o.pickup ? !o.pickup_on : !((d.mont || {})[o.id] || []).some(m => m.day >= t))
     .filter(o => !((d.mont || {})[o.id] || []).length || o.pickup);
-  out.push({k: "plan", urgent: true, h: "Naplánovat montáž / domluvit vyzvednutí", items: plan.map(o => ({t: o.number + " " + (o.client_label || ""),
-    s: (o.pickup ? "zákazník si vyzvedne ve skladu – domluvit termín" : "potvrzeno z Itálie – naplánovat termín montáže") + (o.loading_weeks ? " · nakládka " + o.loading_weeks : ""),
-    tag: o.pickup ? ["info", "vyzvednutí"] : ["warn", "montáž"], go: "kz:" + o.id})), empty: "Všechny potvrzené zakázky mají termín."});
+  out.push({k: "plan", urgent: true, h: "Naplánovat montáž / dopravu / vyzvednutí", items: plan.map(o => ({t: o.number + " " + (o.client_label || ""),
+    s: (o.pickup ? "zákazník si vyzvedne ve skladu – domluvit termín" : o.no_install ? "potvrzeno z Itálie – naplánovat termín dopravy (bez montáže)" : "potvrzeno z Itálie – naplánovat termín montáže") + (o.loading_weeks ? " · nakládka " + o.loading_weeks : ""),
+    tag: o.pickup ? ["info", "vyzvednutí"] : o.no_install ? ["info", "doprava"] : ["warn", "montáž"], go: "kz:" + o.id})), empty: "Všechny potvrzené zakázky mají termín."});
   // montáže v kalendáři, u kterých nejde jednoznačně poznat zakázku (AA 2.12.2026) – jednoznačné propojuje databáze sama
   out.push({k: "mlink", urgent: (d.mlink || []).length > 0, h: "Montáž v kalendáři – ke které zakázce?", items: (d.mlink || []).map(m => ({t: cz(m.day) + " · " + m.text,
     s: "„" + m.tok + "“ sedí na víc zakázek – vyberte, ke které montáž patří:", go: "",
@@ -202,7 +202,7 @@ function tasks() {
         return {o, done: pr && (!done || pr > done) ? pr : done}; })
       .filter(x => x.done && x.done < t && x.done >= lim && !req[x.o.id] && !((d.fa || {})[x.o.id] || []).some(f => f.kind === "faktura" && (f.issued_on || "") >= x.done));
     out.push({k: "fak", urgent: inv.length > 0, h: "Po montáži – podklad k faktuře pro Martinu", items: inv.map(x => ({t: x.o.number + " " + (x.o.client_label || ""),
-      s: (x.o.pickup ? "vyzvednuto " : "montáž hotová ") + cz(x.done) + " – připravte podklad k vyúčtování", tag: ["warn", "faktura"], go: "", acts: '<button class="btn sm dark" data-invreq="' + x.o.id + '">Připravit podklad</button>'})),
+      s: (x.o.pickup ? "vyzvednuto " : x.o.no_install ? "doručeno " : "montáž hotová ") + cz(x.done) + " – připravte podklad k vyúčtování", tag: ["warn", "faktura"], go: "", acts: '<button class="btn sm dark" data-invreq="' + x.o.id + '">Připravit podklad</button>'})),
       empty: "Po montážích nic nečeká na vyúčtování."}); }
   { const zt = typeof zavTasks === "function" ? zavTasks() : null; if (zt) out.push(zt); }
   // potvrzenky a ceny
@@ -324,7 +324,7 @@ function viewKarta(id) {
   const mt = ((d.mont || {})[id] || []).slice().sort((a, b) => a.day < b.day ? -1 : 1), sup = (d.sup || {})[id] || [], fl = (d.files || {})[id] || [];
   const fileLink = (bucket, f, label) => '<a href="#" data-open="' + esc(bucket + "|" + f.path) + '">' + esc(label || f.name || f.number || "PDF") + "</a>";
   return '<div class="card"><div class="kz-head"><div><h2>' + esc(o.number) + " · " + esc(clientDisp(o)) + '</h2><div class="sub">' + esc(o.spec || "") + (o.arch ? " · architekt " + esc(o.arch) : "") + "</div></div>"
-    + '<div style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn" data-pickup="' + id + '" data-on="' + (o.pickup ? "0" : "1") + '">' + (o.pickup ? "Změnit na montáž" : "Vyzvedne si zákazník") + '</button>' + (o.pickup ? '<button class="btn" data-pickup="' + id + '" data-on="1">Termín vyzvednutí</button>' : "") + '<button class="btn" data-cstat="' + id + '">Stav pro klienta</button><button class="btn" data-go="v:costs:' + id + '">Náklady</button><button class="btn" data-go="v:proto:' + id + '">Předávací protokol</button><button class="btn" data-go="v:zakold:' + id + '">Upravit zakázku</button><button class="btn" data-go="v:zak">← Zakázky</button></div></div>'
+    + '<div style="display:flex;gap:6px;flex-wrap:wrap">' + (o.pickup || o.no_install ? '<button class="btn" data-mode="' + id + '" data-m="montaz">Změnit na montáž</button>' : "") + (o.no_install ? "" : '<button class="btn" data-mode="' + id + '" data-m="doprava">Jen doprava (bez montáže)</button>') + (o.pickup ? "" : '<button class="btn" data-pickup="' + id + '" data-on="1">Vyzvedne si zákazník</button>') + (o.pickup ? '<button class="btn" data-pickup="' + id + '" data-on="1">Termín vyzvednutí</button>' : "") + '<button class="btn" data-cstat="' + id + '">Stav pro klienta</button><button class="btn" data-go="v:costs:' + id + '">Náklady</button><button class="btn" data-go="v:proto:' + id + '">Předávací protokol</button><button class="btn" data-go="v:zakold:' + id + '">Upravit zakázku</button><button class="btn" data-go="v:zak">← Zakázky</button></div></div>'
     + '<div class="flow">' + st.map(s => '<div class="st ' + s.st + '"' + (s.t ? ' title="' + esc(s.t) + '"' : "") + '><div class="n">' + esc(s.n) + '</div><div class="v">' + esc(s.v) + "</div>"
       + (s.files && s.files.length ? '<div class="d files">' + s.files.map(f => fileLink(s.k === "fa" || f.bucket === "doklady" ? "doklady" : "zakazky", f, s.k === "fa" ? ((f.kind === "zalohova" ? "ZF " : "FA ") + f.number) : f.name)).join("") + "</div>" : "") + "</div>").join("") + "</div></div>"
     + '<div class="grid"><div class="card"><h2>Údaje</h2><dl class="kv">'
@@ -413,6 +413,9 @@ async function markPaid(oc) {
   toast("OC " + oc + " označena jako zaplacená " + cz(d) + "."); refresh();
 }
 async function unPaid(oc) { const {error} = await sb.from("lago_oc_payments").delete().eq("oc", oc); if (error) { toast("Nepovedlo se: " + error.message); return; } refresh(); }
+async function setMode(id, m) {
+  try { await rpc("app_set_mode", {p_id: id, p_mode: m, p_on: null}); toast(m === "doprava" ? "Zakázka: jen doprava, bez montáže." : "Zakázka: montáž u klienta."); refresh(); } catch (e) { toast("Nepovedlo se: " + e.message); }
+}
 async function setPickup(id, on) {
   const o = ORD(id); let d = null;
   if (on) { d = prompt("Termín vyzvednutí ve skladu (RRRR-MM-DD), nebo nechte prázdné, pokud ještě není domluvený:", o.pickup_on || ""); if (d === null) return;
@@ -579,7 +582,7 @@ function invReqText(o) {
   const dm = n.match(/doprav\S*\s*(?:\/|\+|a)?\s*montá\S*\s*([\d][\d.\s]*,-?\s*Kč[^,;]*)/iu);
   const fa = ((S.d.fa || {})[o.id] || []).filter(f => f.kind === "zalohova");
   const mt = ((S.d.mont || {})[o.id] || []).map(x => x.day).sort(), last = o.pickup ? o.pickup_on : mt[mt.length - 1];
-  return "Dobrý den, Martino,\n\nprosím o vystavení faktury k objednávce č. " + o.number + (o.pickup ? " (vyzvednuto " : " (montáž hotová ") + (last ? cz(last) : "") + ").\n\n"
+  return "Dobrý den, Martino,\n\nprosím o vystavení faktury k objednávce č. " + o.number + (o.pickup ? " (vyzvednuto " : o.no_install ? " (doručeno " : " (montáž hotová ") + (last ? cz(last) : "") + ").\n\n"
     + "FA údaje: " + (pr.client || o.client_label || "[doplnit]") + (pr.address ? ", " + pr.address : "") + "\n"
     + (dm ? "doprava a montáž: " + dm[1].trim() + "\n" : o.pickup ? "" : "doprava a montáž: [doplnit] Kč bez DPH\n")
     + "doplatek za zboží: [doplnit / není]\n"
@@ -622,8 +625,8 @@ function clientStatus(o) {
   else if (o.loading_weeks) L.push("- výroba v LAGO probíhá, nakládka v Itálii je plánovaná na týden " + o.loading_weeks);
   else L.push("- objednávka je zadaná ve výrobě LAGO, termín nakládky Vám upřesníme");
   if (o.pickup) L.push(o.pickup_on ? "- vyzvednutí ve skladu: " + full(o.pickup_on) : "- termín vyzvednutí ve skladu s Vámi domluvíme, jakmile bude zboží na skladě");
-  else if (next) L.push("- montáž: " + full(next) + (mt.length > 1 ? " (" + mt.filter(x => x >= tod).length + " dny)" : ""));
-  else if (!o.no_delivery) L.push("- termín dopravy a montáže Vám navrhneme, jakmile bude zboží na skladě");
+  else if (next) L.push((o.no_install ? "- doprava: " : "- montáž: ") + full(next) + (mt.length > 1 ? " (" + mt.filter(x => x >= tod).length + " dny)" : ""));
+  else if (!o.no_delivery) L.push(o.no_install ? "- termín dopravy Vám navrhneme, jakmile bude zboží na skladě" : "- termín dopravy a montáže Vám navrhneme, jakmile bude zboží na skladě");
   const text = hi + "\n\nposíláme Vám aktuální stav Vaší objednávky č. " + o.number + ":\n\n" + L.join("\n") + "\n\nV případě dotazů jsme Vám k dispozici.";
   const mail = ((o.client_contact || "").match(/[\w.+-]+@[\w-]+(\.[\w-]+)+/) || [""])[0];
   return {to: mail, subject: "Stav Vaší objednávky č. " + o.number + " – LAGO showhouse Praha", text};
@@ -721,6 +724,7 @@ document.addEventListener("click", async e => {
   const ml = e.target.closest("[data-mail]"); if (ml) { S.plaDay = ($("#pla-day") || {}).value || ""; showMail(); return; }
   const py = e.target.closest("[data-pay]"); if (py) { markPaid(py.dataset.pay); return; }
   const up = e.target.closest("[data-unpay]"); if (up) { unPaid(up.dataset.unpay); return; }
+  const mo = e.target.closest("[data-mode]"); if (mo) { setMode(mo.dataset.mode, mo.dataset.m); return; }
   const pu = e.target.closest("[data-pickup]"); if (pu) { setPickup(pu.dataset.pickup, pu.dataset.on === "1"); return; }
   const f = e.target.closest("[data-zf]"); if (f) { S.zf = f.dataset.zf; render(); return; }
 });
