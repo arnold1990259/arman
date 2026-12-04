@@ -352,6 +352,32 @@ function viewZak() {
 }
 
 /* ---------- Karta zakázky ---------- */
+/* ---------- ekonomika zakázky – jen vedení (data vrací DB jen roli vedeni; AA 4.12.2026) ---------- */
+let profitLoading = false;
+function ekoKarta(o) {
+  if (S.d.profit === undefined) {
+    if (!profitLoading) { profitLoading = true; rpc("app_profit").then(pr => { S.d.profit = Array.isArray(pr) ? pr : null; }).catch(() => { S.d.profit = null; }).finally(() => { profitLoading = false; render(); }); }
+    return '<div class="card"><h2>Ekonomika zakázky</h2><div class="empty">Načítám…</div></div>';
+  }
+  const z = (S.d.profit || []).find(x => x.id === o.id);
+  if (!z) return '<div class="card"><h2>Ekonomika zakázky</h2><div class="empty">Zatím bez údajů (chybí tržba i nákup).</div></div>';
+  const n = v => v === null || v === undefined || v === "" ? null : +v;
+  const K = v => n(v) === null ? "–" : kc(n(v));
+  const vyp = z.source === "vyprodej";
+  const rows = [
+    ["Prodejní cena (bez DPH)", K(z.trzba) + (n(z.sleva) || n(z.skonto) ? " · po slevě a skontu " + K(z.trzba_po) : "")],
+    n(z.sleva) ? ["Sleva", K(z.sleva)] : null,
+    n(z.skonto) ? ["Skonto", K(z.skonto)] : null,
+    ["Nákupní cena", vyp ? "nákupní cena kusu ze showhouse (výprodej)" : n(z.nakup_czk) !== null ? K(z.nakup_czk) + (n(z.nakup_eur) ? " (" + n(z.nakup_eur).toLocaleString("cs-CZ", {maximumFractionDigits: 2}) + " EUR × " + z.kurz + ")" : "") + (z.nakup_src ? " · " + ({potvrzenka: "z potvrzenky LAGO", portal: "z portálu LAGO", prehled: "z přehledu Numbers", rucne: "ručně"}[z.nakup_src] || z.nakup_src) : "") : "–"],
+    ["Odměna" + (z.odmena_kdo ? " " + z.odmena_kdo : ""), n(z.odmena) !== null ? K(z.odmena) : (z.odmena_kdo ? "0 Kč" : "–")],
+    ["Provize ext. architekta" + (z.provize_kdo ? " (" + z.provize_kdo + ")" : ""), n(z.provize) !== null ? K(z.provize) : "–"],
+    ["Zisk ze zboží", '<b>' + K(z.zisk) + "</b>" + (z.pct !== null && z.pct !== undefined ? " · ziskovost <b>" + String(z.pct).replace(".", ",") + " %</b>" : "") + (z.jen_zisk ? " (zisk převzatý z přehledu)" : "")],
+    (n(z.dm_trzba) !== null || n(z.dm_naklad) !== null) ? ["Doprava a montáž", "příjem " + K(z.dm_trzba) + " · náklady " + K(z.dm_naklad) + (n(z.zisk_dm) !== null ? " · výsledek " + K(z.zisk_dm) : "")] : null,
+    n(z.ostatni) ? ["Ostatní náklady", K(z.ostatni)] : null,
+    (z.chybi || []).length ? ["Chybí", z.chybi.join(", ")] : null].filter(Boolean);
+  return '<div class="card"><h2>Ekonomika zakázky <span class="tag mut" title="Vidí jen vedení">jen vedení</span></h2><dl class="kv">'
+    + rows.map(([k, v]) => "<dt>" + esc(k) + "</dt><dd>" + (/<b>/.test(v) ? v : esc(v)) + "</dd>").join("") + "</dl></div>";
+}
 function viewKarta(id) {
   const o = ORD(id); if (!o) return '<div class="card">Zakázka nenalezena.</div>';
   const st = steps(o), d = S.d;
@@ -361,6 +387,7 @@ function viewKarta(id) {
     + '<div style="display:flex;gap:6px;flex-wrap:wrap">' + (o.status === "hotovo" ? '<button class="btn" data-done="' + id + '" data-on="0">Vrátit mezi běžící</button>' : '<button class="btn dark" data-done="' + id + '" data-on="1">✓ Dokončeno – do hotových</button>') + (o.pickup || o.no_install ? '<button class="btn" data-mode="' + id + '" data-m="montaz">Změnit na montáž</button>' : "") + (o.no_install ? "" : '<button class="btn" data-mode="' + id + '" data-m="doprava">Jen doprava (bez montáže)</button>') + (o.pickup ? "" : '<button class="btn" data-pickup="' + id + '" data-on="1">Vyzvedne si zákazník</button>') + (o.pickup ? '<button class="btn" data-pickup="' + id + '" data-on="1">Termín vyzvednutí</button>' : "") + '<button class="btn" data-cstat="' + id + '">Stav pro klienta</button><button class="btn" data-pplan="' + id + '">Platební plán</button><button class="btn" data-go="v:costs:' + id + '">Náklady</button><button class="btn" data-go="v:proto:' + id + '">Předávací protokol</button><button class="btn" data-go="v:zakold:' + id + '">Upravit zakázku</button><button class="btn" data-go="v:zak">← Zakázky</button></div></div>'
     + '<div class="flow">' + st.map(s => '<div class="st ' + s.st + '"' + (s.t ? ' title="' + esc(s.t) + '"' : "") + '><div class="n">' + esc(s.n) + '</div><div class="v">' + esc(s.v) + "</div>"
       + (s.files && s.files.length ? '<div class="d files">' + s.files.map(f => fileLink(s.k === "fa" || f.bucket === "doklady" ? "doklady" : "zakazky", f, s.k === "fa" ? ((f.kind === "zalohova" ? "ZF " : "FA ") + f.number) : f.name)).join("") + "</div>" : "") + "</div>").join("") + "</div></div>"
+    + (ved() ? ekoKarta(o) : "")
     + '<div class="grid"><div class="card"><h2>Údaje</h2><dl class="kv">'
     + [["Objednáno", o.order_date ? odLbl(o) + (o.order_date_src === "odhad" ? " (odhad podle čísla zakázky)" : "") : null], ["Kontakt", o.client_contact], ["Poznámka", o.notes], ["Nakládka", o.loading_weeks], ["Balení", o.packages_note], ["Potvrzenky LAGO", null], ["Období", o.sheet_period]]
       .filter(([, v]) => v).map(([k, v]) => "<dt>" + esc(k) + "</dt><dd>" + (k === "Kontakt" ? linkify(v) : esc(v)) + "</dd>").join("")
