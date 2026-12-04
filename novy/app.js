@@ -18,6 +18,17 @@ async function rpc(fn, args = {}) { const {data, error} = await sb.rpc(fn, args)
 const safe = async (p, dflt) => { try { const r = await p; return r ?? dflt; } catch (e) { return dflt; } };
 function toast(t) { const m = $("#toast"); m.textContent = t; m.style.display = "block"; clearTimeout(toast.t); toast.t = setTimeout(() => m.style.display = "none", 3200); }
 
+const APP_V = ((document.currentScript && document.currentScript.src.match(/[?&]v=(\d+)/)) || [])[1];
+// nová verze ARMANu: mobil / aplikace na ploše drží starou stránku v mezipaměti → zkontrolovat a načíst znovu (AA 4.12.2026)
+async function checkNewVersion() {
+  try {
+    const t = await (await fetch("index.html?_=" + Date.now(), {cache: "no-store"})).text();
+    const v = (t.match(/app\.js\?v=(\d+)/) || [])[1];
+    if (APP_V && v && v !== APP_V && sessionStorage.getItem("arman_reload") !== v) { sessionStorage.setItem("arman_reload", v); location.replace(location.pathname + "?v=" + v + location.hash); }
+  } catch (_) {}
+}
+checkNewVersion();
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") checkNewVersion(); });
 const BUILD = 39;   // zvýšit při změně původního ARMANu (obejde mezipaměť prohlížeče)
 const S = {view: "den", q: "", zf: "bezi", d: {}, me: null};
 const ved = () => S.me && S.me.role === "vedeni";
