@@ -178,7 +178,7 @@ const uid = v => /^[0-9a-f-]{36}$/.test(v || "") ? "'" + v + "'" : "null";
 
 const SB_URL = "https://bjkfjuuauqnmlckrpafq.supabase.co", SB_KEY = "sb_publishable_FsjA3JW-rq1FtqTmP_p5dg_pms82w8G";
 let sb = null;
-const T = {p_number: "text", p_id: "uuid", p_order: "uuid", p_inv: "uuid", v: "jsonb", p_rows: "jsonb", p_amount: "numeric", p_ok: "bool", p_status: "text"};
+const T = {p_unit: "text", p_category: "text", p_number: "text", p_id: "uuid", p_order: "uuid", p_inv: "uuid", v: "jsonb", p_rows: "jsonb", p_amount: "numeric", p_ok: "bool", p_status: "text"};
 async function rpc(fn, args = {}) {
   if (sb) { const {data, error} = await sb.rpc(fn, args); if (error) throw new Error(error.message); return data; }
   const a = Object.entries(args).map(([k, x]) => k + " => " + (x == null ? "null" : T[k] === "jsonb" ? lit(JSON.stringify(x)) + "::jsonb" : T[k] === "uuid" ? uid(x) + "::uuid" : T[k] === "numeric" ? num(x) : T[k] === "bool" ? (x ? "true" : "false") : lit(x) + "::text")).join(", ");
@@ -203,13 +203,14 @@ async function load() {
     // vše najednou – dřív 12 dotazů po sobě, předávací protokol / úpravy zakázky se otevíraly pomalu (AA 2.12.2026)
     const S0 = (p, d) => p.then(x => x, () => d);
     const ved = !sb || (d.me && d.me.role === "vedeni");
-    const [sugg, dl, show, dod, terms, fak, zis, arw, pro, some, nl] = await Promise.all([
+    const [sugg, dl, show, dod, terms, fak, zis, arw, pro, some, nl, rez] = await Promise.all([
       S0(rpc("app_suggestions"), []), S0(rpc("app_delivery"), []), S0(rpc("app_showroom"), []), S0(rpc("app_partners"), []), S0(rpc("app_terms"), []),
       S0(rpc("app_invoices"), null),
       ved ? S0(rpc("app_profit"), null) : null, ved ? S0(rpc("app_arch_rewards"), []) : null, ved ? S0(rpc("app_sales_overview"), null) : null,
-      ved ? S0(rpc("app_social_posts"), null) : null, ved ? S0(rpc("app_newsletters"), null) : null]);
+      ved ? S0(rpc("app_social_posts"), null) : null, ved ? S0(rpc("app_newsletters"), null) : null,
+      ved ? S0(rpc("app_overhead"), []) : null]);
     state.sugg = sugg || []; state.dl = Object.fromEntries((dl || []).map(x => [x.client_order_id, x])); state.show = show || [];
-    state.dod = dod || []; state.terms = terms || []; state.fak = fak;
+    state.dod = dod || []; state.terms = terms || []; state.fak = fak; state.rez = rez || [];
     state.zis = ved ? zis : null; state.arw = ved ? Object.fromEntries((arw || []).map(r => [r.id, r])) : {}; state.pro = ved ? pro : null;
     state.some = ved ? (some || []) : null; state.nl = ved ? (nl || []) : null;
     $("#fresh").textContent = "Načteno " + new Date().toLocaleTimeString("cs-CZ", {hour: "2-digit", minute: "2-digit"}) + " přímo z databáze systému. Změny se ukládají okamžitě.";
@@ -695,13 +696,23 @@ function editSome(id) {
   $("#dlg").showModal();
 }
 
+// režie = náklady, které nepatří k zakázkám (marketing, opravy, služby…) – po měsících a střediscích, jen vedení (AA 6.12.2026)
+const CATZ = {montaz: "montáž", doprava: "doprava", sklad: "sklad", ubytovani: "ubytování", material: "materiál", sluzby: "služby", marketing: "marketing", opravy: "opravy", odmeny: "odměny", ostatni: "ostatní"};
+function renderRezie() {
+  const r = state.rez || []; if (!r.length) return "";
+  const g = {};
+  r.forEach(x => { const m = (x.issued_on || "").slice(0, 7) || "bez data"; (g[m] = g[m] || {})[x.unit] = ((g[m] || {})[x.unit] || 0) + (+x.base_czk || 0); });
+  return '<h3 style="margin:26px 0 8px">Režie – nepatří k zakázkám</h3>'
+    + Object.keys(g).sort().reverse().map(m => '<div class="sub" style="margin:4px 0">' + esc(m) + ": " + Object.entries(g[m]).map(([u, v]) => esc(u) + " " + esc(kc(v))).join(" · ") + "</div>").join("")
+    + r.map(x => '<div class="row"><div><div class="nm">' + esc(x.supplier || "") + " " + esc(x.number || "") + '</div><div class="sub">' + (x.issued_on ? esc(cz(x.issued_on)) + " · " : "") + esc(CATZ[x.category] || x.category || "") + '</div></div><div></div><div><span class="chip">' + esc(x.unit) + '</span></div><div class="amt">' + esc(kc(x.base_czk)) + ' <span class="sub">bez DPH</span></div></div>').join("");
+}
 function renderInv() {
-  if (!state.inv.length) return '<div class="empty">Žádné faktury k rozdělení. Faktury od montérů, skladu a dopravců, které přijdou na servis@ nebo doklady@, se tu objeví samy.</div>';
+  if (!state.inv.length) return '<div class="empty">Žádné faktury k rozdělení. Faktury od montérů, skladu a dopravců, které přijdou na servis@ nebo doklady@, se tu objeví samy.</div>' + renderRezie();
   return state.inv.map(i => {
     const rows = typeof i.rows === "string" ? JSON.parse(i.rows) : (i.rows || []);
     const prob = (i.checks && i.checks.problemy) || [];
     return '<div class="row" tabindex="0" data-inv="' + esc(i.id) + '"><div><div class="nm">' + esc(i.supplier || "neznámý dodavatel") + " " + esc(i.number || "") + '</div><div class="sub">' + esc(i.filename || "") + (i.issued_on ? " · " + esc(cz(i.issued_on)) : "") + '</div></div><div class="c2 sub">' + (rows.length ? rows.map(r => esc(r.number) + " " + esc(kc(r.amount))).join(", ") : "bez návrhu") + (prob.length ? '<div class="due late inv-prob" title="' + esc(prob.join("; ")) + '">' + esc(prob.join("; ")) + "</div>" : "") + '</div><div class="c3"><span class="chip">' + esc(Object.fromEntries(CATS)[i.category] || "") + '</span></div><div class="c4 num">' + esc(kc(i.base_czk)) + '</div><div class="sub">bez DPH</div></div>';
-  }).join("");
+  }).join("") + renderRezie();
 }
 
 async function editOrder(id) {
@@ -819,7 +830,7 @@ function editInv(id) {
           return fld("Zakázka č." + (o ? " – " + esc(o.client_label || "") : ""), '<input data-k="' + k + '" data-f="number" value="' + esc(r.number) + '">' + (p && (p.kg || p.m3) ? '<span class="sub">' + esc(p.kg + " kg, " + p.m3 + " m³") + "</span>" : ""))
             + fld("Podíl %", '<input data-k="' + k + '" data-f="pct" type="number" step="0.01" value="' + esc(r.pct) + '">'); }).join("")
       + '<p class="full" id="isum"></p>'
-      + '<div class="acts"><button type="button" class="btn" id="x">Zavřít</button><button type="button" class="btn" id="none">Není náklad</button><button type="button" class="btn" id="bykg">Podle váhy</button><button type="button" class="btn" id="bym3">Podle objemu</button><button type="button" class="btn" id="eq">Rovným dílem</button><button type="button" class="btn" id="more">Další zakázka</button><button type="button" class="btn dark" id="ok">Potvrdit rozdělení</button></div>';
+      + '<div class="acts"><button type="button" class="btn" id="x">Zavřít</button><button type="button" class="btn" id="none">Není náklad</button><select id="unit" title="Středisko režie" style="height:38px;border-radius:10px;border:1px solid #d6d6d2;padding:0 8px"><option>LAGO</option><option>AIR-LUX</option><option>AIR VILLA</option><option>Ostatní</option></select><button type="button" class="btn" id="rez" title="Marketing, opravy, služby… – nepatří k žádné zakázce">Režie – nepatří k zakázce</button><button type="button" class="btn" id="bykg">Podle váhy</button><button type="button" class="btn" id="bym3">Podle objemu</button><button type="button" class="btn" id="eq">Rovným dílem</button><button type="button" class="btn" id="more">Další zakázka</button><button type="button" class="btn dark" id="ok">Potvrdit rozdělení</button></div>';
     const upd = () => { const {out, totP} = amounts(); $("#isum").innerHTML = rows.map((r, k) => esc(r.number || "?") + ": " + esc(kc(out[k] / 100))).join(" · ") + "<br>" + (Math.abs(totP - 100) < 0.005 ? "Celkem 100 % = " + esc(kc(base / 100)) : '<span class="due late">Součet podílů je ' + esc(totP.toFixed(2)) + " % – musí být 100 %</span>"); };
     $("#ed").oninput = e => { const k = e.target.dataset.k; if (k == null) return; rows[k][e.target.dataset.f] = e.target.value; upd(); };
     $("#ed").onchange = e => { if (e.target.dataset.f === "number") draw(); };
@@ -829,6 +840,7 @@ function editInv(id) {
     $("#eq").onclick = () => { let acc = 0; rows.forEach((r, k) => { r.pct = k < rows.length - 1 ? Math.round(10000 / rows.length) / 100 : Math.round((100 - acc) * 100) / 100; acc += r.pct; }); draw(); };
     $("#bykg").onclick = () => setBy("kg");
     $("#bym3").onclick = () => setBy("m3");
+    $("#rez").onclick = async () => { const u = $("#unit").value; try { await rpc("app_invoice_overhead", {p_inv: id, p_unit: u, p_category: ""}); $("#dlg").close(); msg("Zařazeno do režie " + u + "."); await load(); } catch (e) { msg("Nepovedlo se: " + (e.message || e)); } };
     $("#none").onclick = async () => { try { await rpc("app_invoice_not_cost", {p_inv: id}); $("#dlg").close(); msg("Označeno – není náklad."); await load(); } catch (e) { msg("Nepovedlo se: " + (e.message || e)); } };
     $("#ok").onclick = async () => {
       const {out, totP} = amounts();
