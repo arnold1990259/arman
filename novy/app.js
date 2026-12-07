@@ -173,12 +173,12 @@ function steps(o) {
     if (dm && (+dm.rev || +dm.cost || +dm.costn)) { const b = (+dm.rev) - (+dm.cost) - (+dm.costn);
       S_.push({k: "dm", n: "Doprava a montáž", st: !checked(o) ? "na" : +dm.costn ? "warn" : !(+dm.rev) || !(+dm.cost) ? "warn" : b >= 0 ? "ok" : "bad", v: "příjem " + kc(dm.rev) + " · náklady " + kc(+dm.cost + +dm.costn) + (+dm.costn ? " (část návrh)" : "")}); }
     const r = (d.arw || {})[id];
-    // odměna VGJ/HM = X % LAGO / X % ostatní sortiment z prodejní ceny (po slevě, skontu a provizi); provize X % z ceníku zvlášť (AA 2.12.2026)
-    const prov = r && r.provize != null && r.provize_kdo && !/vizualiz|doprav/i.test(r.provize_kdo) ? +r.provize : 0;
-    if (r) S_.push({k: "odm", n: "Odměna " + (r.kdo || ""), st: r.has_fa ? "ok" : "na",
-      v: r.has_fa ? kc(Math.round(Math.max(0, (+r.lago || 0) - prov) * SAZBA + (+r.dopl || 0) * SAZBA)) : "čeká na fakturu",
-      t: r.has_fa ? "5 % z LAGO " + kc(Math.max(0, (+r.lago || 0) - prov)) + ((+r.dopl || 0) ? " + 4 % z ostatního sortimentu " + kc(r.dopl) : "") + " (prodejní cena po slevě, skontu" + (prov ? " a provizi" : "") + ")" : ""});
-    if (prov) S_.push({k: "prov", n: "Provize " + r.provize_kdo, st: "ok", v: kc(prov), t: "provize X % z ceníkové ceny za přivedení klienta – vede se zvlášť od odměny"});
+    // odměna a provize: výpočet i sazby jen ze serveru (app_arch_rewards, jen vedení) – revize 7.12.2026
+    const prov = r && +r.prov_eff ? +r.prov_eff : 0, pct = x => String(+x).replace(".", ",") + " %";
+    if (r) S_.push({k: "odm", n: "Odměna " + (r.kdo || ""), st: r.has_fa && r.odmena != null ? "ok" : "na",
+      v: r.has_fa && r.odmena != null ? kc(r.odmena) : r.chyba || "čeká na fakturu",
+      t: r.has_fa && r.odmena != null ? pct(r.sazba_lago_pct) + " z LAGO " + kc(r.zaklad_lago) + ((+r.dopl || 0) ? " + " + pct(r.sazba_dopl_pct) + " z ostatního sortimentu " + kc(r.dopl) : "") + " (prodejní cena po slevě, skontu" + (prov ? " a provizi" : "") + ")" : ""});
+    if (prov) S_.push({k: "prov", n: "Provize " + r.provize_kdo, st: "ok", v: kc(prov), t: "provize " + (r.sazba_prov_pct != null ? pct(r.sazba_prov_pct) + " " : "") + "z ceníkové ceny za přivedení klienta – vede se zvlášť od odměny"});
   }
   return S_;
 }

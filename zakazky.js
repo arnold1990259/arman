@@ -251,7 +251,7 @@
   window.newOrder = () => editZak(null);
 
   const css = document.createElement("style");
-  // kontrola nákupních cen LAGO z potvrzenek (jen vedení): MOC XX,XX % / developer XX,XX % / projekt XX,XX % / EXPO XX,XX % (vč. skonta)
+  // kontrola nákupních cen LAGO z potvrzenek (jen vedení) – sazby jen na serveru (order_price_check)
   const PCT = {moc: "maloobchod", developer: "developer", projekt: "projekt", expo: "EXPO"};
   function pcChip(o) {
     if (String(o.number || "") < "08125") return "";   // AA 1.12.2026: starší zakázky se nekontrolují
