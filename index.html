@@ -669,12 +669,12 @@ function editNl(id) {
 }
 function editSome(id) {
   const p = (state.some || []).find(x => x.id === id) || {brand: (state.sof || {}).b || "LAGO", channels: ["fb", "ig"], post_type: "post", status: "navrh"};
-  const ch = c => '<label class="chk"><input type="checkbox" id="s-' + c + '"' + ((p.channels || []).includes(c) ? " checked" : "") + "> " + (c === "fb" ? "Facebook" : "Instagram") + "</label>";
+  const ch = c => '<label class="chk"><input type="checkbox" id="s-' + c + '"' + ((p.channels || []).includes(c) ? " checked" : "") + "> " + ({fb: "Facebook", ig: "Instagram", li: "LinkedIn", pin: "Pinterest", tt: "TikTok", yt: "YouTube"}[c] || c) + "</label>";
   $("#ed").innerHTML = "<h2>" + (p.id ? esc(p.title) : "Nový příspěvek") + "</h2>"
     + (p.id ? '<div class="full sub">' + esc(soWhen(p.publish_at)) + (p.media_folder ? " · složka: " + driveLink(p.media_folder) : "") + (p.link_url ? ' · odkaz: <a href="' + esc(p.link_url) + '" target="_blank" rel="noopener">' + esc(p.link_url) + "</a>" : "") + '</div><div class="full sost-q">' + Object.entries(SOST).map(([k, n]) => '<button type="button" class="btn' + (p.status === k ? " dark" : "") + '" data-qst="' + k + '">' + esc(n) + "</button>").join("") + "</div>" : "")
     + fld("Značka", '<select id="s-brand">' + opt([...new Set([...SOBRANDS, p.brand])].map(b => [b, b]), p.brand) + "</select>") + fld("Účet", inp("s-acc", p.account))
     + fld("Název", inp("s-title", p.title), true)
-    + fld("Kanály", '<div class="chks">' + ch("fb") + ch("ig") + "</div>") + fld("Typ", '<select id="s-type">' + opt(Object.entries(SOTYPE), p.post_type) + "</select>")
+    + fld("Kanály", '<div class="chks">' + ["fb", "ig", "li", "pin", "tt", "yt"].map(ch).join("") + "</div>") + fld("Typ", '<select id="s-type">' + opt(Object.entries(SOTYPE), p.post_type) + "</select>")
     + fld("Zveřejnit", inp("s-at", soLocal(p.publish_at), "datetime-local")) + fld("Stav", '<select id="s-st">' + opt(Object.entries(SOST), p.status) + "</select>")
     + fld("Popisek", '<textarea id="s-cap" rows="8">' + esc(p.caption || "") + "</textarea>", true)
     + fld("Složka s fotkami (Disk – cesta nebo odkaz)", inp("s-fol", p.media_folder), true) + fld("Počet fotek / videí", inp("s-cnt", p.media_count, "number"))
@@ -687,7 +687,7 @@ function editSome(id) {
   });
   $("#save").onclick = async () => {
     const title = $("#s-title").value.trim(); if (!title) { msg("Vyplňte název příspěvku."); return; }
-    const channels = ["fb", "ig"].filter(c => $("#s-" + c).checked); if (!channels.length) { msg("Vyberte aspoň jeden kanál."); return; }
+    const channels = ["fb", "ig", "li", "pin", "tt", "yt"].filter(c => $("#s-" + c).checked); if (!channels.length) { msg("Vyberte aspoň jeden kanál."); return; }
     const at = $("#s-at").value;
     const v = {brand: $("#s-brand").value, account: $("#s-acc").value, title, channels, post_type: $("#s-type").value, publish_at: at ? new Date(at).toISOString() : "", status: $("#s-st").value,
       caption: $("#s-cap").value, media_folder: $("#s-fol").value, media_count: $("#s-cnt").value, link_url: $("#s-link").value, collab: $("#s-col").value, meta_post_id: $("#s-meta").value, note: $("#s-note").value};
