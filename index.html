@@ -301,6 +301,16 @@ function renderSugg() {
   if (!ls.length) return out + '<div class="empty">Žádné návrhy ke schválení.</div>';
   for (const [kind, k] of Object.entries(SG)) {
     const g = ls.filter(s => s.kind === kind); if (!g.length) continue;
+    // montáže stejné zakázky = jeden návrh s jedním tlačítkem (revize 7.12.2026, E5)
+    if (kind === "montaz_zakazka") {
+      const by = {}; g.forEach(s => { const n = (s.payload || {}).number || "?"; (by[n] = by[n] || []).push(s); });
+      out += '<div class="sgh">' + esc(k.h) + " (" + Object.keys(by).length + ")</div>" + Object.entries(by).map(([n, arr]) => {
+        const dd = arr.map(s => (String(s.title).match(/(\d{2})\. (\d{2})\./) || []).slice(1).join(".")).filter(Boolean).sort((a, b) => a.split(".").reverse().join("") < b.split(".").reverse().join("") ? -1 : 1);
+        const ids = arr.map(s => s.id).join(",");
+        return '<div class="sg"><span><span class="chip ai">návrh systému</span></span><h3>Montáž ' + esc(dd.length > 1 ? dd[0] + ". – " + dd[dd.length - 1] + "." : (dd[0] || "") + ".") + " → zakázka " + esc(n) + (arr.length > 1 ? " (" + arr.length + (arr.length < 5 ? " dny)" : " dní)") : "") + '</h3><div class="why">' + esc(arr[0].reason || "") + '</div><div class="f">'
+          + '<button class="btn dark" data-okall="' + esc(ids) + '">' + esc(k.ok) + (arr.length > 1 ? " (všech " + arr.length + ")" : "") + '</button><button class="btn" data-noall="' + esc(ids) + '">Zamítnout</button></div></div>'; }).join("");
+      continue;
+    }
     out += '<div class="sgh">' + esc(k.h) + " (" + g.length + ")</div>" + g.map(s => '<div class="sg" data-sg="' + esc(s.id) + '"><span><span class="chip ai">návrh systému</span></span><h3>' + esc(s.title) + '</h3><div class="why">' + esc(s.reason || "") + '</div><div class="f">'
       + k.f.map(([n, lab, t]) => "<label>" + esc(lab) + '<input data-k="' + n + '" type="' + t + '" value="' + esc((s.payload || {})[n] ?? "") + '"></label>').join("")
       + '<button class="btn dark" data-ok="' + esc(s.id) + '">' + esc(k.ok) + '</button><button class="btn" data-no="' + esc(s.id) + '">Zamítnout</button></div></div>').join("");
@@ -906,6 +916,13 @@ $("#list").onclick = async e => {
   const zy = e.target.closest("[data-zy]"); if (zy) { state.zf = {...(state.zf || {}), y: zy.dataset.zy, m: null}; render(); return; }
   const zi = e.target.closest("[data-zinc]"); if (zi) { state.zf = {...(state.zf || {}), inc: !(state.zf || {}).inc}; render(); return; }
   const zr = e.target.closest("[data-zis]"); if (zr) { editZis(zr.dataset.zis); return; }
+  const oka = e.target.closest("[data-okall]"), noa = e.target.closest("[data-noall]");
+  if (oka || noa) {
+    const ids = (oka || noa).dataset[oka ? "okall" : "noall"].split(",").filter(Boolean); let n = 0;
+    try { for (const id of ids) { await rpc("app_decide_suggestion", {p_id: id, p_ok: !!oka, v: null}); n++; } msg((oka ? "Schváleno: " : "Zamítnuto: ") + n + "×"); }
+    catch (x) { msg("Nepovedlo se (hotovo " + n + " z " + ids.length + "): " + (x.message || x)); }
+    await load(); return;
+  }
   const ok = e.target.closest("[data-ok]"), no = e.target.closest("[data-no]");
   if (ok || no) {
     const id = (ok || no).dataset[ok ? "ok" : "no"], s = state.sugg.find(x => x.id === id), card = (ok || no).closest("[data-sg]");

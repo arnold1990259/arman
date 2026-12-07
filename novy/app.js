@@ -29,7 +29,7 @@ async function checkNewVersion() {
 }
 checkNewVersion();
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") checkNewVersion(); });
-const BUILD = 44;   // zvýšit při změně původního ARMANu (obejde mezipaměť prohlížeče)
+const BUILD = 45;   // zvýšit při změně původního ARMANu (obejde mezipaměť prohlížeče)
 const S = {view: "den", q: "", zf: "bezi", d: {}, me: null};
 const ved = () => S.me && S.me.role === "vedeni";
 
@@ -99,7 +99,7 @@ async function load() {
     safe(zavLoad(), null),
     safe(sb.from("fx_rates").select("day,czk").eq("currency", "EUR").order("day", {ascending: false}).limit(1).then(r => r.data), []),
     safe(sb.from("client_orders").select("id,pickup,pickup_on,no_install").or("pickup.eq.true,no_install.eq.true").then(r => r.data), []),
-    safe(sb.from("automat_log").select("step,at,error").in("step", ["prijem", "naklady", "odmeny_kontrola"]).order("at", {ascending: false}).limit(1).then(r => r.data), [])]);
+    safe(sb.from("automat_log").select("step,at,error").like("step", "krok_%").gte("at", new Date(Date.now() - 3 * 864e5).toISOString()).order("at", {ascending: false}).limit(300).then(r => r.data), [])]);
   const [sugg, deliv, cal, pay, mont, sup, ocSt, fa, files, pc, paidOn, ocMap] = base;
   Object.assign(S.d, {sugg, deliv, cal, pay, mont, sup, ocSt, fa, files, pc, paidOn, ocMap});
   [S.d.mlink, S.d.odr, S.d.am, S.d.logi] = more;
@@ -193,6 +193,16 @@ function tasks() {
   const run = d.orders.filter(o => o.status !== "hotovo");
   // kalendář: dnes a příštích 7 dní
   const cal = (d.cal || []).filter(r => r.day >= t && r.day <= wk && r.kind !== "rezervace").sort((a, b) => a.day < b.day ? -1 : 1);
+  // hlídání automatu (revize 7.12.2026, E4): poslední běh každého kroku; chyba nebo dlouho bez běhu = červeně (jen vedení vidí log)
+  { const last = {}; (d.log || []).forEach(r => { if (!last[r.step]) last[r.step] = r; });
+    const okAt = {}; (d.log || []).forEach(r => { if (!r.error && !okAt[r.step]) okAt[r.step] = r.at; });
+    const now = new Date(), wd = now.getDay() >= 1 && now.getDay() <= 5, h = now.getHours(), lim = (wd ? 4 : 7) * 36e5;
+    const items = Object.keys(last).sort().map(k => { const r = last[k], nm = k.replace(/^krok_/, "");
+      if (r.error) return {t: "Krok „" + nm + "“ selhal", s: new Date(r.at).toLocaleString("cs-CZ", {day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit"}) + " · " + String(r.error).split("\n").filter(Boolean).pop().slice(0, 160), tag: ["bad", "chyba"], go: ""};
+      const t = okAt[k] ? new Date(okAt[k]) : null;
+      if (h >= 8 && h <= 20 && t && now - t > lim) return {t: "Krok „" + nm + "“ dlouho neběžel", s: "naposled " + t.toLocaleString("cs-CZ", {day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit"}), tag: ["warn", "neběží"], go: ""};
+      return null; }).filter(Boolean);
+    if (ved()) out.push({k: "auto", urgent: items.length > 0, h: "Automat – kroky s chybou nebo bez běhu", items, empty: (d.log || []).length ? "Všechny kroky automatu běží bez chyby." : "Zatím bez záznamu kroků (zapisují se od 7. 12. 2026)."}); }
   // každý e-mail logistiky LAGO (posledních 5 dní) a co z něj ARMAN vyčetl – pojistka, aby výjimka nezapadla (AA 2.12.2026)
   out.push({k: "logi", urgent: (d.logi || []).some(m => /^(NEJASNÉ|CHYBA)/.test(m.note || "")), h: "E-maily z logistiky LAGO (5 dní)",
     items: (d.logi || []).map(m => ({t: (m.subject || "").replace(/^(re|fw|fwd):\s*/i, ""), s: cz(m.at.slice(0, 10)) + " " + m.at.slice(11, 16) + " · " + ((m.note || "").replace(/^logistika: /, "") || "bez textu"),
@@ -286,7 +296,7 @@ function viewDen() {
       + (i.btn ? '<div class="a"><button class="btn sm" data-go="' + esc(i.go) + '">' + esc(i.btn) + "</button></div>" : "")
       + (i.acts ? '<div class="a" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">' + i.acts + "</div>" : "") + "</div>").join("") + (s.items.length > 12 ? '<div class="more">… a dalších ' + (s.items.length - 12) + "</div>" : "")
       : '<div class="empty">✓ ' + esc(s.empty) + "</div>") + "</div>";
-  const lg = (S.d.log || [])[0];
+  const lg = (S.d.log || []).find(r => !r.error);
   return '<div class="kpis">' + kp + "</div>" + '<div class="grid">' + ts.map(card).join("") + "</div>"
     + '<p class="more">Načteno ' + S.loadedAt.toLocaleTimeString("cs-CZ", {hour: "2-digit", minute: "2-digit"}) + (lg ? " · automat naposled " + new Date(lg.at).toLocaleString("cs-CZ", {day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit"}) : "") + "</p>";
 }
