@@ -29,7 +29,7 @@ async function checkNewVersion() {
 }
 checkNewVersion();
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") checkNewVersion(); });
-const BUILD = 42;   // zvýšit při změně původního ARMANu (obejde mezipaměť prohlížeče)
+const BUILD = 43;   // zvýšit při změně původního ARMANu (obejde mezipaměť prohlížeče)
 const S = {view: "den", q: "", zf: "bezi", d: {}, me: null};
 const ved = () => S.me && S.me.role === "vedeni";
 
@@ -94,7 +94,7 @@ async function load() {
     Promise.all([safe(rpc("app_montaz_suggestions"), []), safe(rpc("app_order_drafts"), {}), safe(rpc("app_after_montaz"), {}), safe(rpc("app_logistics_mails"), [])]),
     V ? Promise.all([safe(rpc("app_order_dm"), {}), safe(rpc("app_arch_rewards"), []),
       safe(sb.from("arch_reward_claims").select("*").order("received_at", {ascending: false}).limit(20).then(r => r.data), []),
-      safe(rpc("app_social_posts"), []), safe(rpc("app_newsletters"), [])]) : Promise.resolve(null),
+      safe(rpc("app_social_posts"), []), safe(rpc("app_newsletters"), []), safe(rpc("app_marketing_plan"), [])]) : Promise.resolve(null),
     safe(rpc("app_lago_to_pay"), []), safe(rpc("app_order_payplan"), {}),
     safe(zavLoad(), null),
     safe(sb.from("fx_rates").select("day,czk").eq("currency", "EUR").order("day", {ascending: false}).limit(1).then(r => r.data), []),
@@ -103,7 +103,7 @@ async function load() {
   const [sugg, deliv, cal, pay, mont, sup, ocSt, fa, files, pc, paidOn, ocMap] = base;
   Object.assign(S.d, {sugg, deliv, cal, pay, mont, sup, ocSt, fa, files, pc, paidOn, ocMap});
   [S.d.mlink, S.d.odr, S.d.am, S.d.logi] = more;
-  if (vd) { const [dm, arw, claims, some, nl] = vd; Object.assign(S.d, {dm, arw: Object.fromEntries((arw || []).map(r => [r.id, r])), claims, some, nl}); }
+  if (vd) { const [dm, arw, claims, some, nl, mplan] = vd; Object.assign(S.d, {dm, arw: Object.fromEntries((arw || []).map(r => [r.id, r])), claims, some, nl, mplan}); }
   S.d.topay = topay; S.d.pp = pp || {};
   S.d.fx = (fxr || [])[0] || null;
   const pm = Object.fromEntries((pk || []).map(r => [r.id, r])); S.d.orders.forEach(o => { o.pickup = !!(pm[o.id] && pm[o.id].pickup); o.no_install = !!(pm[o.id] && pm[o.id].no_install); o.pickup_on = pm[o.id] ? pm[o.id].pickup_on : null; });
@@ -525,12 +525,27 @@ async function setPickup(id, on) {
 /* ---------- Marketing LAGO (AA 1.12.2026): týdny, co je potřeba vyřešit, detail ---------- */
 const MK = {SOST: {navrh: "návrh", schvaleno: "schváleno", naplanovano: "naplánováno", zverejneno: "zveřejněno", zruseno: "zrušeno"},
   NLST: {planovano: "plánováno", koncept: "koncept", ke_schvaleni: "ke schválení", schvaleno: "schváleno", odeslano: "odesláno", zruseno: "zrušeno", odlozeno: "odloženo"},
-  TYPE: {post: "příspěvek", carousel: "carousel", story: "story", reel: "reel", nl: "newsletter"}};
+  TYPE: {post: "příspěvek", carousel: "carousel", story: "story", reel: "reel", nl: "newsletter"},
+  CH: {fb: "FB", ig: "IG", li: "LinkedIn", pin: "Pinterest", tt: "TikTok", yt: "YouTube"},
+  MON: ["leden", "únor", "březen", "duben", "květen", "červen", "červenec", "srpen", "září", "říjen", "listopad", "prosinec"],
+  AREA: {akce: "Akce", "natáčení": "Natáčení", "sítě": "Sociální sítě", newsletter: "Newsletter", "kampaň": "Kampaň", PR: "PR"}};
+/* AA 7.12.2026: roční plán – hrubě na celý rok (tabulka marketing_plan), aktuální měsíc rozbalený */
+function mkYear() {
+  const rows = S.d.mplan || []; if (!rows.length) return "";
+  const t0 = today(), years = [...new Set(rows.map(r => r.year))].sort();
+  return years.map(y => '<div class="card"><h2>Roční plán ' + y + ' <span class="more" style="padding:0">hrubý plán – konkrétní termíny jsou v plánu po týdnech níže</span></h2>'
+    + Array.from({length: 12}, (_, i) => i + 1).map(m => {
+      const its = rows.filter(r => r.year === y && r.month === m); if (!its.length) return "";
+      const cur = y === t0.getFullYear() && m === t0.getMonth() + 1, nxt = (y === t0.getFullYear() && m === t0.getMonth() + 2) || (y === t0.getFullYear() + 1 && m === 1 && t0.getMonth() === 11);
+      return "<details" + (cur || nxt ? " open" : "") + ' style="border-top:1px solid #e7e7e3;padding:8px 0"><summary style="cursor:pointer;font-weight:600">' + MK.MON[m - 1] + " " + y + "</summary>"
+        + its.map(r => '<div class="item"><div class="t"><span class="tag ' + (r.brand === "LAGO" ? "ok" : "info") + '">' + esc(r.brand) + "</span> <b>" + esc(MK.AREA[r.area] || r.area) + ":</b> " + esc(r.title) + "</div>" + (r.detail ? '<div class="s">' + esc(r.detail) + "</div>" : "") + "</div>").join("") + "</details>";
+    }).join("") + "</div>").join("");
+}
 const mkDone = x => ["zverejneno", "odeslano"].includes(x.status), mkDead = x => ["zruseno", "odlozeno"].includes(x.status);
 const mkReady = x => ["schvaleno", "naplanovano"].includes(x.status);
 function mkItems() {
   const so = (S.d.some || []).filter(p => /lago/i.test(p.brand || "")).map(p => ({k: "so", id: p.id, at: p.publish_at, title: p.title || "bez názvu", status: p.status, st: MK.SOST[p.status] || p.status,
-    t: p.post_type || "post", ch: (p.channels || []).map(c => c.toUpperCase()).join(" + "), text: p.caption || "", folder: p.media_folder, link: p.link_url, note: p.note, n: p.media_count}));
+    t: p.post_type || "post", ch: (p.channels || []).map(c => MK.CH[c] || c.toUpperCase()).join(" + "), text: p.caption || "", folder: p.media_folder, link: p.link_url, note: p.note, n: p.media_count}));
   const nl = (S.d.nl || []).filter(n => /lago/i.test(n.brand || "")).map(n => ({k: "nl", id: n.id, at: n.send_date ? n.send_date + "T" + (n.send_time ? String(n.send_time).padStart(5, "0") : "09:00") + ":00" : null, timed: !!n.send_time,
     title: (n.number ? "#" + n.number + " " : "") + (n.title || n.subject || "bez názvu"), status: n.status, st: MK.NLST[n.status] || n.status, t: "nl", ch: "E-MAIL", text: n.subject ? "Předmět: " + n.subject : (n.preheader || ""), note: n.note}));
   return [...so, ...nl];
@@ -568,6 +583,7 @@ function viewMkt() {
     + '<span style="flex:1"></span><button class="btn" data-go="v:mko">Nový příspěvek / newsletter</button></div>'
     + '<div class="kpis"><div class="kpi"><b>' + wk.length + '</b><span>tento týden ven</span></div><div class="kpi ' + (todo.length ? "bad" : "ok") + '"><b>' + todo.length + '</b><span>potřebuje vyřešit</span></div>'
     + '<div class="kpi ok"><b>' + recent.length + '</b><span>zveřejněno / odesláno za 30 dní</span></div></div>'
+    + mkYear()
     + '<div class="card"><h2>Plán po týdnech – nejnovější nahoře</h2><div class="mkleg"><span class="mkp mk-nl">newsletter</span><span class="mkp mk-post">příspěvek / carousel</span><span class="mkp mk-story">story</span><span class="mkp mk-reel">reel</span><span class="more" style="padding:0">přeškrtnuté = hotovo · červený rámeček = potřebuje vyřešit</span></div>' + grid + "</div>"
     + '<div class="grid"><div class="card"><h2>Potřebuje vyřešit <span class="cnt">' + todo.length + "</span></h2>" + (todo.map(li).join("") || '<div class="empty">✓ Vše připravené.</div>') + "</div>"
     + '<div class="card"><h2>Naposledy ven <span class="cnt">' + recent.length + "</span></h2>" + (recent.slice(0, 12).map(li).join("") || '<div class="empty">Za posledních 30 dní nic.</div>') + "</div></div>";
