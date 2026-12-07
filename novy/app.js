@@ -44,7 +44,7 @@ const MENU = [
   ["nav", "Návrhy ke schválení", "Provoz", false, "nav"], ["dod", "Dodavatelé", "Provoz", false, "dod"],
   ["sold", "Co jsme prodali", "Obchod"], ["lea", "Rozpracované případy", "Obchod", false, "leads"], ["zap", "Zápůjčky", "Obchod", false, "loans"], ["hot", "Hotové zakázky", "Obchod", false, "real"],
   ["sho", "Showhouse – ceník", "Showhouse", false, "show"], ["vyp", "Výprodej", "Showhouse", false, "vyp"], ["vyb", "Vybavení", "Showhouse", false, "vyb"],
-  ["fak", "Vydané faktury a úhrady", "Finance", false, "fak"], ["zis", "Ziskovost a odměny", "Finance", true, "zis"], ["pro", "Výsledky", "Finance", true, "pro"],
+  ["fak", "Vydané faktury a úhrady", "Finance", false, "fak"], ["zis", "Ziskovost a odměny", "Finance", true, "zis"], ["pro", "Výsledky", "Finance", true, "pro"], ["rea", "Kontrola realizací", "Finance", true],
   ["mkt", "Marketing LAGO", "Marketing", true], ["mko", "Marketing – plný editor", "Marketing", true, "some"],
   ["alx", "Newslettery a sociální sítě", "AIR-LUX", true, "some", "airlux"],
   ["avz", "Zájemci AV I / AV III", "AIR VILLA", true, "avz", "airvilla"],
@@ -622,6 +622,30 @@ function mkDetail(key) {
 /* ---------- Co jsme prodali (AA 1.12.2026): kdy, komu a kolik kterých produktů – hotové i ve výrobě ---------- */
 const fold = t => String(t || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
 function soldYear(r) { return r.d ? r.d.slice(0, 4) : (String(r.p || "").match(/20\d\d/g) || []).pop() || ""; }
+// Kontrola realizací (AA 7.12.2026): náklady montáž/doprava/sklad/ubytování proti příjmům za D+M; jen LAGO, měsíc podle data faktury
+function viewRea() {
+  const y = S.reaY || new Date().getFullYear();
+  if (!S.d.rea || S.d.rea.year !== y) { if (!S.reaLoading) { S.reaLoading = true; rpc("app_realizace_kontrola", {p_year: y}).then(r => { S.d.rea = r || {year: y}; S.reaLoading = false; if (S.view === "rea") render(); }).catch(e => { S.reaLoading = false; toast("Načtení kontroly se nepovedlo: " + e.message); }); }
+    return '<div class="card">Načítám kontrolu realizací…</div>'; }
+  const R = S.d.rea, ms = R.months || [], oc = R.open_costs || [], orv = R.open_rev || [], od = R.orders || [];
+  const mn = m => { const [a, b] = m.split("-"); return ["leden","únor","březen","duben","květen","červen","červenec","srpen","září","říjen","listopad","prosinec"][+b - 1] + " " + a; };
+  const red = v => +v ? '<b style="color:#b3261e">' + kc(v) + "</b>" : kc(0);
+  const sum = k => ms.reduce((a, m) => a + (+m[k] || 0), 0);
+  const mt = '<table class="t"><thead><tr><th>Měsíc</th><th class="num">Náklady celkem</th><th class="num">u zakázek</th><th class="num">režie</th><th class="num">nerozděleno</th><th class="num">Příjem D+M</th><th class="num">u zakázek</th><th class="num">bez zakázky</th></tr></thead><tbody>'
+    + ms.map(m => "<tr><td>" + mn(m.m) + '</td><td class="num">' + kc(m.costs_total) + '</td><td class="num">' + kc(m.costs_alloc) + '</td><td class="num">' + kc(m.costs_rezie) + '</td><td class="num">' + red(m.costs_open) + '</td><td class="num">' + kc(m.rev_total) + '</td><td class="num">' + kc(m.rev_alloc) + '</td><td class="num">' + red(m.rev_open) + "</td></tr>").join("")
+    + '<tr><td><b>Celkem</b></td>' + ["costs_total","costs_alloc","costs_rezie","costs_open","rev_total","rev_alloc","rev_open"].map(k => '<td class="num"><b>' + kc(sum(k)) + "</b></td>").join("") + "</tr></tbody></table>";
+  const ct = !oc.length ? '<div class="empty">Všechny náklady jsou rozdělené k zakázkám nebo do režie.</div>' : '<table class="t"><thead><tr><th>Datum</th><th>Dodavatel / faktura</th><th>Druh</th><th class="num">Základ</th><th class="num">rozděleno</th><th class="num">návrh</th><th class="num">zbývá</th></tr></thead><tbody>'
+    + oc.map(x => '<tr class="click" data-go="v:nak"><td>' + pd(x.issued_on).toLocaleDateString("cs-CZ") + "</td><td><b>" + esc(x.supplier || "") + "</b> " + esc(x.number || "") + "</td><td>" + esc(x.category || "") + '</td><td class="num">' + kc(x.base) + '</td><td class="num">' + kc(x.alloc) + '</td><td class="num">' + kc(x.navrh) + '</td><td class="num">' + red(x.open) + "</td></tr>").join("") + "</tbody></table>";
+  const rt = !orv.length ? "" : '<h3>Příjmy za D+M bez zakázky</h3><table class="t"><tbody>' + orv.map(x => "<tr><td>" + pd(x.issued_on).toLocaleDateString("cs-CZ") + "</td><td>faktura " + esc(x.number) + '</td><td class="num">' + red(x.base) + "</td></tr>").join("") + "</tbody></table>";
+  const fl = od.filter(o => o.flag), F = S.reaF || "flag", list = F === "flag" ? fl : od;
+  const flagTag = f => !f ? "" : '<span class="tag ' + (f === "ztráta" ? "bad" : "warn") + '">' + esc(f) + "</span>";
+  const ot = '<table class="t"><thead><tr><th>Zakázka</th><th class="num">Příjem D+M</th><th class="num">Náklady</th><th class="num">Výsledek</th><th></th></tr></thead><tbody>'
+    + list.slice(0, 200).map(o => '<tr class="click" data-go="kz:' + esc(o.number) + '"><td><b>' + esc(o.number) + "</b> " + esc(o.client || "") + '</td><td class="num">' + kc(o.rev) + '</td><td class="num">' + kc(o.cost) + '</td><td class="num">' + (+o.result < 0 ? red(o.result) : kc(o.result)) + "</td><td>" + flagTag(o.flag) + "</td></tr>").join("") + "</tbody></table>";
+  const yb = [y - 1, y, y + 1].filter(v => v >= 2025 && v <= new Date().getFullYear() + 1).map(v => '<button class="chipf' + (v === y ? " on" : "") + '" data-reay="' + v + '">' + v + "</button>").join(" ");
+  return '<div class="filters">' + yb + '</div><div class="card"><h2>Po měsících (podle data faktury, jen LAGO)</h2><p class="more">Náklady = faktury dodavatelů za montáž, dopravu, sklad a ubytování. Sloupec „nerozděleno“ musí být 0.</p>' + mt + "</div>"
+    + '<div class="card"><h2>Nerozdělené náklady (' + oc.length + ")</h2>" + ct + rt + "</div>"
+    + '<div class="card"><h2>Po zakázkách</h2><div class="filters"><button class="chipf' + (F === "flag" ? " on" : "") + '" data-reaf="flag">Nesrovnalosti (' + fl.length + ')</button><button class="chipf' + (F === "all" ? " on" : "") + '" data-reaf="all">Všechny (' + od.length + ")</button></div>" + ot + (list.length > 200 ? '<div class="more">Zobrazeno 200 z ' + list.length + ".</div>" : "") + "</div>";
+}
 function viewSold() {
   if (!S.d.sold) { if (!S.soldLoading) { S.soldLoading = true; rpc("app_sold_items").then(r => { S.d.sold = r || []; S.soldLoading = false; if (S.view === "sold") render(); }).catch(e => { S.soldLoading = false; toast("Načtení prodejů se nepovedlo: " + e.message); }); }
     return '<div class="card">Načítám prodeje…</div>'; }
@@ -791,6 +815,7 @@ function render() {
   else if (v === "zv") h = viewZv(S.zv);
   else if (v === "mkt") h = viewMkt();
   else if (v === "sold") h = viewSold();
+  else if (v === "rea") h = ved() ? viewRea() : viewDen();
   else if (v === "ost") h = '<div class="card"><h2>Ostatní</h2><div class="empty">Sekce je připravená. Napište, co v ní má být (zakázky, rozpočty, dokumenty, termíny…), a doplníme ji.</div></div>';
   else if (m && m[4]) { showEmbed(m[4], secOf(m)); return; }
   else h = viewDen();
@@ -846,6 +871,8 @@ document.addEventListener("click", async e => {
   const j = e.target.closest("[data-jump]"); if (j) { const c = $("#c-" + j.dataset.jump); if (c) c.scrollIntoView({behavior: "smooth", block: "start"}); return; }
   const sc = e.target.closest("[data-sec]"); if (sc) { S.sec = sc.dataset.sec; try { localStorage.setItem("arman-sec", S.sec); } catch (er) {}
     const first = MENU.find(m => secOf(m) === S.sec && (!m[3] || ved())); S.view = first ? first[0] : "den"; location.hash = S.view; render(); scrollTo(0, 0); return; }
+  const ry = e.target.closest("[data-reay]"); if (ry) { S.reaY = +ry.dataset.reay; render(); return; }
+  const rf = e.target.closest("[data-reaf]"); if (rf) { S.reaF = rf.dataset.reaf; render(); return; }
   const so = e.target.closest("[data-sold]"); if (so) { const [k, v] = so.dataset.sold.split("="); S.sf = Object.assign(S.sf || {}, {[k]: v}); render(); return; }
   const mkf = e.target.closest("[data-mkf]"); if (mkf) { S.mkf = mkf.dataset.mkf; render(); return; }
   const mk = e.target.closest("[data-mk]"); if (mk) { mkDetail(mk.dataset.mk); return; }
