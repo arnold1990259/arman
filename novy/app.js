@@ -898,6 +898,40 @@ function newPassword() {
     history.replaceState(null, "", location.pathname + "#den"); location.reload();
   };
 }
+/* ---------- dvoufázové přihlášení (MFA) pro vedení – revize 7.12.2026, E8 ---------- */
+// vrací true = pokračovat do ARMANu; false = zobrazena obrazovka MFA (po ověření se stránka znovu načte)
+async function mfaGate() {
+  try {
+    const {data: aal, error} = await sb.auth.mfa.getAuthenticatorAssuranceLevel();
+    if (error || !aal) return true;
+    if (aal.currentLevel === "aal2") return true;
+    const box = t => { $("#app").hidden = false; $("#view-root").innerHTML = '<div class="card" style="max-width:460px">' + t + "</div>"; };
+    const {data: fl} = await sb.auth.mfa.listFactors();
+    const verified = ((fl && fl.totp) || []).filter(f => f.status === "verified");
+    const ask = async (factorId, intro) => {
+      box(intro + '<p><input id="mfa-code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6místný kód" style="font-size:20px;letter-spacing:4px;width:160px"> <button class="btn dark" id="mfa-ok">Ověřit</button></p><p class="more" id="mfa-msg"></p>');
+      $("#mfa-code").focus();
+      const go = async () => { const code = $("#mfa-code").value.replace(/\D/g, ""); if (code.length !== 6) { $("#mfa-msg").textContent = "Zadejte 6 číslic z aplikace."; return; }
+        const {data: ch, error: e1} = await sb.auth.mfa.challenge({factorId}); if (e1) { $("#mfa-msg").textContent = "Nepovedlo se: " + e1.message; return; }
+        const {error: e2} = await sb.auth.mfa.verify({factorId, challengeId: ch.id, code}); if (e2) { $("#mfa-msg").textContent = "Kód nesedí, zkuste další (" + e2.message + ")."; return; }
+        location.reload(); };
+      $("#mfa-ok").onclick = go; $("#mfa-code").onkeydown = e => { if (e.key === "Enter") go(); };
+    };
+    if (verified.length) { await ask(verified[0].id, "<h2>Ověření přihlášení</h2><p>Zadejte kód z aplikace pro ověřování v telefonu (Google Authenticator, Microsoft Authenticator…).</p>"); return false; }
+    // bez ověřovací aplikace: povinné jen pro vedení
+    const me = await rpc("app_whoami").catch(() => null), role = me && (me.role || (Array.isArray(me) && me[0] && me[0].role));
+    if (role !== "vedeni") return true;
+    for (const f of ((fl && fl.all) || []).filter(f => f.status !== "verified")) { try { await sb.auth.mfa.unenroll({factorId: f.id}); } catch (e) {} }
+    const {data: en, error: e3} = await sb.auth.mfa.enroll({factorType: "totp", friendlyName: "ARMAN " + new Date().toISOString().slice(0, 10)});
+    if (e3 || !en) { console.warn("MFA enroll:", e3); return true; }   // když služba MFA nejde, ARMAN nezablokovat
+    await ask(en.id, "<h2>Zabezpečení účtu vedení</h2><p>Účet vedení vidí marže, odměny a ekonomiku. Od teď se přihlášení potvrzuje kódem z telefonu.</p>"
+      + "<p>1. V telefonu otevřete aplikaci pro ověřování (např. Google Authenticator nebo Microsoft Authenticator) a naskenujte kód:</p>"
+      + '<p><img alt="QR kód" src="' + esc(en.totp.qr_code) + '" style="width:200px;height:200px;background:#fff"></p>'
+      + '<p class="more">Nejde naskenovat? Zadejte ručně klíč: <code>' + esc(en.totp.secret) + "</code></p><p>2. Opište 6místný kód z aplikace:</p>");
+    return false;
+  } catch (e) { console.warn("MFA:", e); return true; }
+}
+
 async function start() {
   const recovery = /type=recovery/.test(location.hash + location.search);
   const {data: {session}} = await sb.auth.getSession();
@@ -913,6 +947,7 @@ async function start() {
       if (error) { $("#login-msg").textContent = "Přihlášení se nepovedlo: " + error.message; return; } location.reload(); };
     return;
   }
+  if (!(await mfaGate())) return;
   $("#app").hidden = false; $("#view-root").innerHTML = '<div class="card">Načítám…</div>';
   try { await load(); } catch (e) { $("#view-root").innerHTML = '<div class="card">Data se nepodařilo načíst: ' + esc(e.message || e) + "</div>"; return; }
   $("#me").textContent = (S.me && (S.me.name || S.me.email) || "") + " · " + ({vedeni: "vedení", provoz: "provoz", architekt: "architekt"}[S.me && S.me.role] || "");
