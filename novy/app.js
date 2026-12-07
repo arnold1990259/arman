@@ -29,7 +29,7 @@ async function checkNewVersion() {
 }
 checkNewVersion();
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") checkNewVersion(); });
-const BUILD = 41;   // zvýšit při změně původního ARMANu (obejde mezipaměť prohlížeče)
+const BUILD = 42;   // zvýšit při změně původního ARMANu (obejde mezipaměť prohlížeče)
 const S = {view: "den", q: "", zf: "bezi", d: {}, me: null};
 const ved = () => S.me && S.me.role === "vedeni";
 
@@ -841,7 +841,6 @@ document.addEventListener("input", e => { if (e.target.id === "pla-day") S.plaDa
 document.addEventListener("change", e => { const t = e.target.closest("[data-soldsel]"); if (t) { S.sf = Object.assign(S.sf || {}, {[t.dataset.soldsel]: t.value}); render(); } });
 $("#q").oninput = e => { S.q = e.target.value; if (S.view === "den" && S.q) S.view = "zak"; if (S.view === "kz") S.view = "zak"; render(); };
 $("#burger").onclick = () => $("#side").classList.toggle("open");
-$("#old").onclick = () => { location.href = "../"; };
 $("#run-m").onclick = () => { $("#side").classList.remove("open"); $("#run").click(); };
 $("#logout").onclick = async () => { await sb.auth.signOut(); location.reload(); };
 $("#run").onclick = async () => { const b = $("#run"); b.disabled = true; b.textContent = "Spouštím…";
