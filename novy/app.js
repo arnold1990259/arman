@@ -945,7 +945,8 @@ async function mfaGate() {
       $("#mfa-ok").onclick = go; $("#mfa-code").onkeydown = e => { if (e.key === "Enter") go(); };
     };
     if (verified.length) { await ask(verified[0].id, "<h2>Ověření přihlášení</h2><p>Zadejte kód z aplikace pro ověřování v telefonu (Google Authenticator, Microsoft Authenticator…).</p>"); return false; }
-    // bez ověřovací aplikace: povinné jen pro vedení
+    // bez ověřovací aplikace: přihlášení jen heslem (AA 8.12.2026 – ověřování kódem z telefonu vypnuto)
+    return true;
     const me = await rpc("app_whoami").catch(() => null), role = me && (me.role || (Array.isArray(me) && me[0] && me[0].role));
     if (role !== "vedeni") return true;
     for (const f of ((fl && fl.all) || []).filter(f => f.status !== "verified")) { try { await sb.auth.mfa.unenroll({factorId: f.id}); } catch (e) {} }
