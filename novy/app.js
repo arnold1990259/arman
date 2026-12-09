@@ -42,7 +42,7 @@ const MENU = [
   ["den", "Můj den", ""],
   ["zak", "Zakázky", "Provoz"], ["pla", "Potvrzenky LAGO k zaplacení", "Provoz"], ["zav", "Závozy z Itálie", "Provoz"], ["kal", "Kalendář", "Provoz", false, "kal"], ["nak", "Náklady a faktury dodavatelů", "Provoz", false, "inv"],
   ["nav", "Návrhy ke schválení", "Provoz", false, "nav"], ["dod", "Dodavatelé", "Provoz", false, "dod"],
-  ["sold", "Co jsme prodali", "Obchod"], ["lea", "Rozpracované případy", "Obchod", false, "leads"], ["zap", "Zápůjčky", "Obchod", false, "loans"], ["hot", "Hotové zakázky", "Obchod", false, "real"],
+  ["prl", "Prodeje LAGO po měsících", "Obchod"], ["sold", "Co jsme prodali", "Obchod"], ["lea", "Rozpracované případy", "Obchod", false, "leads"], ["zap", "Zápůjčky", "Obchod", false, "loans"], ["hot", "Hotové zakázky", "Obchod", false, "real"],
   ["sho", "Showhouse – ceník", "Showhouse", false, "show"], ["vyp", "Výprodej", "Showhouse", false, "vyp"], ["vyb", "Vybavení", "Showhouse", false, "vyb"],
   ["fak", "Vydané faktury a úhrady", "Finance", false, "fak"], ["zis", "Ziskovost a odměny", "Finance", true, "zis"], ["pro", "Výsledky", "Finance", true, "pro"], ["rea", "Kontrola realizací", "Finance", true],
   ["mkt", "Marketing LAGO", "Marketing", true], ["mko", "Marketing – plný editor", "Marketing", true, "some"],
@@ -297,7 +297,7 @@ function viewDen() {
       + (i.acts ? '<div class="a" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">' + i.acts + "</div>" : "") + "</div>").join("") + (s.items.length > 12 ? '<div class="more">… a dalších ' + (s.items.length - 12) + "</div>" : "")
       : '<div class="empty">✓ ' + esc(s.empty) + "</div>") + "</div>";
   const lg = (S.d.log || []).find(r => !r.error);
-  return '<div class="kpis">' + kp + "</div>" + '<div class="grid">' + ts.map(card).join("") + "</div>"
+  return prlStrip() + '<div class="kpis">' + kp + "</div>" + '<div class="grid">' + ts.map(card).join("") + "</div>"
     + '<p class="more">Načteno ' + S.loadedAt.toLocaleTimeString("cs-CZ", {hour: "2-digit", minute: "2-digit"}) + (lg ? " · automat naposled " + new Date(lg.at).toLocaleString("cs-CZ", {day: "numeric", month: "numeric", hour: "2-digit", minute: "2-digit"}) : "") + "</p>";
 }
 
@@ -622,6 +622,41 @@ function mkDetail(key) {
 /* ---------- Co jsme prodali (AA 1.12.2026): kdy, komu a kolik kterých produktů – hotové i ve výrobě ---------- */
 const fold = t => String(t || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "");
 function soldYear(r) { return r.d ? r.d.slice(0, 4) : (String(r.p || "").match(/20\d\d/g) || []).pop() || ""; }
+// Prodeje nového nábytku LAGO po měsících (AA 9.12.2026) – pro všechny: po slevě, bez DPH, bez D+M, bez doplňků, spotřebičů a výprodeje
+const MESICE = ["leden","únor","březen","duben","květen","červen","červenec","srpen","září","říjen","listopad","prosinec"];
+function prlData(y) {
+  S.d.prl = S.d.prl || {};
+  if (!S.d.prl[y] && !(S.prlLoading || {})[y]) { (S.prlLoading = S.prlLoading || {})[y] = true;
+    rpc("app_prodeje_lago", {p_year: y}).then(r => { S.d.prl[y] = r || {months: [], orders: []}; S.prlLoading[y] = false; if (["prl", "den"].includes(S.view)) render(); })
+      .catch(e => { S.prlLoading[y] = false; console.warn("prodeje:", e); }); }
+  return S.d.prl[y];
+}
+function prlStrip() {
+  const now = new Date(), y = now.getFullYear(), mo = now.getMonth() + 1, R = prlData(y);
+  if (!R || !R.months) return "";
+  const g = m => (R.months.find(x => x.mo === m) || {czk: 0, orders: 0});
+  const cur = g(mo), prev = mo > 1 ? g(mo - 1) : null, ytd = R.months.reduce((a, x) => a + (+x.czk || 0), 0);
+  return '<div class="card click" data-go="v:prl" style="display:flex;gap:28px;flex-wrap:wrap;align-items:baseline"><div><span class="more" style="padding:0">Prodáno nového nábytku LAGO – ' + MESICE[mo - 1] + '</span><br><b style="font-size:22px">' + kc(cur.czk) + '</b> <span class="more" style="padding:0">' + cur.orders + " zak.</span></div>"
+    + (prev ? '<div><span class="more" style="padding:0">' + MESICE[mo - 2] + '</span><br><b style="font-size:17px">' + kc(prev.czk) + "</b></div>" : "")
+    + '<div><span class="more" style="padding:0">od začátku roku ' + y + '</span><br><b style="font-size:17px">' + kc(ytd) + "</b></div></div>";
+}
+function viewPrl() {
+  const y = S.prlY || new Date().getFullYear(), R = prlData(y);
+  if (!R) return '<div class="card">Načítám prodeje…</div>';
+  const ms = R.months || [], od = R.orders || [], tot = ms.reduce((a, x) => a + (+x.czk || 0), 0), tn = ms.reduce((a, x) => a + (+x.orders || 0), 0);
+  const yb = [y - 1, y, y + 1].filter(v => v >= 2023 && v <= new Date().getFullYear()).map(v => '<button class="chipf' + (v === y ? " on" : "") + '" data-prly="' + v + '">' + v + "</button>").join(" ");
+  const sel = S.prlM || 0;
+  const mt = '<table class="t"><thead><tr><th>Měsíc</th><th class="num">Prodáno (Kč bez DPH)</th><th class="num">Zakázek</th><th class="num">Čeká na potvrzenku LAGO</th></tr></thead><tbody>'
+    + Array.from({length: 12}, (_, i) => i + 1).filter(m => y < new Date().getFullYear() || m <= new Date().getMonth() + 1).map(m => { const x = ms.find(z => z.mo === m) || {czk: 0, orders: 0, czk_wait: 0, orders_wait: 0};
+      return '<tr class="click' + (sel === m ? " on" : "") + '" data-prlm="' + m + '"><td>' + MESICE[m - 1] + '</td><td class="num"><b>' + kc(x.czk) + '</b></td><td class="num">' + x.orders + '</td><td class="num">' + (+x.orders_wait ? kc(x.czk_wait) + " (" + x.orders_wait + ")" : "–") + "</td></tr>"; }).join("")
+    + '<tr><td><b>Celkem ' + y + '</b></td><td class="num"><b>' + kc(tot) + '</b></td><td class="num"><b>' + tn + "</b></td><td></td></tr></tbody></table>";
+  const list = od.filter(o => !sel || o.month === sel);
+  const ot = '<table class="t"><thead><tr><th>Objednáno</th><th>Zakázka</th><th>Co</th><th class="num">Kč bez DPH</th></tr></thead><tbody>'
+    + list.map(o => '<tr class="click" data-go="kz:' + esc(o.number) + '"><td>' + pd(o.date).toLocaleDateString("cs-CZ") + "</td><td><b>" + esc(o.number) + "</b> " + esc(o.client || "") + "</td><td>" + esc((o.spec || "").slice(0, 90)) + '</td><td class="num">' + kc(o.czk) + (o.closed ? "" : ' <span class="tag warn">čeká na potvrzenku</span>') + "</td></tr>").join("") + "</tbody></table>";
+  return '<div class="filters">' + yb + "</div>"
+    + '<div class="card"><h2>Prodej nového nábytku LAGO po měsících</h2><p class="more">Cena po slevě, bez DPH, bez dopravy a montáže. Bez výprodeje, doplňků, spotřebičů a servisu. Měsíc podle data naší objednávky; do součtu až s potvrzenkou LAGO.</p>' + mt + "</div>"
+    + '<div class="card"><h2>' + (sel ? "Zakázky – " + MESICE[sel - 1] + ' <button class="chipf" data-prlm="0">všechny měsíce</button>' : "Zakázky " + y) + "</h2>" + (list.length ? ot : '<div class="empty">Žádné zakázky.</div>') + "</div>";
+}
 // Kontrola realizací (AA 7.12.2026): náklady montáž/doprava/sklad/ubytování proti příjmům za D+M; jen LAGO, měsíc podle data faktury
 function viewRea() {
   const y = S.reaY || new Date().getFullYear();
@@ -815,6 +850,7 @@ function render() {
   else if (v === "zv") h = viewZv(S.zv);
   else if (v === "mkt") h = viewMkt();
   else if (v === "sold") h = viewSold();
+  else if (v === "prl") h = viewPrl();
   else if (v === "rea") h = ved() ? viewRea() : viewDen();
   else if (v === "ost") h = '<div class="card"><h2>Ostatní</h2><div class="empty">Sekce je připravená. Napište, co v ní má být (zakázky, rozpočty, dokumenty, termíny…), a doplníme ji.</div></div>';
   else if (m && m[4]) { showEmbed(m[4], secOf(m)); return; }
@@ -871,6 +907,8 @@ document.addEventListener("click", async e => {
   const j = e.target.closest("[data-jump]"); if (j) { const c = $("#c-" + j.dataset.jump); if (c) c.scrollIntoView({behavior: "smooth", block: "start"}); return; }
   const sc = e.target.closest("[data-sec]"); if (sc) { S.sec = sc.dataset.sec; try { localStorage.setItem("arman-sec", S.sec); } catch (er) {}
     const first = MENU.find(m => secOf(m) === S.sec && (!m[3] || ved())); S.view = first ? first[0] : "den"; location.hash = S.view; render(); scrollTo(0, 0); return; }
+  const pyr = e.target.closest("[data-prly]"); if (pyr) { S.prlY = +pyr.dataset.prly; S.prlM = 0; render(); return; }
+  const pmo = e.target.closest("[data-prlm]"); if (pmo) { S.prlM = +pmo.dataset.prlm; render(); return; }
   const ry = e.target.closest("[data-reay]"); if (ry) { S.reaY = +ry.dataset.reay; render(); return; }
   const rf = e.target.closest("[data-reaf]"); if (rf) { S.reaF = rf.dataset.reaf; render(); return; }
   const so = e.target.closest("[data-sold]"); if (so) { const [k, v] = so.dataset.sold.split("="); S.sf = Object.assign(S.sf || {}, {[k]: v}); render(); return; }
