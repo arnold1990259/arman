@@ -449,7 +449,10 @@ function viewPla() {
     + '<button class="btn" data-selall="1">' + (selRows.length === open.length && open.length ? "Zrušit výběr" : "Vybrat vše") + '</button><button class="btn dark" data-mail="1"' + (selRows.length ? "" : " disabled") + ">Připravit e-mail Martině</button></div>"
     + "<h2 style=\"font-size:16px;margin:18px 0 8px\">K zaplacení</h2>" + (open.length ? tbl(open, false) : '<div class="card empty">Nic k zaplacení.</div>')
     + (wait.length ? "<h2 style=\"font-size:16px;margin:18px 0 8px\">Čeká na potvrzení LAGO (nepočítá se do sumy)</h2>" + tbl(wait, false) : "")
-    + (paid.length ? "<h2 style=\"font-size:16px;margin:18px 0 8px\">Zaplaceno (posledních 45 dní)</h2>" + tbl(paid, true) : "");
+    + (paid.length ? "<h2 style=\"font-size:16px;margin:18px 0 8px\">Zaplaceno (posledních 45 dní)</h2>"
+       + '<div class="card" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:12px 16px"><b>E-mail účtárně LAGO (anglicky)</b><span class="more" style="padding:0">co a kolik jsme zaplatili ke dni</span><span style="flex:1"></span><select id="lago-day" style="height:32px;border-radius:8px;border:1px solid #d6d6d2;padding:0 8px">'
+       + [...new Set(paid.map(r => r.paid_on))].map(d => '<option value="' + esc(d) + '">' + cz(d) + " (" + paid.filter(r => r.paid_on === d).length + " ks)</option>").join("")
+       + '</select><button class="btn dark" data-lagomail="1">Připravit e-mail</button></div>' + tbl(paid, true) : "");
 }
 const eurCz = v => (+v || 0).toLocaleString("de-DE", {minimumFractionDigits: 2, maximumFractionDigits: 2});   // 5.438,23 – jak píše Tereza
 function buildMail() {
@@ -469,21 +472,35 @@ function buildMail() {
     + "<br><b><u>Celkem: " + esc(eurCz(sum)) + "&nbsp;EUR</u></b><br>(" + esc(kc) + ")<br><br>Děkuji Vám a s pozdravem</div>";
   return {to: "martina@arnold.cz", subject, body, html, n: open.length, unk: open.filter(r => r.eur_src === "potvrzenka" || r.eur == null).map(r => r.oc)};
 }
-function showMail() {
-  const m = buildMail();
-  $("#dlg-body").innerHTML = '<div class="dlg-h"><b>E-mail Martině – platba do Itálie</b><button class="btn" id="dlg-x">Zavřít</button></div><div class="dlg-c" style="padding:16px 18px">'
-    + '<dl class="kv"><dt>Komu</dt><dd>' + esc(m.to) + "</dd><dt>Předmět</dt><dd>" + esc(m.subject) + "</dd></dl>"
-    + (m.unk.length ? '<p class="tag warn" style="margin:10px 0;display:inline-block">Ověřte částku u OC ' + esc(m.unk.join(", ")) + " – v portálu LAGO chybí, vzato z potvrzenky.</p>" : "")
+// Anglický e-mail účtárně LAGO: co a kolik jsme ke dni zaplatili (AA 10.12.2026; adresy podle e-mailu Martiny 10.12.2026)
+const LAGO_UCTARNA = {to: "junior.accountant01@lago.it", cc: "amministrazione.clienti@lago.it, xenia.gottardello@lago.it, servis@lago.cz"};
+const eurEn = v => (+v || 0).toLocaleString("en-GB", {minimumFractionDigits: 2, maximumFractionDigits: 2});
+function buildMailLago(day) {
+  const rows = (S.d.topay || []).filter(r => r.paid_on === day).sort((a, b) => (a.name || a.oc) < (b.name || b.oc) ? -1 : 1);
+  const sum = rows.reduce((a, r) => a + (+r.eur || 0), 0), d = day.split("-").reverse().join("/");
+  const F = "font-family:Helvetica,Arial,sans-serif;font-size:12pt;color:#000";
+  const html = '<div style="' + F + '">Hello,<br><br>I am sending you a list of orders paid on ' + esc(d) + ":<br><br>"
+    + '<table style="border-collapse:collapse;' + F + '">' + rows.map(r => '<tr><td style="padding:2px 18px 2px 0"><b>' + esc(r.name || ("SO " + r.oc)) + '</b></td><td style="padding:2px 18px 2px 0;color:#555">' + esc(r.reference || "") + '</td><td style="padding:2px 0;text-align:right;white-space:nowrap">EUR&nbsp;' + esc(eurEn(r.eur)) + "</td></tr>").join("") + "</table>"
+    + "<br><b>Total: EUR&nbsp;" + esc(eurEn(sum)) + "</b><br><br>Best regards,<br>Martina Arnoldová</div>";
+  return Object.assign({}, LAGO_UCTARNA, {title: "E-mail účtárně LAGO – zaplaceno " + cz(day), subject: "ARNOLD 1990 s.r.o. – orders paid " + d, html, n: rows.length,
+    unk: rows.filter(r => r.eur_src === "potvrzenka" || r.eur == null).map(r => r.oc),
+    hint: "Otevře se nový e-mail účtárně LAGO (v kopii jejich administrativa, Xenia Gottardello a Tereza) a text je ve schránce – stiskněte <b>⌘V</b>. Odesílá se z Vaší pošty, ARMAN nic neposílá sám. Částky jsou z portálu LAGO / potvrzenek – porovnejte se skutečně odeslanou platbou."});
+}
+function showMail(mm) {
+  const m = mm || buildMail();
+  $("#dlg-body").innerHTML = '<div class="dlg-h"><b>' + esc(m.title || "E-mail Martině – platba do Itálie") + '</b><button class="btn" id="dlg-x">Zavřít</button></div><div class="dlg-c" style="padding:16px 18px">'
+    + '<dl class="kv"><dt>Komu</dt><dd>' + esc(m.to) + "</dd>" + (m.cc ? "<dt>Kopie</dt><dd>" + esc(m.cc) + "</dd>" : "") + "<dt>Předmět</dt><dd>" + esc(m.subject) + "</dd></dl>"
+    + (m.unk && m.unk.length ? '<p class="tag warn" style="margin:10px 0;display:inline-block">Ověřte částku u OC ' + esc(m.unk.join(", ")) + " – v portálu LAGO chybí, vzato z potvrzenky.</p>" : "")
     + '<div id="mail-body" contenteditable="true" style="margin-top:10px;border:1px solid #d6d6d2;border-radius:10px;padding:14px 16px;min-height:260px;max-height:52vh;overflow:auto;background:#fff">' + m.html + "</div>"
     + '<div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap"><button class="btn dark" id="mail-open">Otevřít v poště a vložit text</button><button class="btn" id="mail-copy">Jen zkopírovat text</button></div>'
-    + '<p class="more">Po kliknutí se otevře nový e-mail Martině s předmětem a naformátovaný text je ve schránce – v e-mailu stiskněte <b>⌘V</b> (Windows: Ctrl+V). ARMAN nic neodesílá sám. Jakmile e-mail dorazí Martině, automat potvrzenky do hodiny označí jako zaplacené.</p></div>';
+    + '<p class="more">' + (m.hint || "Po kliknutí se otevře nový e-mail Martině s předmětem a naformátovaný text je ve schránce – v e-mailu stiskněte <b>⌘V</b> (Windows: Ctrl+V). ARMAN nic neodesílá sám. Jakmile e-mail dorazí Martině, automat potvrzenky do hodiny označí jako zaplacené.") + "</p></div>";
   $("#dlg-x").onclick = () => $("#dlg").close();
   // formátovaný text do schránky (HTML + čistý text), pak nový e-mail s adresou a předmětem
   const copyRich = async () => { const el = $("#mail-body"), html = el.innerHTML, txt = el.innerText;
     try { await navigator.clipboard.write([new ClipboardItem({"text/html": new Blob([html], {type: "text/html"}), "text/plain": new Blob([txt], {type: "text/plain"})})]); return true; }
     catch (e) { try { const r = document.createRange(); r.selectNodeContents(el); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); const ok = document.execCommand("copy"); sel.removeAllRanges(); return ok; } catch (x) { return false; } } };
   $("#mail-open").onclick = async () => { const ok = await copyRich();
-    location.href = "mailto:" + m.to + "?subject=" + encodeURIComponent(m.subject) + (ok ? "" : "&body=" + encodeURIComponent($("#mail-body").innerText.replace(/\n/g, "\r\n")));
+    location.href = "mailto:" + m.to + "?subject=" + encodeURIComponent(m.subject) + (m.cc ? "&cc=" + encodeURIComponent(m.cc) : "") + (ok ? "" : "&body=" + encodeURIComponent($("#mail-body").innerText.replace(/\n/g, "\r\n")));
     toast(ok ? "Text je ve schránce – v novém e-mailu stiskněte ⌘V (Ctrl+V)." : "Formátování se nepodařilo zkopírovat – e-mail se otevřel s čistým textem."); };
   $("#mail-copy").onclick = async () => toast((await copyRich()) ? "Text zkopírován i s formátováním." : "Kopírování se nepovedlo – označte text ručně.");
   $("#dlg").showModal();
@@ -917,6 +934,7 @@ document.addEventListener("click", async e => {
   const sl = e.target.closest("[data-sel]"); if (sl) { S.sel = S.sel || new Set(); sl.checked ? S.sel.add(sl.dataset.sel) : S.sel.delete(sl.dataset.sel); const y = scrollY; render(); scrollTo(0, y); return; }
   const sa = e.target.closest("[data-selall]"); if (sa) { const op = (S.d.topay || []).filter(r => !r.paid_on && r.status !== "Processed"); S.sel = S.sel || new Set();
     if (op.every(r => S.sel.has(r.oc))) S.sel.clear(); else op.forEach(r => S.sel.add(r.oc)); const y = scrollY; render(); scrollTo(0, y); return; }
+  const lm = e.target.closest("[data-lagomail]"); if (lm) { const d = ($("#lago-day") || {}).value; if (d) showMail(buildMailLago(d)); return; }
   const ml = e.target.closest("[data-mail]"); if (ml) { S.plaDay = ($("#pla-day") || {}).value || ""; showMail(); return; }
   const py = e.target.closest("[data-pay]"); if (py) { markPaid(py.dataset.pay); return; }
   const up = e.target.closest("[data-unpay]"); if (up) { unPaid(up.dataset.unpay); return; }
