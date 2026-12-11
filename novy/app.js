@@ -447,7 +447,7 @@ function viewPla() {
   const tbl = (rows, p) => '<div class="card" style="padding:0;overflow:auto"><table class="t"><thead><tr><th></th><th>OC</th><th>Zakázka</th><th>Reference LAGO</th><th>Stav v LAGO</th><th>Potvrzeno</th><th class="num">Částka</th><th></th><th></th></tr></thead><tbody>' + rows.map(r => row(r, p)).join("") + "</tbody></table></div>";
   return '<div class="kpis"><div class="kpi bad"><b>' + eur(sum) + '</b><span>potvrzenky v evidenci, které ještě zaplatíme do Itálie (' + open.length + ' ks)</span></div><div class="kpi"><b>' + Math.round(sum * rate).toLocaleString("cs-CZ") + ' Kč</b><span>orientačně – ' + esc(rateLbl) + '</span></div>'
     + (unk ? '<div class="kpi warn"><b>' + unk + "</b><span>potvrzenek bez částky v portálu – ověřit</span></div>" : "") + "</div>"
-    + '<p class="more" style="margin-top:-6px">Zaškrtněte potvrzenky, které vezeme, a připravte e-mail Martině. Platba do Itálie = den, kdy Tereza napíše Martině, co vezeme. Pak potvrzenka z otevřené sumy vypadne a zůstane níže přeškrtnutá s datem.</p>'
+    + '<p class="more" style="margin-top:-6px">Zaškrtněte potvrzenky, které vezeme, a připravte e-mail Martině. Platba do Itálie = den, kdy Tereza napíše Martině, co vezeme. Pak potvrzenka z přehledu sama zmizí (najdete ji dole pod „Zobrazit zaplacené“).</p>'
     + '<div class="card" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:12px 16px"><b>Vybráno ' + selRows.length + " · " + eur(selSum) + "</b>"
     + '<span class="more" style="padding:0">≈ ' + Math.round(selSum * rate).toLocaleString("cs-CZ") + ' Kč</span><span style="flex:1"></span>'
     + '<label style="font-size:13px">Nakládka plánovaná na <input id="pla-day" placeholder="např. 7.10." value="' + esc(S.plaDay || "") + '" style="height:32px;border:1px solid #d6d6d2;border-radius:8px;padding:0 8px;width:110px"></label>'
@@ -457,7 +457,8 @@ function viewPla() {
     + (paid.length ? "<h2 style=\"font-size:16px;margin:18px 0 8px\">Zaplaceno (posledních 45 dní)</h2>"
        + '<div class="card" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:12px 16px"><b>E-mail účtárně LAGO (anglicky)</b><span class="more" style="padding:0">co a kolik jsme zaplatili ke dni</span><span style="flex:1"></span><select id="lago-day" style="height:32px;border-radius:8px;border:1px solid #d6d6d2;padding:0 8px">'
        + [...new Set(paid.map(r => r.paid_on))].map(d => '<option value="' + esc(d) + '">' + cz(d) + " (" + paid.filter(r => r.paid_on === d).length + " ks)</option>").join("")
-       + '</select><button class="btn dark" data-lagomail="1">Připravit e-mail</button></div>' + tbl(paid, true) : "");
+       + '</select><button class="btn dark" data-lagomail="1">Připravit e-mail</button></div>'
+       + '<details class="card" style="padding:10px 16px"><summary style="cursor:pointer;font-size:13px;color:#777">Zobrazit zaplacené potvrzenky (' + paid.length + ' ks)</summary><div style="margin-top:10px">' + tbl(paid, true) + "</div></details>" : "");   // zaplacené schované (AA 11.12.2026)
 }
 const eurCz = v => (+v || 0).toLocaleString("de-DE", {minimumFractionDigits: 2, maximumFractionDigits: 2});   // 5.438,23 – jak píše Tereza
 function buildMail() {
