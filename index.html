@@ -63,7 +63,7 @@ input,select,textarea{font:inherit;font-size:16px;color:var(--ink);background:va
 textarea{min-height:76px;resize:vertical}
 .search{width:min(320px,100%)}
 .list{border-top:1px solid var(--line)}
-.row{display:grid;grid-template-columns:minmax(0,2.2fr) minmax(0,1fr) 7.5em 9em 3.2em;gap:12px;align-items:center;padding:12px 4px;border-bottom:1px solid var(--line);cursor:pointer}@media(min-width:721px){.row.zisr{grid-template-columns:minmax(0,2.2fr) minmax(0,1fr) 10em 7.5em 9em 3.2em}}
+.row{display:grid;grid-template-columns:minmax(0,2.2fr) minmax(0,1fr) 7.5em 9em 3.2em;gap:12px;align-items:center;padding:12px 4px;border-bottom:1px solid var(--line);cursor:pointer}@media(min-width:721px){.row.fakr{grid-template-columns:minmax(0,2.2fr) minmax(0,1fr) 7.5em 9em 9.5em}.row.fakr .chip{white-space:nowrap}}@media(min-width:721px){.row.zisr{grid-template-columns:minmax(0,2.2fr) minmax(0,1fr) 10em 7.5em 9em 3.2em}}
 .row:hover{background:var(--pane)}
 .row .nm{font-weight:600}
 .row .sub{font-size:13px;color:var(--mut);overflow-wrap:anywhere}
@@ -380,7 +380,7 @@ function renderFak() {
   }
   out += '<div class="sgh">Faktury</div>';
   if (!ls.length) return out + '<div class="empty">Zatím žádné vydané faktury. Objeví se, jakmile je Martina pošle e-mailem.</div>';
-  return out + ls.map(i => '<div class="row" tabindex="0" data-fak="' + esc(i.id) + '"><div><div class="nm">' + esc(i.number) + " · " + esc(i.client_name || i.client_label || "?")
+  return out + ls.map(i => '<div class="row fakr" tabindex="0" data-fak="' + esc(i.id) + '"><div><div class="nm">' + esc(i.number) + " · " + esc(i.client_name || i.client_label || "?")
     + (i.needs_review ? ' <span class="chip ai" title="' + esc(i.review_note || "") + '">zkontrolovat</span>' : "") + '</div><div class="sub">' + esc(FKIND[i.kind] || i.kind) + (i.order_no ? " · zakázka " + esc(i.order_no) : "") + (i.issued_on ? " · vystaveno " + esc(cz(i.issued_on)) : "") + '</div></div>'
     + '<div class="c2 sub">' + (i.paid_on ? "zaplaceno " + esc(cz(i.paid_on)) : "") + '</div><div class="c3">' + (i.overdue ? '<span class="due late">' + esc(i.days_over) + " dní po spl.</span>" : i.due_on ? '<span class="due">spl. ' + esc(cz(i.due_on)) + "</span>" : "") + '</div><div class="c4 num">' + esc(kc(i.total_czk))
     + (i.status === "castecne" ? '<div class="sub">zbývá ' + esc(kc(rest(i))) + "</div>" : "") + '</div><div><span class="chip">' + esc(FST[i.status] || i.status) + "</span></div></div>").join("");
