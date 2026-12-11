@@ -251,6 +251,12 @@ function match(o, keys) { const q = state.q.trim().toLowerCase(); return !q || k
 function renderLeads() {
   const t = today();
   let ls = state.leads.filter(l => (state.stage ? l.stage === state.stage : ACTIVE.includes(l.stage)) && match(l, ["name", "products", "architect_label", "arch_name", "contact", "notes", "next_step"]));
+  // filtr „kdo má na starosti“ (AA 11.12.2026) – nahoře, pamatuje se v prohlížeči
+  if (state.lown == null) { try { state.lown = localStorage.getItem("arman-lown") || ""; } catch (e) { state.lown = ""; } }
+  const ocnt = k => ls.filter(l => k === "-" ? !l.owner : (l.owner || "") === k).length;
+  const obar = '<div class="funnel own-bar" style="margin-bottom:8px">' + [["", "všichni (" + ls.length + ")"], ...OWNERS.filter(Boolean).map(o => [o, o + " (" + ocnt(o) + ")"]), ["-", "nepřiřazeno (" + ocnt("-") + ")"]]
+    .map(([k, n]) => '<button class="st" data-lown="' + k + '" aria-pressed="' + (state.lown === k) + '"' + (state.lown === k ? ' style="background:var(--ink);color:#fff"' : "") + ">" + esc(n) + "</button>").join("") + "</div>";
+  if (state.lown) ls = ls.filter(l => state.lown === "-" ? !l.owner : l.owner === state.lown);
   // 3 kategorie (30.11.2026): ozvat se s termínem (připomínka) / ozvat se bez termínu / neozývat se; řazeno od nejaktuálnějšího
   const FU = {termin: "ozvat se – s termínem", bez_terminu: "ozvat se – bez termínu", neozyvat: "neozývat se"};
   const cnt = k => ls.filter(l => (l.followup || "bez_terminu") === k).length;
@@ -258,8 +264,8 @@ function renderLeads() {
   if (state.lfu) ls = ls.filter(l => (l.followup || "bez_terminu") === state.lfu);
   const recent = l => Math.max(l.last_contact ? +pd(l.last_contact) : 0, l.created_at ? +new Date(l.created_at) : 0);
   ls.sort((a, b) => recent(b) - recent(a) || (+b.estimate_czk || 0) - (+a.estimate_czk || 0));
-  if (!ls.length) return fbar + '<div class="empty">Žádný případ v tomto výběru.</div>';
-  return fbar + ls.map(l => {
+  if (!ls.length) return obar + fbar + '<div class="empty">Žádný případ v tomto výběru.</div>';
+  return obar + fbar + ls.map(l => {
     const ns = l.next_step_date ? '<span class="due ' + dueClass(l.next_step_date) + '">' + esc(cz(l.next_step_date)) + "</span>" : '<span class="due">' + (l.last_contact ? "kontakt " + esc(cz(l.last_contact)) : esc(l.last_contact_text || "bez kontaktu")) + "</span>";
     return '<div class="row lf-' + esc(l.followup || "bez_terminu") + " chn-" + esc(l.chance || "x") + '" tabindex="0" data-lead="' + esc(l.id) + '" title="' + esc(FU[l.followup || "bez_terminu"]) + '"><div><div class="nm">' + esc(l.name) + sgChip(l.id) + '</div><div class="sub">' + esc(l.products || "") + ((l.arch_name || l.architect_label) ? " · " + esc(l.arch_name || l.architect_label) : "") + '</div></div><div class="c2 sub">' + esc(l.next_step || SL[l.stage]) + (l.owner ? ' <span class="chip">' + esc(l.owner) + "</span>" : "") + '</div><div class="c3">' + ns + '</div><div class="c4 num">' + esc(kc(l.estimate_czk)) + '</div><div><span class="ch' + (l.chance ? " c-" + esc(l.chance) : " none") + '">' + esc(l.chance ? CHL[l.chance] : "?") + "</span></div></div>";
   }).join("");
@@ -916,6 +922,7 @@ $("#list").onclick = async e => {
   const sm = e.target.closest("[data-som]"); if (sm) { const f = state.sof || {}; const d = f.m ? new Date(f.m + "-01T00:00:00") : new Date(); d.setDate(1); d.setMonth(d.getMonth() + (+sm.dataset.som)); state.sof = {...f, m: d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0")}; render(); return; }
   const mk = e.target.closest("[data-mk]"); if (mk) { const [k, id] = mk.dataset.mk.split(":"); k === "nl" ? editNl(id) : editSome(id); return; }
   const fk = e.target.closest("[data-fak]"); if (fk) { editFak(fk.dataset.fak); return; }
+  const lown = e.target.closest("[data-lown]"); if (lown) { state.lown = lown.dataset.lown; try { localStorage.setItem("arman-lown", state.lown); } catch (x) {} render(); return; }
   const lfu = e.target.closest("[data-lfu]"); if (lfu) { state.lfu = lfu.dataset.lfu; render(); return; }
   const zy = e.target.closest("[data-zy]"); if (zy) { state.zf = {...(state.zf || {}), y: zy.dataset.zy, m: null}; render(); return; }
   const zi = e.target.closest("[data-zinc]"); if (zi) { state.zf = {...(state.zf || {}), inc: !(state.zf || {}).inc}; render(); return; }
