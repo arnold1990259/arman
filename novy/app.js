@@ -672,9 +672,15 @@ function viewPrl() {
     + list.map(o => '<tr class="click" data-go="kz:' + esc(o.number) + '"><td>' + pd(o.date).toLocaleDateString("cs-CZ") + "</td><td><b>" + esc(o.number) + "</b> " + esc(o.client || "") + "</td><td>" + esc((o.spec || "").slice(0, 90)) + '</td><td class="num">' + kc(o.czk) + (o.closed ? "" : ' <span class="tag warn">čeká na potvrzenku</span>') + "</td></tr>").join("") + "</tbody></table>";
   // po letech (AA 11.12.2026): součty let vedle sebe
   const cy = new Date().getFullYear(), yrs = [cy - 3, cy - 2, cy - 1, cy].filter(v => v >= 2023);
-  const yr = yrs.map(v => { const d = prlData(v); return d && d.months ? {y: v, czk: d.months.reduce((a, x) => a + (+x.czk || 0), 0), n: d.months.reduce((a, x) => a + (+x.orders || 0), 0)} : {y: v}; });
-  const yt = '<div class="card"><h2>Po letech</h2><table class="t"><thead><tr><th>Rok</th><th class="num">Prodáno (Kč bez DPH)</th><th class="num">Zakázek</th></tr></thead><tbody>'
-    + yr.map(x => '<tr class="click" data-prly="' + x.y + '"><td>' + x.y + (x.y === cy ? " (zatím)" : "") + '</td><td class="num"><b>' + (x.czk == null ? "načítám…" : kc(x.czk)) + '</b></td><td class="num">' + (x.n == null ? "" : x.n) + "</td></tr>").join("") + "</tbody></table></div>";
+  // průměr za měsíc (AA 11.12.2026): uzavřené roky /12, letošek jen za ukončené měsíce (běžící měsíc se nepočítá)
+  const cm = new Date().getMonth() + 1;
+  const yr = yrs.map(v => { const d = prlData(v); if (!(d && d.months)) return {y: v};
+    const czk = d.months.reduce((a, x) => a + (+x.czk || 0), 0), n = d.months.reduce((a, x) => a + (+x.orders || 0), 0);
+    const done = v === cy ? d.months.filter(x => x.mo < cm) : d.months, k = v === cy ? cm - 1 : 12;
+    return {y: v, czk, n, avg: k ? done.reduce((a, x) => a + (+x.czk || 0), 0) / k : null}; });
+  const yt = '<div class="card"><h2>Po letech</h2><table class="t"><thead><tr><th>Rok</th><th class="num">Prodáno (Kč bez DPH)</th><th class="num">Průměr za měsíc</th><th class="num">Zakázek</th></tr></thead><tbody>'
+    + yr.map(x => '<tr class="click" data-prly="' + x.y + '"><td>' + x.y + (x.y === cy ? " (zatím)" : "") + '</td><td class="num"><b>' + (x.czk == null ? "načítám…" : kc(x.czk)) + '</b></td><td class="num">' + (x.avg == null ? "" : kc(x.avg)) + '</td><td class="num">' + (x.n == null ? "" : x.n) + "</td></tr>").join("") + "</tbody></table>"
+    + '<p class="more">Průměr za měsíc: uzavřené roky = rok / 12; letošek = jen ukončené měsíce (leden–' + MESICE[Math.max(cm - 2, 0)] + "), běžící měsíc se nepočítá.</p></div>";
   return '<div class="filters">' + yb + "</div>" + yt
     + '<div class="card"><h2>Prodej nového nábytku LAGO po měsících</h2><p class="more">Cena nábytku LAGO po slevě a po skontu, bez DPH, bez dopravy a montáže. Bez výprodeje, doplňků, spotřebičů, servisu, návrhů a reklamací. Měsíc podle data naší objednávky; do součtu až s potvrzenkou LAGO.</p>' + mt + "</div>"
     + '<div class="card"><h2>' + (sel ? "Zakázky – " + MESICE[sel - 1] + ' <button class="chipf" data-prlm="0">všechny měsíce</button>' : "Zakázky " + y) + "</h2>" + (list.length ? ot : '<div class="empty">Žádné zakázky.</div>') + "</div>";
