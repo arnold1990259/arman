@@ -126,7 +126,10 @@
       const miss = REQ.filter(k => !$("#" + k).value.trim());
       miss.forEach(k => { const el = $("#" + k); el.style.background = "#fde8e8"; el.style.outline = "1px solid #d9534f"; });
       if (miss.length) { msg("Vyplňte povinná pole: " + miss.map(k => ({"z-num": "číslo zakázky", "z-cl": "klient", "z-spec": "specifikace"})[k]).join(", ") + "."); $("#" + miss[0]).focus(); return; }
-      try { await rpc("app_save_order", {p_id: id || null, v}); $("#dlg").close(); msg("Uloženo."); await A.load(); } catch (e) { msg("Uložení se nepovedlo: " + (e.message || e)); }
+      try { const nid = await rpc("app_save_order", {p_id: id || null, v}); $("#dlg").close(); msg("Uloženo.");
+        // v novém ARMANu zavřít okno a ukázat kartu zakázky (AA 11.12.2026)
+        if (window.top !== window) { try { window.parent.postMessage({arman: "order-saved", id: nid || id}, location.origin); return; } catch (x) {} }
+        await A.load(); } catch (e) { msg("Uložení se nepovedlo: " + (e.message || e)); }
     };
     if (!$("#dlg").open) $("#dlg").showModal();
   }

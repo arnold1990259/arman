@@ -29,7 +29,7 @@ async function checkNewVersion() {
 }
 checkNewVersion();
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") checkNewVersion(); });
-const BUILD = 50;   // zvýšit při změně původního ARMANu (obejde mezipaměť prohlížeče)
+const BUILD = 51;   // zvýšit při změně původního ARMANu (obejde mezipaměť prohlížeče)
 const S = {view: "den", q: "", zf: "bezi", d: {}, me: null};
 const ved = () => S.me && S.me.role === "vedeni";
 
@@ -364,7 +364,8 @@ function viewZak() {
     + '<div class="card" style="padding:0;overflow:auto"><table class="t"><thead><tr><th>Zakázka</th><th>Klient</th><th>Co</th><th title="' + head.join(" · ") + '">Průběh</th><th>Další montáž</th><th>Stav</th></tr></thead><tbody>'
     + (shown.map(o => { const st = steps(o), by = Object.fromEntries(st.map(s => [s.k, s])), nm = ((S.d.mont || {})[o.id] || []).map(m => m.day).filter(x => x >= tod).sort()[0];
         const bad = st.filter(s => s.st === "bad");
-        return '<tr class="click" data-go="kz:' + o.id + '"><td><b>' + esc(o.number) + "</b>" + (o.order_date ? '<div class="s" style="font-size:12px;color:#777;white-space:nowrap">' + esc(odLbl(o)) + "</div>" : "") + "</td><td title=\"" + esc(o.client_label || "") + "\">" + esc(clientDisp(o)) + (o.arch ? '<div class="s" style="font-size:12px;color:#777">' + esc(o.arch) + "</div>" : "") + '</td><td style="font-size:13px;color:#444;max-width:260px">' + esc(o.spec || "") + "</td>"
+        const rowBg = o.highlight === "zluta" ? ' style="background:#fff4bf"' : o.status === "problém" ? ' style="background:#fde3e3"' : "";   // barvy jako v tabulce zakázek (AA 11.12.2026)
+        return '<tr class="click" data-go="kz:' + o.id + '"' + rowBg + '><td><b>' + esc(o.number) + "</b>" + (o.order_date ? '<div class="s" style="font-size:12px;color:#777;white-space:nowrap">' + esc(odLbl(o)) + "</div>" : "") + "</td><td title=\"" + esc(o.client_label || "") + "\">" + esc(clientDisp(o)) + (o.arch ? '<div class="s" style="font-size:12px;color:#777">' + esc(o.arch) + "</div>" : "") + '</td><td style="font-size:13px;color:#444;max-width:260px">' + esc(o.spec || "") + "</td>"
           + '<td><div class="steps">' + keys.map((k, i) => '<span class="dot ' + ((by[k] || {}).st || "na") + '" title="' + esc(head[i] + ": " + ((by[k] || {}).v || "–")) + '"></span>').join("") + "</div></td>"
           + "<td>" + (nm ? esc(dayLbl(nm)) : '<span style="color:#aaa">–</span>') + "</td><td>" + (bad.length ? bad.map(s => '<span class="tag bad">' + esc(s.n) + "</span>").join("") : o.status === "hotovo" ? '<span class="tag ok">hotovo</span>' : '<span class="tag mut">běží</span>') + "</td></tr>"; }).join("")
       || '<tr><td colspan="6" class="empty">Nic nenalezeno.</td></tr>')
@@ -975,6 +976,11 @@ document.addEventListener("change", async e => {
   S.zm = e.target.value || null;
   if (S.zm && !S.d.profit && S.me && S.me.role === "vedeni") { try { const pr = await rpc("app_profit"); S.d.profit = Array.isArray(pr) ? pr : null; } catch (x) { S.d.profit = null; } }
   render();
+});
+window.addEventListener("message", async e => {   // uložená zakázka z vloženého formuláře: zavřít okno, načíst a otevřít kartu
+  if (e.origin !== location.origin || !e.data || e.data.arman !== "order-saved") return;
+  try { $("#dlg").close(); } catch (x) {}
+  await refresh(); if (e.data.id) go("kz:" + e.data.id);
 });
 window.addEventListener("hashchange", () => { const h = location.hash.slice(1); if (h.startsWith("kz:")) { S.view = "kz"; S.kz = h.slice(3); } else if (h.startsWith("zv:")) { S.view = "zv"; S.zv = h.slice(3); } else if (h && (TITLES[h])) S.view = h; render(); });
 
