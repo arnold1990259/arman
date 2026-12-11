@@ -430,18 +430,19 @@ const STD = {"Controllato e confermato": "potvrzeno", "Confermato nel piano di c
   "Esploso ed impegnato il magazzino, in attesa di essere pianificato per il montaggio finale": "ve výrobě", "Controllato in attesa di conferma": "čeká na potvrzení LAGO"};
 const eur = v => v == null || v === "" ? "?" : (+v).toLocaleString("cs-CZ", {minimumFractionDigits: 2, maximumFractionDigits: 2}) + " EUR";
 function viewPla() {
-  const all = S.d.topay || [], open = all.filter(r => !r.paid_on && r.status !== "Processed"), wait = all.filter(r => !r.paid_on && r.status === "Processed"),
+  const byNew = (a, b) => (b.acquired_on || "") < (a.acquired_on || "") ? -1 : (b.acquired_on || "") > (a.acquired_on || "") ? 1 : (+b.oc || 0) - (+a.oc || 0);   // nahoře nejnovější (AA 11.12.2026)
+  const all = S.d.topay || [], open = all.filter(r => !r.paid_on && r.status !== "Processed").sort(byNew), wait = all.filter(r => !r.paid_on && r.status === "Processed").sort(byNew),
         paid = all.filter(r => r.paid_on).sort((a, b) => a.paid_on < b.paid_on ? 1 : -1);
   const sum = open.reduce((a, r) => a + (+r.eur || 0), 0), unk = open.filter(r => r.eur == null || r.eur_src === "potvrzenka").length;
   const fx = S.d.fx, rate = fx ? +fx.czk : 25, rateLbl = fx ? "kurz ČNB " + String(rate).replace(".", ",") + " Kč/EUR k " + cz(fx.day) : "25 Kč/EUR (kurz ČNB zatím nenačten)";
   S.sel = S.sel || new Set(); [...S.sel].forEach(x => { if (!open.some(r => r.oc === x)) S.sel.delete(x); });
   const selRows = open.filter(r => S.sel.has(r.oc)), selSum = selRows.reduce((a, r) => a + (+r.eur || 0), 0);
   const row = (r, p) => '<tr' + (p ? ' style="color:#999"' : "") + ">" + (p ? "<td></td>" : '<td><input type="checkbox" data-sel="' + esc(r.oc) + '"' + (S.sel.has(r.oc) ? " checked" : "") + ' aria-label="Vybrat ' + esc(r.oc) + '"></td>') + '<td' + (p ? ' style="text-decoration:line-through"' : "") + '><b>' + esc(r.oc) + "</b></td><td>" + (r.order_id ? '<a href="#kz:' + r.order_id + '">' + esc(r.number) + "</a> " + esc(r.client || "") : '<span style="color:#999">' + esc(r.reference || "") + "</span>")
-    + '</td><td style="font-size:12px;color:#777">' + esc(r.reference || "") + "</td><td>" + esc(STD[r.status_desc] || r.status_desc || "") + "</td><td>" + cz(r.acquired_on) + '</td><td class="num"' + (p ? ' style="text-decoration:line-through"' : "") + ">" + eur(r.eur)
-    + (r.eur_src === "potvrzenka" && !p ? ' <span class="tag warn" title="V portálu chybí částka – vzato z potvrzenky, ověřit">ověřit</span>' : "") + "</td><td>"
+    + '</td><td style="font-size:12px;color:#777">' + esc(r.reference || "") + "</td><td>" + esc(STD[r.status_desc] || r.status_desc || "") + "</td><td>" + cz(r.acquired_on) + '</td><td class="num" style="white-space:nowrap' + (p ? ';text-decoration:line-through' : "") + '">' + eur(r.eur)
+    + '</td><td style="width:64px">' + (r.eur_src === "potvrzenka" && !p ? '<span class="tag warn" title="V portálu chybí částka – vzato z potvrzenky, ověřit">ověřit</span>' : "") + "</td><td>"
     + (p ? '<span class="tag ok">zaplaceno ' + cz(r.paid_on) + "</span>" + (r.paid_source === "email" ? '<span class="tag mut">dle e-mailu Terezy</span>' : "") + ' <button class="btn sm" data-unpay="' + esc(r.oc) + '">vrátit</button>'
        : '<button class="btn sm" data-pay="' + esc(r.oc) + '">Vezeme / zaplaceno</button>') + "</td></tr>";
-  const tbl = (rows, p) => '<div class="card" style="padding:0;overflow:auto"><table class="t"><thead><tr><th></th><th>OC</th><th>Zakázka</th><th>Reference LAGO</th><th>Stav v LAGO</th><th>Potvrzeno</th><th class="num">Částka</th><th></th></tr></thead><tbody>' + rows.map(r => row(r, p)).join("") + "</tbody></table></div>";
+  const tbl = (rows, p) => '<div class="card" style="padding:0;overflow:auto"><table class="t"><thead><tr><th></th><th>OC</th><th>Zakázka</th><th>Reference LAGO</th><th>Stav v LAGO</th><th>Potvrzeno</th><th class="num">Částka</th><th></th><th></th></tr></thead><tbody>' + rows.map(r => row(r, p)).join("") + "</tbody></table></div>";
   return '<div class="kpis"><div class="kpi bad"><b>' + eur(sum) + '</b><span>potvrzenky v evidenci, které ještě zaplatíme do Itálie (' + open.length + ' ks)</span></div><div class="kpi"><b>' + Math.round(sum * rate).toLocaleString("cs-CZ") + ' Kč</b><span>orientačně – ' + esc(rateLbl) + '</span></div>'
     + (unk ? '<div class="kpi warn"><b>' + unk + "</b><span>potvrzenek bez částky v portálu – ověřit</span></div>" : "") + "</div>"
     + '<p class="more" style="margin-top:-6px">Zaškrtněte potvrzenky, které vezeme, a připravte e-mail Martině. Platba do Itálie = den, kdy Tereza napíše Martině, co vezeme. Pak potvrzenka z otevřené sumy vypadne a zůstane níže přeškrtnutá s datem.</p>'
