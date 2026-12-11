@@ -108,7 +108,8 @@
       + (o.updated_by_name ? '<p class="sub full">Naposledy upravil(a): ' + esc(o.updated_by_name) + ", " + esc(new Date(o.updated_at).toLocaleString("cs-CZ")) + "</p>" : "")
       + '<div class="acts">' + (id ? '<button type="button" class="btn" id="z-hist">Historie změn</button><button type="button" class="btn" id="z-costs">Náklady a protokol</button>' : "")
       + '<button type="button" class="btn" id="x">Zavřít</button><button type="button" class="btn dark" id="save">Uložit</button></div>';
-    $("#x").onclick = () => $("#dlg").close();
+    const onlyForm = window.top !== window && /[?&]act=(new|edit)\b/.test(location.search);   // otevřeno z nového ARMANu jen kvůli formuláři
+    $("#x").onclick = () => { $("#dlg").close(); if (onlyForm) try { window.parent.postMessage({arman: "order-close"}, location.origin); } catch (x) {} };
     // povinná pole – světle šedě, při chybě světle červeně (AA 11.12.2026)
     const REQ = ["z-num", "z-cl", "z-spec"].filter(k => $("#" + k));
     REQ.forEach(k => { const el = $("#" + k); el.style.background = "#eeeeec"; el.required = true;

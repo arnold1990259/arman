@@ -29,7 +29,7 @@ async function checkNewVersion() {
 }
 checkNewVersion();
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") checkNewVersion(); });
-const BUILD = 52;   // zvýšit při změně původního ARMANu (obejde mezipaměť prohlížeče)
+const BUILD = 53;   // zvýšit při změně původního ARMANu (obejde mezipaměť prohlížeče)
 const S = {view: "den", q: "", zf: "bezi", d: {}, me: null};
 const ved = () => S.me && S.me.role === "vedeni";
 
@@ -978,7 +978,9 @@ document.addEventListener("change", async e => {
   render();
 });
 window.addEventListener("message", async e => {   // uložená zakázka z vloženého formuláře: zavřít okno, načíst a otevřít kartu
-  if (e.origin !== location.origin || !e.data || e.data.arman !== "order-saved") return;
+  if (e.origin !== location.origin || !e.data) return;
+  if (e.data.arman === "order-close") { try { $("#dlg").close(); } catch (x) {} return; }
+  if (e.data.arman !== "order-saved") return;
   try { $("#dlg").close(); } catch (x) {}
   await refresh(); if (e.data.id) go("kz:" + e.data.id);
 });
