@@ -1046,7 +1046,7 @@ function setPassword() {
  let n=0,done=false;const iv=setInterval(()=>{const A=window.ARMAN,fr=document.getElementById("fresh");
   if(A&&A.state&&A.state.me&&fr&&fr.textContent){const sc=q.get("sec")||"lago";if(A.state.sec!==sc){A.state.sec=sc;if(sc==="airlux")A.state.sof=Object.assign({},A.state.sof||{},{b:"air-lux"});A.render();}const b=document.getElementById("t-"+e);
    if(b&&A.state.tab!==e){b.click();}
-   if(A.state.tab===e&&!done){done=true;const o=q.get("open"),k=q.get("act");if(o&&k==="costs"&&window.__editOrderCosts)setTimeout(()=>window.__editOrderCosts(o),300);if(o&&k==="protokol"&&window.__protocol)setTimeout(()=>window.__protocol(o),300);if(k==="new"||k==="edit"){const hs=document.createElement("style");hs.textContent="#list,.tabs,.lf-bar{visibility:hidden!important}";document.head.appendChild(hs);}if(k==="new"&&window.newOrder)setTimeout(()=>window.newOrder(),300);if(o&&k==="edit"&&window.__editOrder)setTimeout(()=>window.__editOrder(o),300);}
+   if(A.state.tab===e&&!done){done=true;const o=q.get("open"),k=q.get("act");if(o&&k==="costs"&&window.__editOrderCosts)setTimeout(()=>window.__editOrderCosts(o),300);if(o&&k==="protokol"&&window.__protocol)setTimeout(()=>window.__protocol(o),300);if(k==="new"||k==="edit"){const hs=document.createElement("style");hs.textContent="#list,.tabs,.subtabs,.lf-bar{visibility:hidden!important}";document.head.appendChild(hs);}if(k==="new"&&window.newOrder)setTimeout(()=>window.newOrder(),300);if(o&&k==="edit"&&window.__editOrder)setTimeout(()=>window.__editOrder(o),300);}
    if(done&&++n>8)clearInterval(iv);}
   if(++n>160)clearInterval(iv);},250);})();
 </script>
