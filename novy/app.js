@@ -29,7 +29,7 @@ async function checkNewVersion() {
 }
 checkNewVersion();
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") checkNewVersion(); });
-const BUILD = 59;   // zvýšit při změně původního ARMANu (obejde mezipaměť prohlížeče)
+const BUILD = 60;   // zvýšit při změně původního ARMANu (obejde mezipaměť prohlížeče)
 const S = {view: "den", q: "", zf: "bezi", d: {}, me: null};
 const ved = () => S.me && S.me.role === "vedeni";
 
@@ -171,8 +171,10 @@ function steps(o) {
            v: pay === "zaplaceno" ? "zaplaceno" + (((d.paidOn || {})[id] || []).length ? " " + d.paidOn[id].map(cz).join(", ") : "") : pay === "po_splatnosti" ? "po splatnosti" : "–"});
   if (ved()) {
     const dm = (d.dm || {})[id];
+    // příjem a náklady na dodání u každé zakázky vždy vidět (AA 11.12.2026)
     if (dm && (+dm.rev || +dm.cost || +dm.costn)) { const b = (+dm.rev) - (+dm.cost) - (+dm.costn);
-      S_.push({k: "dm", n: "Doprava a montáž", st: !checked(o) ? "na" : +dm.costn ? "warn" : !(+dm.rev) || !(+dm.cost) ? "warn" : b >= 0 ? "ok" : "bad", v: "příjem " + kc(dm.rev) + " · náklady " + kc(+dm.cost + +dm.costn) + (+dm.costn ? " (část návrh)" : "")}); }
+      S_.push({k: "dm", n: "Doprava a montáž", st: !checked(o) ? "na" : +dm.costn ? "warn" : !(+dm.rev) || !(+dm.cost) ? "warn" : b >= 0 ? "ok" : "bad", v: "příjem " + kc(dm.rev) + " · náklady " + kc(+dm.cost + +dm.costn) + (+dm.costn ? " (část návrh)" : "") + " · výsledek " + kc(b)}); }
+    else S_.push({k: "dm", n: "Doprava a montáž", st: "na", v: "zatím bez příjmu i nákladů"});
     const r = (d.arw || {})[id];
     // odměna a provize: výpočet i sazby jen ze serveru (app_arch_rewards, jen vedení) – revize 7.12.2026
     const prov = r && +r.prov_eff ? +r.prov_eff : 0, pct = x => String(+x).replace(".", ",") + " %";
@@ -395,7 +397,12 @@ function ekoKarta(o) {
     ["Odměna" + (z.odmena_kdo ? " " + z.odmena_kdo : ""), n(z.odmena) !== null ? K(z.odmena) : (z.odmena_kdo ? "0 Kč" : "–")],
     ["Provize ext. architekta" + (z.provize_kdo ? " (" + z.provize_kdo + ")" : ""), n(z.provize) !== null ? K(z.provize) : "–"],
     ["Zisk ze zboží", '<b>' + K(z.zisk) + "</b>" + (z.pct !== null && z.pct !== undefined ? " · ziskovost <b>" + String(z.pct).replace(".", ",") + " %</b>" : "") + (z.jen_zisk ? " (zisk převzatý z přehledu)" : "")],
-    (n(z.dm_trzba) !== null || n(z.dm_naklad) !== null) ? ["Doprava a montáž", "příjem " + K(z.dm_trzba) + " · náklady " + K(z.dm_naklad) + (n(z.zisk_dm) !== null ? " · výsledek " + K(z.zisk_dm) : "")] : null,
+    (() => { const dm = (S.d.dm || {})[o.id];   // živě z faktur a nákladů (app_order_dm), jinak z přehledu
+      if (dm && (+dm.rev || +dm.cost || +dm.costn)) { const c = +dm.cost + +dm.costn;
+        return ["Doprava a montáž", "příjem " + kc(+dm.rev) + " · náklady " + kc(c) + (+dm.costn ? " (část návrh)" : "") + " · výsledek " + kc(+dm.rev - c)]; }
+      return (n(z.dm_trzba) !== null || n(z.dm_naklad) !== null) ? ["Doprava a montáž", "příjem " + K(z.dm_trzba) + " · náklady " + K(z.dm_naklad) + (n(z.zisk_dm) !== null ? " · výsledek " + K(z.zisk_dm) : "")]
+        : ["Doprava a montáž", "zatím bez příjmu i nákladů"]; })(),
+    vyp && n(z.balne) ? ["Demontáž a zabalení", K(z.balne) + " (započteno v zisku)"] : null,
     n(z.ostatni) ? ["Ostatní náklady", K(z.ostatni)] : null,
     (z.chybi || []).length ? ["Chybí", z.chybi.join(", ")] : null].filter(Boolean);
   return '<div class="card"><h2>Ekonomika zakázky <span class="tag mut" title="Vidí jen vedení">jen vedení</span></h2><dl class="kv">'
