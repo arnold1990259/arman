@@ -152,7 +152,7 @@ const SL = Object.fromEntries(STAGES);
 const ACTIVE = ["poptavka","nabidka","jednani","rozpracovano"];
 const W = {A:.9,B:.7,C:.5,D:.2};
 const CHL = {A: "85 %+", B: "55–84 %", C: "45–55 %", D: "0–44 %"};
-const OWNERS = ["","AA","DA","LA","MA","TV","HM","VGJ"];
+const OWNERS = ["","AA","HM","VGJ","TV"];   // AA 11.12.2026
 const LOAN_ST = [["zapujceno","Zapůjčeno"],["vraceno","Vráceno"],["nemusi_vracet","Nemusí vracet"],["kauce","Kauce"]];
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
