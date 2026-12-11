@@ -29,7 +29,7 @@ async function checkNewVersion() {
 }
 checkNewVersion();
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") checkNewVersion(); });
-const BUILD = 60;   // zvýšit při změně původního ARMANu (obejde mezipaměť prohlížeče)
+const BUILD = 61;   // zvýšit při změně původního ARMANu (obejde mezipaměť prohlížeče)
 const S = {view: "den", q: "", zf: "bezi", d: {}, me: null};
 const ved = () => S.me && S.me.role === "vedeni";
 
@@ -92,7 +92,7 @@ async function load() {
       safe(rpc("app_order_pay"), {}), safe(rpc("app_order_montaze"), {}), safe(rpc("app_order_supplies"), {}),
       safe(rpc("app_order_oc_status"), {}), safe(rpc("app_order_invoice_docs"), {}), safe(rpc("app_order_files"), {}),
       safe(rpc("app_order_price_check"), {}), safe(rpc("app_order_paid_on"), {}), safe(rpc("app_oc_docs"), {})]),
-    Promise.all([safe(rpc("app_montaz_suggestions"), []), safe(rpc("app_order_drafts"), {}), safe(rpc("app_after_montaz"), {}), safe(rpc("app_logistics_mails"), [])]),
+    Promise.all([safe(rpc("app_montaz_suggestions"), []), safe(rpc("app_order_drafts"), {}), safe(rpc("app_after_montaz"), {}), safe(rpc("app_logistics_mails"), []), safe(rpc("app_order_dm"), {})]),
     V ? Promise.all([safe(rpc("app_order_dm"), {}), safe(rpc("app_arch_rewards"), []),
       safe(sb.from("arch_reward_claims").select("*").order("received_at", {ascending: false}).limit(20).then(r => r.data), []),
       safe(rpc("app_social_posts"), []), safe(rpc("app_newsletters"), []), safe(rpc("app_marketing_plan"), [])]) : Promise.resolve(null),
@@ -103,8 +103,8 @@ async function load() {
     safe(sb.from("automat_log").select("step,at,error").like("step", "krok_%").gte("at", new Date(Date.now() - 3 * 864e5).toISOString()).order("at", {ascending: false}).limit(300).then(r => r.data), [])]);
   const [sugg, deliv, cal, pay, mont, sup, ocSt, fa, files, pc, paidOn, ocMap] = base;
   Object.assign(S.d, {sugg, deliv, cal, pay, mont, sup, ocSt, fa, files, pc, paidOn, ocMap});
-  [S.d.mlink, S.d.odr, S.d.am, S.d.logi] = more;
-  if (vd) { const [dm, arw, claims, some, nl, mplan] = vd; Object.assign(S.d, {dm, arw: Object.fromEntries((arw || []).map(r => [r.id, r])), claims, some, nl, mplan}); }
+  [S.d.mlink, S.d.odr, S.d.am, S.d.logi, S.d.dm] = more;   // doprava a montáž u zakázky vidí všichni (AA 11.12.2026)
+  if (vd) { const [, arw, claims, some, nl, mplan] = vd; Object.assign(S.d, {arw: Object.fromEntries((arw || []).map(r => [r.id, r])), claims, some, nl, mplan}); }
   S.d.topay = topay; S.d.pp = pp || {};
   S.d.fx = (fxr || [])[0] || null;
   const pm = Object.fromEntries((pk || []).map(r => [r.id, r])); S.d.orders.forEach(o => { o.pickup = !!(pm[o.id] && pm[o.id].pickup); o.no_install = !!(pm[o.id] && pm[o.id].no_install); o.pickup_on = pm[o.id] ? pm[o.id].pickup_on : null; });
@@ -169,12 +169,14 @@ function steps(o) {
       v: P.rows.map(x => x.name + ": " + (x.inv ? (x.inv.paid ? "uhrazeno" + (x.inv.paid_on ? " " + cz(x.inv.paid_on) : "") : "vystaveno " + cz(x.inv.issued_on) + ", neuhrazeno") : "zatím ne" + (x.est ? " (≈ " + kc(x.est) + ")" : ""))).join(" · ")}); } }
   S_.push({k: "pay", n: "Úhrada", st: pay === "zaplaceno" ? "ok" : pay === "po_splatnosti" ? "bad" : "na",
            v: pay === "zaplaceno" ? "zaplaceno" + (((d.paidOn || {})[id] || []).length ? " " + d.paidOn[id].map(cz).join(", ") : "") : pay === "po_splatnosti" ? "po splatnosti" : "–"});
-  if (ved()) {
+  {
     const dm = (d.dm || {})[id];
-    // příjem a náklady na dodání u každé zakázky vždy vidět (AA 11.12.2026)
+    // příjem a náklady na dodání u každé zakázky vždy vidět – všichni (AA 11.12.2026)
     if (dm && (+dm.rev || +dm.cost || +dm.costn)) { const b = (+dm.rev) - (+dm.cost) - (+dm.costn);
       S_.push({k: "dm", n: "Doprava a montáž", st: !checked(o) ? "na" : +dm.costn ? "warn" : !(+dm.rev) || !(+dm.cost) ? "warn" : b >= 0 ? "ok" : "bad", v: "příjem " + kc(dm.rev) + " · náklady " + kc(+dm.cost + +dm.costn) + (+dm.costn ? " (část návrh)" : "") + " · výsledek " + kc(b)}); }
     else S_.push({k: "dm", n: "Doprava a montáž", st: "na", v: "zatím bez příjmu i nákladů"});
+  }
+  if (ved()) {
     const r = (d.arw || {})[id];
     // odměna a provize: výpočet i sazby jen ze serveru (app_arch_rewards, jen vedení) – revize 7.12.2026
     const prov = r && +r.prov_eff ? +r.prov_eff : 0, pct = x => String(+x).replace(".", ",") + " %";
