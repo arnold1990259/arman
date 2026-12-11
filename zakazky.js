@@ -109,6 +109,11 @@
       + '<div class="acts">' + (id ? '<button type="button" class="btn" id="z-hist">Historie změn</button><button type="button" class="btn" id="z-costs">Náklady a protokol</button>' : "")
       + '<button type="button" class="btn" id="x">Zavřít</button><button type="button" class="btn dark" id="save">Uložit</button></div>';
     $("#x").onclick = () => $("#dlg").close();
+    // povinná pole – světle šedě, při chybě světle červeně (AA 11.12.2026)
+    const REQ = ["z-num", "z-cl", "z-spec"].filter(k => $("#" + k));
+    REQ.forEach(k => { const el = $("#" + k); el.style.background = "#eeeeec"; el.required = true;
+      const lb = el.closest("label"), tn = lb && lb.firstChild; if (tn && tn.nodeType === 3 && !/\*\s*$/.test(tn.textContent)) tn.textContent = tn.textContent.trimEnd() + " *";
+      el.addEventListener("input", () => { el.style.background = "#eeeeec"; el.style.outline = ""; }); });
     if (id) {
       $("#z-costs").onclick = () => costsEditor(id);
       $("#z-hist").onclick = () => showHist(o);
@@ -118,7 +123,9 @@
         loading_weeks: $("#z-wk").value, status: $("#z-st").value, oc_lines: parseOc($("#z-oc").value),
         notes: $("#z-no").value.split("\n").map(s => s.trim()).filter(Boolean).join(" | "), client_contact: $("#z-ct").value,
         highlight: $("#z-hl").value, sheet_period: $("#z-per").value, no_delivery: $("#z-nd").checked, needs_podklady: $("#z-np").value === "" ? null : $("#z-np").value === "true"};
-      if (!v.client_label.trim()) { msg("Vyplňte klienta."); return; }
+      const miss = REQ.filter(k => !$("#" + k).value.trim());
+      miss.forEach(k => { const el = $("#" + k); el.style.background = "#fde8e8"; el.style.outline = "1px solid #d9534f"; });
+      if (miss.length) { msg("Vyplňte povinná pole: " + miss.map(k => ({"z-num": "číslo zakázky", "z-cl": "klient", "z-spec": "specifikace"})[k]).join(", ") + "."); $("#" + miss[0]).focus(); return; }
       try { await rpc("app_save_order", {p_id: id || null, v}); $("#dlg").close(); msg("Uloženo."); await A.load(); } catch (e) { msg("Uložení se nepovedlo: " + (e.message || e)); }
     };
     if (!$("#dlg").open) $("#dlg").showModal();
