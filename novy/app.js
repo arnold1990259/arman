@@ -400,6 +400,8 @@ function ekoKarta(o) {
     + rows.map(([k, v]) => "<dt>" + esc(k) + "</dt><dd>" + (/<b>/.test(v) ? v : esc(v)) + "</dd>").join("") + "</dl></div>";
 }
 function viewKarta(id) {
+  // odkaz může nést i číslo zakázky (Prodeje, Kontrola realizací, Co jsme prodali) – převést na id (AA 11.12.2026)
+  if (!ORD(id) && /^\d{5}/.test(id || "")) { const x = (S.d.orders || []).find(z => z.number === id); if (x) { id = x.id; S.kz = id; } }
   const o = ORD(id); if (!o) return '<div class="card">Zakázka nenalezena.</div>';
   const st = steps(o), d = S.d;
   const mt = ((d.mont || {})[id] || []).slice().sort((a, b) => a.day < b.day ? -1 : 1), sup = (d.sup || {})[id] || [], fl = (d.files || {})[id] || [];
