@@ -248,6 +248,19 @@ function renderTop() {
 
 function match(o, keys) { const q = state.q.trim().toLowerCase(); return !q || keys.some(k => String(o[k] ?? "").toLowerCase().includes(q)); }
 
+// vážená hodnota rozpracovaných případů = odhad × šance (A 90 / B 70 / C 50 / D 20 %), po prodejcích a celkem; jen vedení (AA 11.12.2026)
+const CH_PCT = {A: 0.9, B: 0.7, C: 0.5, D: 0.2};
+function weightedBar() {
+  if (!state.me || state.me.role !== "vedeni") return "";
+  const ls = state.leads.filter(l => ACTIVE.includes(l.stage) && (l.followup || "bez_terminu") !== "neozyvat");
+  const grp = k => { const g = ls.filter(l => k === null ? true : k === "-" ? !l.owner : l.owner === k);
+    return {n: g.length, w: g.reduce((a, l) => a + (+l.estimate_czk || 0) * (CH_PCT[l.chance] || 0), 0), miss: g.filter(l => !+l.estimate_czk || !CH_PCT[l.chance]).length}; };
+  const cell = (lbl, g, strong) => '<div style="padding:8px 14px;border-left:1px solid var(--line)' + (strong ? ";border-left:0" : "") + '"><div class="sub">' + esc(lbl) + " · " + g.n + " případů</div><div style=\"font-size:" + (strong ? "20px" : "16px") + ';font-weight:700">' + esc(kc(Math.round(g.w))) + "</div>"
+    + (g.miss ? '<div class="sub" title="Bez odhadu nebo bez šance – do vážené hodnoty se nezapočítají">' + g.miss + " bez odhadu / šance</div>" : "") + "</div>";
+  const un = grp("-");
+  return '<div class="card" style="display:flex;flex-wrap:wrap;align-items:stretch;margin-bottom:10px;padding:6px 4px" title="Vážená hodnota = odhad × šance (A 90 %, B 70 %, C 50 %, D 20 %); bez případů „neozývat se“. Vidí jen vedení.">'
+    + cell("Vážená hodnota celkem", grp(null), true) + OWNERS.filter(Boolean).map(o => cell(o, grp(o))).join("") + (un.n ? cell("nepřiřazeno", un) : "") + "</div>";
+}
 function renderLeads() {
   const t = today();
   let ls = state.leads.filter(l => (state.stage ? l.stage === state.stage : ACTIVE.includes(l.stage)) && match(l, ["name", "products", "architect_label", "arch_name", "contact", "notes", "next_step"]));
@@ -264,8 +277,9 @@ function renderLeads() {
   if (state.lfu) ls = ls.filter(l => (l.followup || "bez_terminu") === state.lfu);
   const recent = l => Math.max(l.last_contact ? +pd(l.last_contact) : 0, l.created_at ? +new Date(l.created_at) : 0);
   ls.sort((a, b) => recent(b) - recent(a) || (+b.estimate_czk || 0) - (+a.estimate_czk || 0));
-  if (!ls.length) return obar + fbar + '<div class="empty">Žádný případ v tomto výběru.</div>';
-  return obar + fbar + ls.map(l => {
+  const wbar = weightedBar();
+  if (!ls.length) return wbar + obar + fbar + '<div class="empty">Žádný případ v tomto výběru.</div>';
+  return wbar + obar + fbar + ls.map(l => {
     const ns = l.next_step_date ? '<span class="due ' + dueClass(l.next_step_date) + '">' + esc(cz(l.next_step_date)) + "</span>" : '<span class="due">' + (l.last_contact ? "kontakt " + esc(cz(l.last_contact)) : esc(l.last_contact_text || "bez kontaktu")) + "</span>";
     return '<div class="row lf-' + esc(l.followup || "bez_terminu") + " chn-" + esc(l.chance || "x") + '" tabindex="0" data-lead="' + esc(l.id) + '" title="' + esc(FU[l.followup || "bez_terminu"]) + '"><div><div class="nm">' + esc(l.name) + sgChip(l.id) + '</div><div class="sub">' + esc(l.products || "") + ((l.arch_name || l.architect_label) ? " · " + esc(l.arch_name || l.architect_label) : "") + '</div></div><div class="c2 sub">' + esc(l.next_step || SL[l.stage]) + (l.owner ? ' <span class="chip">' + esc(l.owner) + "</span>" : "") + '</div><div class="c3">' + ns + '</div><div class="c4 num">' + esc(kc(l.estimate_czk)) + '</div><div><span class="ch' + (l.chance ? " c-" + esc(l.chance) : " none") + '">' + esc(l.chance ? CHL[l.chance] : "?") + "</span></div></div>";
   }).join("");
