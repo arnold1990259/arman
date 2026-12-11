@@ -670,8 +670,13 @@ function viewPrl() {
   const list = od.filter(o => !sel || o.month === sel);
   const ot = '<table class="t"><thead><tr><th>Objednáno</th><th>Zakázka</th><th>Co</th><th class="num">Kč bez DPH</th></tr></thead><tbody>'
     + list.map(o => '<tr class="click" data-go="kz:' + esc(o.number) + '"><td>' + pd(o.date).toLocaleDateString("cs-CZ") + "</td><td><b>" + esc(o.number) + "</b> " + esc(o.client || "") + "</td><td>" + esc((o.spec || "").slice(0, 90)) + '</td><td class="num">' + kc(o.czk) + (o.closed ? "" : ' <span class="tag warn">čeká na potvrzenku</span>') + "</td></tr>").join("") + "</tbody></table>";
-  return '<div class="filters">' + yb + "</div>"
-    + '<div class="card"><h2>Prodej nového nábytku LAGO po měsících</h2><p class="more">Cena po slevě, bez DPH, bez dopravy a montáže. Bez výprodeje, doplňků, spotřebičů a servisu. Měsíc podle data naší objednávky; do součtu až s potvrzenkou LAGO.</p>' + mt + "</div>"
+  // po letech (AA 11.12.2026): součty let vedle sebe
+  const cy = new Date().getFullYear(), yrs = [cy - 3, cy - 2, cy - 1, cy].filter(v => v >= 2023);
+  const yr = yrs.map(v => { const d = prlData(v); return d && d.months ? {y: v, czk: d.months.reduce((a, x) => a + (+x.czk || 0), 0), n: d.months.reduce((a, x) => a + (+x.orders || 0), 0)} : {y: v}; });
+  const yt = '<div class="card"><h2>Po letech</h2><table class="t"><thead><tr><th>Rok</th><th class="num">Prodáno (Kč bez DPH)</th><th class="num">Zakázek</th></tr></thead><tbody>'
+    + yr.map(x => '<tr class="click" data-prly="' + x.y + '"><td>' + x.y + (x.y === cy ? " (zatím)" : "") + '</td><td class="num"><b>' + (x.czk == null ? "načítám…" : kc(x.czk)) + '</b></td><td class="num">' + (x.n == null ? "" : x.n) + "</td></tr>").join("") + "</tbody></table></div>";
+  return '<div class="filters">' + yb + "</div>" + yt
+    + '<div class="card"><h2>Prodej nového nábytku LAGO po měsících</h2><p class="more">Cena nábytku LAGO po slevě a po skontu, bez DPH, bez dopravy a montáže. Bez výprodeje, doplňků, spotřebičů, servisu, návrhů a reklamací. Měsíc podle data naší objednávky; do součtu až s potvrzenkou LAGO.</p>' + mt + "</div>"
     + '<div class="card"><h2>' + (sel ? "Zakázky – " + MESICE[sel - 1] + ' <button class="chipf" data-prlm="0">všechny měsíce</button>' : "Zakázky " + y) + "</h2>" + (list.length ? ot : '<div class="empty">Žádné zakázky.</div>') + "</div>";
 }
 // Kontrola realizací (AA 7.12.2026): náklady montáž/doprava/sklad/ubytování proti příjmům za D+M; jen LAGO, měsíc podle data faktury
