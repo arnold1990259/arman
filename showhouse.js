@@ -20,18 +20,50 @@
     loading = false; if (state.tab === "show" || state.tab === "vyp") A.render();
   }
 
+  // potvrzenka LAGO, ze které kus pochází (AA 11.12.2026): odkaz vidí všichni, nákup z potvrzenky jen vedení
+  const ocNo = n => { const m = String(n || "").match(/-SO-0*(\d+)$/); return m ? m[1] : String(n || ""); };
+  const ocCell = i => !i.oc ? '<span class="sub">–</span>'
+    : i.oc.doc ? '<a href="#" class="shc-oc" data-ocp="' + esc(i.oc.doc.path || "") + '" title="Otevřít potvrzenku ' + esc(i.oc.doc.number) + '">OC ' + esc(ocNo(i.oc.doc.number)) + "</a>"
+    : (i.oc.cands || []).length ? '<button type="button" class="btn sm" data-ocpick="' + esc(i.id) + '">vybrat OC</button>' : '<span class="sub">–</span>';
+  const ocDiff = (i, nck) => {
+    if (i.oc_nc_czk == null) return "";
+    const d = nck != null ? Math.round(i.oc_nc_czk - nck) : null;
+    return '<br><span class="sub" title="nákup podle potvrzenky: ' + esc(String(i.oc_nc_eur)) + " EUR × kurz ČNB " + esc(String(i.oc_fx)) + ' ke dni potvrzenky">' + (nck == null ? "OC " + kc(i.oc_nc_czk)
+      : Math.abs(d) > Math.max(500, 0.05 * nck) ? '<span style="color:#b25e00">OC ' + kc(i.oc_nc_czk) + "</span>" : "") + "</span>";
+  };
+  async function openOc(path) {
+    const mob = matchMedia("(max-width: 900px)").matches || navigator.standalone;
+    const w = mob ? null : window.open("", "_blank");
+    const {data, error} = await A.sb.storage.from("doklady").createSignedUrl(path, 600);
+    if (error) { if (w) w.close(); msg("Potvrzenku se nepodařilo otevřít: " + (error.message || error)); return; }
+    if (w && !w.closed) { try { w.location = data.signedUrl; return; } catch (_) { w.close(); } }
+    location.href = data.signedUrl;
+  }
+  function pickOc(id) {
+    const i = (items || []).find(x => x.id === id); if (!i || !i.oc) return;
+    $("#ed").innerHTML = "<h2>Potvrzenka – " + esc(i.name) + "</h2><p class=\"sub\">" + esc([i.dims, i.finish].filter(Boolean).join(" · ")) + "</p>"
+      + "<p>ARMAN našel víc možných potvrzenek. Otevřete je a vyberte tu, ze které je tento kus.</p>"
+      + (i.oc.cands || []).map(c => '<div class="row" style="grid-template-columns:1fr auto auto;cursor:default"><div><b>OC ' + esc(ocNo(c.number)) + '</b> <span class="sub">' + esc(c.number) + (c.date ? " · " + esc(c.date) : "") + '</span></div><a href="#" class="shc-oc" data-ocp="' + esc(c.path || "") + '">otevřít</a><button type="button" class="btn dark sm" data-ocset="' + esc(c.id) + '">Vybrat</button></div>').join("")
+      + '<div class="acts"><button type="button" class="btn" id="x">Zavřít</button></div>';
+    $("#x").onclick = () => $("#dlg").close();
+    $("#ed").querySelectorAll("[data-ocset]").forEach(b => b.onclick = async () => {
+      try { await rpc("app_set_showhouse_oc", {p_item: id, p_doc: b.dataset.ocset}); $("#dlg").close(); msg("Potvrzenka přiřazena."); items = null; load(); } catch (e) { msg("Nepovedlo se: " + (e.message || e)); }
+    });
+    $("#dlg").showModal();
+  }
+
   function table(rows, forPrint) {
     let out = "", floor = null, room = null;
     const v = !forPrint && ved();
-    const head = '<tr class="shc-h"><th>Produkt</th><th>Rozměry (cm)</th><th>Barvy / provedení</th><th class="r">Cena bez DPH</th>' + (v ? '<th class="r">Nákup</th>' : "") + (forPrint ? "" : "<th>Stav</th>") + "</tr>";
+    const head = '<tr class="shc-h"><th>Produkt</th><th>Rozměry (cm)</th><th>Barvy / provedení</th><th class="r">Cena bez DPH</th>' + (v ? '<th class="r">Nákup</th>' : "") + (forPrint ? "" : "<th>Stav</th><th>Potvrzenka</th>") + "</tr>";
     for (const i of rows) {
       if (i.floor !== floor) { if (floor !== null) out += "</tbody></table>"; floor = i.floor; room = null; out += '<h2 class="shc-floor">' + esc(floor) + '</h2><table class="shc"><thead>' + head + "</thead><tbody>"; }
-      if (i.room !== room) { room = i.room; out += '<tr class="shc-room"><td colspan="' + (forPrint ? 4 : v ? 6 : 5) + '">' + esc(room) + "</td></tr>"; }
+      if (i.room !== room) { room = i.room; out += '<tr class="shc-room"><td colspan="' + (forPrint ? 4 : v ? 7 : 6) + '">' + esc(room) + "</td></tr>"; }
       const nck = i.nc_czk != null ? +i.nc_czk : i.nc_eur != null ? i.nc_eur * kurz() : null, vp = i.sale_price_czk != null;   // výprodej: sleva a cena po slevě
       const cena = i.price_czk != null ? (vp ? '<s class="shc-old" title="' + (i.sale_base_czk != null ? "původní cena ve výprodeji (dle lago.cz); v ceníku " + esc(kc(i.price_czk)) : "") + '">' + kc(i.sale_base_czk ?? i.price_czk) + '</s><br><span class="shc-vp">−' + esc(String(+i.sleva_pct || Math.round(100 * (1 - i.sale_price_czk / (i.sale_base_czk ?? i.price_czk))))) + " % → " + kc(i.sale_price_czk) + "</span>" : kc(i.price_czk)) : i.is_sub ? "v ceně" : "";
       out += '<tr class="shc-r' + (i.is_sub ? " sub" : "") + " st-" + i.status + (vp ? " shc-sale" : "") + '"' + (forPrint ? "" : ' data-shc="' + esc(i.id) + '" tabindex="0"') + "><td>" + bold(i.name, i.is_sub) + "</td><td>" + esc(i.dims || "") + "</td><td>" + esc(i.finish || "") + '</td><td class="r">' + cena + "</td>"
-        + (v ? '<td class="r" title="' + esc(i.nc_czk != null ? "soupis zima 2026" + (i.nc_note ? " – " + i.nc_note : "") : i.nc_eur != null ? i.nc_eur.toLocaleString("cs-CZ") + " EUR × kurz " + kurz() : "nákup zatím nevyplněn") + '">' + (nck != null ? kc(nck) : "–") + "</td>" : "")
-        + (forPrint ? "" : "<td>" + (i.status !== "k_prodeji" ? '<span class="shc-st">' + esc(STN[i.status] || i.status) + "</span>" : "") + (i.note ? ' <span class="sub">' + esc(i.note) + "</span>" : "") + "</td>") + "</tr>";
+        + (v ? '<td class="r" title="' + esc(i.nc_czk != null ? "soupis zima 2026" + (i.nc_note ? " – " + i.nc_note : "") : i.nc_eur != null ? i.nc_eur.toLocaleString("cs-CZ") + " EUR × kurz " + kurz() : "nákup zatím nevyplněn") + '">' + (nck != null ? kc(nck) : "–") + ocDiff(i, nck) + "</td>" : "")
+        + (forPrint ? "" : "<td>" + (i.status !== "k_prodeji" ? '<span class="shc-st">' + esc(STN[i.status] || i.status) + "</span>" : "") + (i.note ? ' <span class="sub">' + esc(i.note) + "</span>" : "") + "</td><td>" + ocCell(i) + "</td>") + "</tr>";
     }
     return out + (floor !== null ? "</tbody></table>" : "");
   }
@@ -198,7 +230,9 @@
   }
   const vpPdf = () => printDoc(true);
   document.addEventListener("click", e => {
+    const op = e.target.closest("[data-ocp]"); if (op) { e.preventDefault(); e.stopPropagation(); if (op.dataset.ocp) openOc(op.dataset.ocp); return; }
     if (state.tab !== "show" && state.tab !== "vyp") return;
+    const pk = e.target.closest("[data-ocpick]"); if (pk) { e.stopPropagation(); pickOc(pk.dataset.ocpick); return; }
     const r = e.target.closest("[data-shc]"); if (r) { edit(r.dataset.shc); return; }
     if (e.target.id === "shc-new") edit(null);
     if (e.target.id === "shc-pdf") pdf();
