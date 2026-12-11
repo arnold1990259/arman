@@ -103,6 +103,10 @@ header h1 .app{font-weight:700;letter-spacing:.08em;margin-right:.5em}
 /* jemnější písmo v obsahu (30.11.2026): Helvetica Neue místo LAGO Sans Medium, tučné jen polotučně */
 #list,#list *,#dlg,#dlg *,.subtabs,.subtabs *{font-family:"Helvetica Neue",Helvetica,Arial,sans-serif!important;font-weight:400}#list b,#list strong,#list th,#list .nm,#dlg h2,#dlg b,#list .num b{font-weight:500!important}
 .row.lf-termin{box-shadow:inset 4px 0 0 #5a8a1f;background:#f1f8ea}.row.lf-bez_terminu{box-shadow:inset 4px 0 0 #e0b400;background:#fffbe8}.row.lf-neozyvat{box-shadow:inset 4px 0 0 #aaa;background:#f3f3f3;color:#888}.lf-bar .lf-termin{border-left:4px solid #5a8a1f}.lf-bar .lf-bez_terminu{border-left:4px solid #e0b400}.lf-bar .lf-neozyvat{border-left:4px solid #aaa}
+/* šance případu barevně (AA 11.12.2026): A zelená, B žlutá, C oranžová, D červená; bez šance neutrálně */
+.row.chn-A{box-shadow:inset 5px 0 0 #3f8f2a;background:#eef7e8;color:inherit}.row.chn-B{box-shadow:inset 5px 0 0 #e0b400;background:#fff9e0;color:inherit}.row.chn-C{box-shadow:inset 5px 0 0 #e8780c;background:#fff0e3;color:inherit}.row.chn-D{box-shadow:inset 5px 0 0 #c62828;background:#fdecec;color:inherit}.row.chn-x{box-shadow:none;background:transparent}
+.ch.c-A{background:#3f8f2a;border-color:#3f8f2a;color:#fff}.ch.c-B{background:#e0b400;border-color:#e0b400;color:#000}.ch.c-C{background:#e8780c;border-color:#e8780c;color:#fff}.ch.c-D{background:#c62828;border-color:#c62828;color:#fff}
+#f-chance button[data-c="A"][aria-pressed="true"]{background:#3f8f2a;border-color:#3f8f2a;color:#fff}#f-chance button[data-c="B"][aria-pressed="true"]{background:#e0b400;border-color:#e0b400;color:#000}#f-chance button[data-c="C"][aria-pressed="true"]{background:#e8780c;border-color:#e8780c;color:#fff}#f-chance button[data-c="D"][aria-pressed="true"]{background:#c62828;border-color:#c62828;color:#fff}
 </style>
 </head>
 <body>
@@ -257,7 +261,7 @@ function renderLeads() {
   if (!ls.length) return fbar + '<div class="empty">Žádný případ v tomto výběru.</div>';
   return fbar + ls.map(l => {
     const ns = l.next_step_date ? '<span class="due ' + dueClass(l.next_step_date) + '">' + esc(cz(l.next_step_date)) + "</span>" : '<span class="due">' + (l.last_contact ? "kontakt " + esc(cz(l.last_contact)) : esc(l.last_contact_text || "bez kontaktu")) + "</span>";
-    return '<div class="row lf-' + esc(l.followup || "bez_terminu") + '" tabindex="0" data-lead="' + esc(l.id) + '" title="' + esc(FU[l.followup || "bez_terminu"]) + '"><div><div class="nm">' + esc(l.name) + sgChip(l.id) + '</div><div class="sub">' + esc(l.products || "") + ((l.arch_name || l.architect_label) ? " · " + esc(l.arch_name || l.architect_label) : "") + '</div></div><div class="c2 sub">' + esc(l.next_step || SL[l.stage]) + (l.owner ? ' <span class="chip">' + esc(l.owner) + "</span>" : "") + '</div><div class="c3">' + ns + '</div><div class="c4 num">' + esc(kc(l.estimate_czk)) + '</div><div><span class="ch' + (l.chance ? "" : " none") + '">' + esc(l.chance ? CHL[l.chance] : "?") + "</span></div></div>";
+    return '<div class="row lf-' + esc(l.followup || "bez_terminu") + " chn-" + esc(l.chance || "x") + '" tabindex="0" data-lead="' + esc(l.id) + '" title="' + esc(FU[l.followup || "bez_terminu"]) + '"><div><div class="nm">' + esc(l.name) + sgChip(l.id) + '</div><div class="sub">' + esc(l.products || "") + ((l.arch_name || l.architect_label) ? " · " + esc(l.arch_name || l.architect_label) : "") + '</div></div><div class="c2 sub">' + esc(l.next_step || SL[l.stage]) + (l.owner ? ' <span class="chip">' + esc(l.owner) + "</span>" : "") + '</div><div class="c3">' + ns + '</div><div class="c4 num">' + esc(kc(l.estimate_czk)) + '</div><div><span class="ch' + (l.chance ? " c-" + esc(l.chance) : " none") + '">' + esc(l.chance ? CHL[l.chance] : "?") + "</span></div></div>";
   }).join("");
 }
 
