@@ -29,7 +29,7 @@ async function checkNewVersion() {
 }
 checkNewVersion();
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") checkNewVersion(); });
-const BUILD = 48;   // zvýšit při změně původního ARMANu (obejde mezipaměť prohlížeče)
+const BUILD = 49;   // zvýšit při změně původního ARMANu (obejde mezipaměť prohlížeče)
 const S = {view: "den", q: "", zf: "bezi", d: {}, me: null};
 const ved = () => S.me && S.me.role === "vedeni";
 
@@ -898,7 +898,7 @@ function go(target) {
     if (p[0] === "costs") return openDlg("Náklady zakázky", "orders", "&open=" + p[1] + "&act=costs");
     if (p[0] === "proto") return openDlg("Předávací protokol", "orders", "&open=" + p[1] + "&act=protokol");
     if (p[0] === "zakold") return openDlg("Zakázky (úprava)", "orders", "");
-    if (p[0] === "new") return openDlg("Nová zakázka", "orders", "");
+    if (p[0] === "new") return openDlg("Nová zakázka", "orders", "&act=new");   // rovnou formulář nové zakázky (AA 11.12.2026)
     if (p[0] === "nak" || p[0] === "nav") return openDlg(TITLES[p[0]], p[0] === "nak" ? "inv" : "nav", "");
     S.view = p[0]; location.hash = p[0]; render(); scrollTo(0, 0); return;
   }
