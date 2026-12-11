@@ -380,7 +380,7 @@ function renderFak() {
   }
   out += '<div class="sgh">Faktury</div>';
   if (!ls.length) return out + '<div class="empty">Zatím žádné vydané faktury. Objeví se, jakmile je Martina pošle e-mailem.</div>';
-  return out + ls.map(i => '<div class="row" tabindex="0" data-fak="' + esc(i.id) + '"><div><div class="nm">' + esc(i.number) + " · " + esc(i.client_name || "?")
+  return out + ls.map(i => '<div class="row" tabindex="0" data-fak="' + esc(i.id) + '"><div><div class="nm">' + esc(i.number) + " · " + esc(i.client_name || i.client_label || "?")
     + (i.needs_review ? ' <span class="chip ai" title="' + esc(i.review_note || "") + '">zkontrolovat</span>' : "") + '</div><div class="sub">' + esc(FKIND[i.kind] || i.kind) + (i.order_no ? " · zakázka " + esc(i.order_no) : "") + (i.issued_on ? " · vystaveno " + esc(cz(i.issued_on)) : "") + '</div></div>'
     + '<div class="c2 sub">' + (i.paid_on ? "zaplaceno " + esc(cz(i.paid_on)) : "") + '</div><div class="c3">' + (i.overdue ? '<span class="due late">' + esc(i.days_over) + " dní po spl.</span>" : i.due_on ? '<span class="due">spl. ' + esc(cz(i.due_on)) + "</span>" : "") + '</div><div class="c4 num">' + esc(kc(i.total_czk))
     + (i.status === "castecne" ? '<div class="sub">zbývá ' + esc(kc(rest(i))) + "</div>" : "") + '</div><div><span class="chip">' + esc(FST[i.status] || i.status) + "</span></div></div>").join("");
