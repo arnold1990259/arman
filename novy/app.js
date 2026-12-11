@@ -66,6 +66,7 @@ function drawNav() {
   for (const [k, n, grp, v, , s] of MENU) {
     if (v && !ved()) continue;
     if (k === "zav" && !(S.me && ["vedeni", "provoz"].includes(S.me.role))) continue;
+    if (S.me && S.me.role === "architekt" && ["pla", "nak", "nav", "dod", "fak"].includes(k)) continue;   // architektky: jen to, co potřebují (AA 11.12.2026)
     if ((s || "lago") !== sec) continue;
     if (grp !== g) { g = grp; if (grp) h += '<div class="grp">' + esc(grp) + "</div>"; }
     h += '<a href="#' + k + '" data-v="' + k + '"' + (S.view === k || (S.view === "kz" && k === "zak") || (S.view === "zv" && k === "zav") ? ' class="on"' : "") + ">" + esc(n) + (c[k] ? '<span class="cnt">' + c[k] + "</span>" : "") + "</a>";
