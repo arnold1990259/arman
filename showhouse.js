@@ -41,9 +41,9 @@
   }
   function pickOc(id) {
     const i = (items || []).find(x => x.id === id); if (!i || !i.oc) return;
-    $("#ed").innerHTML = "<h2>Potvrzenka – " + esc(i.name) + "</h2><p class=\"sub\">" + esc([i.dims, i.finish].filter(Boolean).join(" · ")) + "</p>"
+    $("#ed").innerHTML = "<h2>Potvrzenka – " + esc(i.name) + "</h2><div class=\"full\"><p class=\"sub\">" + esc([i.dims, i.finish].filter(Boolean).join(" · ")) + "</p>"
       + "<p>ARMAN našel víc možných potvrzenek. Otevřete je a vyberte tu, ze které je tento kus.</p>"
-      + (i.oc.cands || []).map(c => '<div class="row" style="grid-template-columns:1fr auto auto;cursor:default"><div><b>OC ' + esc(ocNo(c.number)) + '</b> <span class="sub">' + esc(c.number) + (c.date ? " · " + esc(c.date) : "") + '</span></div><a href="#" class="shc-oc" data-ocp="' + esc(c.path || "") + '">otevřít</a><button type="button" class="btn dark sm" data-ocset="' + esc(c.id) + '">Vybrat</button></div>').join("")
+      + (i.oc.cands || []).map(c => '<div class="row" style="grid-template-columns:1fr auto auto;cursor:default"><div><b>OC ' + esc(ocNo(c.number)) + '</b> <span class="sub">' + esc(c.number) + (c.date ? " · " + esc(c.date) : "") + '</span></div><a href="#" class="shc-oc" data-ocp="' + esc(c.path || "") + '">otevřít</a><button type="button" class="btn dark sm" data-ocset="' + esc(c.id) + '">Vybrat</button></div>').join("") + "</div>"
       + '<div class="acts"><button type="button" class="btn" id="x">Zavřít</button></div>';
     $("#x").onclick = () => $("#dlg").close();
     $("#ed").querySelectorAll("[data-ocset]").forEach(b => b.onclick = async () => {
