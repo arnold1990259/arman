@@ -40,7 +40,7 @@ try { S.sec = localStorage.getItem("arman-sec") || "lago"; } catch (e) { S.sec =
 // [klíč, název, skupina, jen vedení, záložka původního ARMANu (vloženě), oblast (výchozí LAGO)]
 const MENU = [
   ["den", "Můj den", ""],
-  ["zak", "Zakázky", "Provoz"], ["pla", "Potvrzenky LAGO k zaplacení", "Provoz"], ["zav", "Závozy z Itálie", "Provoz"], ["kal", "Kalendář", "Provoz", false, "kal"], ["nak", "Náklady a faktury dodavatelů", "Provoz", false, "inv"],
+  ["zak", "Zakázky", "Provoz"], ["pla", "Potvrzenky k zaplacení", "Provoz"], ["zav", "Závozy z Itálie", "Provoz"], ["kal", "Kalendář", "Provoz", false, "kal"], ["nak", "Náklady a faktury dodavatelů", "Provoz", false, "inv"],
   ["nav", "Návrhy ke schválení", "Provoz", false, "nav"], ["dod", "Dodavatelé", "Provoz", false, "dod"],
   ["prl", "Prodeje LAGO po měsících", "Obchod"], ["sold", "Co jsme prodali", "Obchod"], ["lea", "Rozpracované případy", "Obchod", false, "leads"], ["zap", "Zápůjčky", "Obchod", false, "loans"], ["hot", "Hotové zakázky", "Obchod", false, "real"],
   ["sho", "Showhouse – ceník", "Showhouse", false, "show"], ["vyp", "Výprodej", "Showhouse", false, "vyp"], ["vyb", "Vybavení", "Showhouse", false, "vyb"],
