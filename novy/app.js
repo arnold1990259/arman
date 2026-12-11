@@ -55,7 +55,7 @@ const curSec = () => ved() ? (S.sec || "lago") : "lago";
 const TABBAR = [["den", "Můj den", "◉"], ["zak", "Zakázky", "☰"], ["kal", "Kalendář", "▦"], ["zav", "Závozy", "⇄"]];
 function drawTabbar() {
   let tb = $("#tabbar"); if (!tb) { tb = document.createElement("nav"); tb.id = "tabbar"; tb.className = "tabbar"; tb.setAttribute("aria-label", "Rychlé menu"); document.body.appendChild(tb); }
-  tb.innerHTML = TABBAR.map(([k, n, i]) => '<a href="#' + k + '" data-v="' + k + '"' + (S.view === k || (S.view === "kz" && k === "zak") || (S.view === "zv" && k === "zav") ? ' class="on"' : "") + '><i>' + i + "</i>" + n + "</a>").join("")
+  tb.innerHTML = TABBAR.filter(([k]) => k !== "zav" || (S.me && ["vedeni", "provoz"].includes(S.me.role))).map(([k, n, i]) => '<a href="#' + k + '" data-v="' + k + '"' + (S.view === k || (S.view === "kz" && k === "zak") || (S.view === "zv" && k === "zav") ? ' class="on"' : "") + '><i>' + i + "</i>" + n + "</a>").join("")
     + '<a href="#" data-burger="1"><i>≡</i>Menu</a>';
 }
 function drawNav() {
