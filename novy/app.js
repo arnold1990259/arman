@@ -287,9 +287,9 @@ function tasks() {
   out.push({k: "nav", h: "Návrhy systému ke schválení", items: Object.entries(byK).map(([k, l]) => ({t: (KN[k] || k) + ": " + l.length, s: l.slice(0, 3).map(x => x.title).join(" · "), go: "v:nav", btn: "Projít"})), empty: "Žádné návrhy."});
   // vedení: vyúčtování odměn
   if (ved()) {
-    const cl = (d.claims || []).filter(c => !c.ok);
+    const cl = (d.claims || []).filter(c => !c.ok && !c.approved_at);
     out.push({k: "odm", urgent: true, h: "Vyúčtování odměn architektek ke kontrole", items: cl.map(c => ({t: c.sender + " – " + c.subject + " (" + cz(c.received_at) + ")",
-      s: (c.items || []).filter(i => i.stav !== "ok").map(i => i.popis + ": " + (i.stav === "dohoda" ? "dle dohody" : i.pozn)).join(" · "), tag: ["warn", "zkontrolovat"], go: "claim:" + c.id})), empty: "Všechna vyúčtování sedí."});
+      s: (c.items || []).filter(i => i.stav !== "ok").map(i => i.popis + ": " + (i.stav === "dohoda" ? "dle dohody" : i.pozn)).join(" · "), tag: ["warn", "zkontrolovat"], go: "", bgo: "claimok:" + c.id, btn: "Odsouhlaseno"})), empty: "Všechna vyúčtování sedí nebo jsou odsouhlasená."});
   }
   return out;
 }
@@ -298,7 +298,7 @@ function viewDen() {
   const kp = urg.map(s => '<button class="kpi ' + (s.items.length ? (s.items.some(i => i.tag && i.tag[0] === "bad") ? "bad" : "warn") : "ok") + '" data-jump="' + s.k + '"><b>' + s.items.length + "</b><span>" + esc(s.h) + "</span></button>").join("");
   const card = s => '<div class="card" id="c-' + s.k + '"><h2>' + esc(s.h) + ' <span class="cnt">' + s.items.length + "</span></h2>"
     + (s.items.length ? s.items.slice(0, 12).map(i => '<div class="item click" data-go="' + esc(i.go || "") + '"><div class="t">' + (i.tag ? '<span class="tag ' + i.tag[0] + '">' + esc(i.tag[1]) + "</span>" : "") + esc(i.t) + '</div><div class="s">' + esc((i.s || "").length > 220 ? i.s.slice(0, 220) + "…" : (i.s || "")) + "</div>"
-      + (i.btn ? '<div class="a"><button class="btn sm" data-go="' + esc(i.go) + '">' + esc(i.btn) + "</button></div>" : "")
+      + (i.btn ? '<div class="a"><button class="btn sm" data-go="' + esc(i.bgo || i.go) + '">' + esc(i.btn) + "</button></div>" : "")
       + (i.acts ? '<div class="a" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:6px">' + i.acts + "</div>" : "") + "</div>").join("") + (s.items.length > 12 ? '<div class="more">… a dalších ' + (s.items.length - 12) + "</div>" : "")
       : '<div class="empty">✓ ' + esc(s.empty) + "</div>") + "</div>";
   const lg = (S.d.log || []).find(r => !r.error);
@@ -905,7 +905,15 @@ function go(target) {
   if (!target) return;
   if (target.startsWith("kz:")) { S.view = "kz"; S.kz = target.slice(3); location.hash = "kz:" + S.kz; render(); scrollTo(0, 0); return; }
   if (target.startsWith("zv:")) { S.view = "zv"; S.zv = target.slice(3); location.hash = "zv:" + S.zv; render(); scrollTo(0, 0); return; }
-  if (target.startsWith("claim:")) { S.view = "zis"; location.hash = "zis"; render(); return; }
+  if (target.startsWith("claimok:")) {   // vedení odsouhlasí vyúčtování odměn → zmizí z „ke kontrole“ (AA 12.12.2026)
+    const id = target.slice(8);
+    sb.from("arch_reward_claims").update({approved_at: new Date().toISOString()}).eq("id", id).select("id").then(r => {
+      if (r.error || !(r.data || []).length) return toast("Nepodařilo se uložit: " + ((r.error && r.error.message) || "bez oprávnění"));
+      const c = (S.d.claims || []).find(x => x.id === id); if (c) c.approved_at = new Date().toISOString();
+      toast("Vyúčtování odsouhlaseno."); render();
+    });
+    return;
+  }
   if (target.startsWith("v:")) {
     const p = target.slice(2).split(":");
     if (p[0] === "costs") return openDlg("Náklady zakázky", "orders", "&open=" + p[1] + "&act=costs");
