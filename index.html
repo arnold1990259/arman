@@ -434,6 +434,28 @@ function arwCell(z) {
   const t = "LAGO po slevě a skontu " + kc(r.lago) + (prov ? " − provize " + r.provize_kdo + " " + kc(prov) : "") + " × " + pct(r.sazba_lago_pct) + "\nostatní doplňky " + kc(r.dopl) + " × " + pct(r.sazba_dopl_pct) + "\n\n" + (r.det || []).map(d => d.fa + ": " + d.t + " " + kc(d.z) + " [" + ({lago: "LAGO", dopl: "doplňky", dm: "doprava/montáž – bez odměny", skonto: "skonto"}[d.k] || d.k) + "]").join("\n") + (/,/.test(r.kdo) ? "\n\nodměna je společná – rozdělení zkontrolujte" : "");
   return '<div class="codm sub" title="' + esc(t) + '">odměna ' + esc(r.kdo) + "<br><b>" + esc(kc(calc)) + "</b>" + (prov ? '<br>provize ' + esc(r.provize_kdo) + " " + esc(kc(prov)) : "") + (num == null ? "" : Math.abs(diff) <= 1 ? '<br><span style="color:#5a8a1f">přehled sedí</span>' : '<br><span style="color:var(--warn)">přehled ' + esc(kc(num)) + " (" + (diff > 0 ? "+" : "") + esc(kc(diff)) + ")</span>") + "</div>";
 }
+// přehled odměn a provizí interních architektek po měsících (AA 13.12.2026) – jen z dat serveru, prohlížeč jen sčítá
+const ARCH_P = [["HM", "Hanka"], ["VGJ", "Vendula"]];
+function arwSummary(ly, f) {
+  const rows = ly.filter(z => z.date && (z.nakup_eur != null || z.source === "vyprodej"));   // uzavřené obchody (potvrzenka LAGO) + výprodej
+  const wait = ly.filter(z => z.date && z.nakup_eur == null && z.source !== "vyprodej" && (ARCH_P.some(([k]) => z.odmena_kdo === k || z.provize_kdo === k)));
+  const by = {}, tot = {};
+  const add = (m, k, typ, v) => { v = +v || 0; if (!v) return; const o = by[m] = by[m] || {}; o[k + typ] = (o[k + typ] || 0) + v; tot[k + typ] = (tot[k + typ] || 0) + v; };
+  rows.forEach(z => { const m = z.date.slice(0, 7); ARCH_P.forEach(([k]) => { if (z.odmena_kdo === k) add(m, k, "o", z.odmena); if (z.provize_kdo === k) add(m, k, "p", z.provize); }); });
+  const ms = Object.keys(by).sort().reverse();
+  if (!ms.length) return "";
+  const K = v => v ? esc(kc(v)) : '<span class="sub">–</span>';
+  const cols = ARCH_P.map(([k, n]) => [[k + "o", n + " – odměny"], [k + "p", n + " – provize"]]).flat();
+  const th = '<tr><th style="text-align:left">Měsíc</th>' + cols.map(c => '<th class="num">' + c[1] + "</th>").join("") + "</tr>";
+  const tr = (lbl, o, b) => '<tr' + (b ? ' style="font-weight:600;border-top:1px solid var(--line)"' : "") + '><td>' + lbl + "</td>" + cols.map(c => '<td class="num">' + K(o[c[0]]) + "</td>").join("") + "</tr>";
+  const yr = f.y && f.y !== "vše" ? f.y : "všechny roky";
+  const tc = ARCH_P.map(([k, n]) => n + " celkem <b>" + esc(kc((tot[k + "o"] || 0) + (tot[k + "p"] || 0))) + "</b>").join(" · ");
+  return '<details class="card" open style="margin:0 0 12px;padding:10px 12px"><summary style="cursor:pointer"><b>Odměny a provize architektek – ' + esc(yr) + "</b> · " + tc + "</summary>"
+    + '<div style="overflow-x:auto"><table class="tbl" style="width:100%;margin-top:8px;font-size:13px">' + th + ms.map(m => tr(esc(monthLbl(m)), by[m])).join("") + tr("Celkem", tot, true)
+    + (ms.length > 1 ? tr("Průměr za měsíc (" + ms.length + ")", Object.fromEntries(Object.entries(tot).map(([k, v]) => [k, v / ms.length])), false) : "") + "</table></div>"
+    + '<p class="note" style="margin:6px 0 0">Měsíc = datum naší objednávky klientovi. Jen uzavřené obchody (s potvrzenkou LAGO) a výprodej. Odměna = za zakázku, kterou vede; provize = za přivedení klienta (vede se zvlášť).'
+    + (wait.length ? " Čeká na potvrzenku LAGO (zatím nezapočteno): " + wait.length + " zak." : "") + "</p></details>";
+}
 function renderZis() {
   const all = (state.zis || []).filter(z => match(z, ["number", "client", "spec", "odmena_kdo"]));
   const f = state.zf || {}, years = ["vše", "2026", "2025", "2024", "2023", "do 2022"];
@@ -451,6 +473,7 @@ function renderZis() {
     + '<p class="note" style="margin-top:0"><b>Materiál</b> (úplné zakázky ve výběru: ' + ok.length + "): příjem po slevě a skontu " + esc(kc(sumT)) + " · zisk <b>" + esc(kc(sumZ)) + "</b> · " + (sumT ? pct((100 * sumZ / sumT).toFixed(1)) : "–")
     + '<br><b>Doprava a montáž</b> (vedeno zvlášť, ' + dm.length + " zakázek): fakturováno " + esc(kc(dmF)) + " · výsledek " + (dmZ < 0 ? '<b style="color:var(--warn)">' : "<b>") + esc(kc(dmZ)) + "</b>" + (dmL ? ' · <span style="color:var(--warn)">' + dmL + " zakázek ve ztrátě</span>" : "")
     + '<br>Zisk = příjem za materiál po slevě a skontu − nákup LAGO − odměna interní architektky − provize externího architekta. U zakázek z vašeho přehledu vychází ze sloupce Z, u novějších z nákupu v my.lago.it (kurz ' + esc(String((state.zis.find(z => z.source !== "prehled") || {}).kurz || "25,1")).replace(".", ",") + ' Kč/EUR).</p>';
+  out += arwSummary(ly, f);
   if (!ls.length) return out + '<div class="empty">Nic nenalezeno.</div>';
   return out + ls.slice(0, 300).map(z => {
     const miss = (z.chybi || []).length ? ' <span class="chip ai" title="Chybí: ' + esc(z.chybi.join(", ")) + '">chybí ' + esc(z.chybi.join(", ")) + "</span>" : "";
