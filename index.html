@@ -434,26 +434,41 @@ function arwCell(z) {
   const t = "LAGO po slevě a skontu " + kc(r.lago) + (prov ? " − provize " + r.provize_kdo + " " + kc(prov) : "") + " × " + pct(r.sazba_lago_pct) + "\nostatní doplňky " + kc(r.dopl) + " × " + pct(r.sazba_dopl_pct) + "\n\n" + (r.det || []).map(d => d.fa + ": " + d.t + " " + kc(d.z) + " [" + ({lago: "LAGO", dopl: "doplňky", dm: "doprava/montáž – bez odměny", skonto: "skonto"}[d.k] || d.k) + "]").join("\n") + (/,/.test(r.kdo) ? "\n\nodměna je společná – rozdělení zkontrolujte" : "");
   return '<div class="codm sub" title="' + esc(t) + '">odměna ' + esc(r.kdo) + "<br><b>" + esc(kc(calc)) + "</b>" + (prov ? '<br>provize ' + esc(r.provize_kdo) + " " + esc(kc(prov)) : "") + (num == null ? "" : Math.abs(diff) <= 1 ? '<br><span style="color:#5a8a1f">přehled sedí</span>' : '<br><span style="color:var(--warn)">přehled ' + esc(kc(num)) + " (" + (diff > 0 ? "+" : "") + esc(kc(diff)) + ")</span>") + "</div>";
 }
-// přehled odměn a provizí interních architektek po měsících (AA 13.12.2026) – jen z dat serveru, prohlížeč jen sčítá
+// přehled odměn a provizí interních architektek po měsících (AA 13.12.2026) – částky jen ze serveru, prohlížeč jen sčítá
+// nábytek LAGO = odměna ze ziskovosti; doplňky a spotřebiče = odměna z vydané faktury (app_arch_rewards); výprodej = odměna z výprodeje
 const ARCH_P = [["HM", "Hanka"], ["VGJ", "Vendula"]];
 function arwSummary(ly, f) {
   const rows = ly.filter(z => z.date && (z.nakup_eur != null || z.source === "vyprodej"));   // uzavřené obchody (potvrzenka LAGO) + výprodej
-  const wait = ly.filter(z => z.date && z.nakup_eur == null && z.source !== "vyprodej" && (ARCH_P.some(([k]) => z.odmena_kdo === k || z.provize_kdo === k)));
+  const wait = ly.filter(z => z.date && z.nakup_eur == null && z.source !== "vyprodej" && ARCH_P.some(([k]) => z.odmena_kdo === k || z.provize_kdo === k));
   const by = {}, tot = {};
-  const add = (m, k, typ, v) => { v = +v || 0; if (!v) return; const o = by[m] = by[m] || {}; o[k + typ] = (o[k + typ] || 0) + v; tot[k + typ] = (tot[k + typ] || 0) + v; };
-  rows.forEach(z => { const m = z.date.slice(0, 7); ARCH_P.forEach(([k]) => { if (z.odmena_kdo === k) add(m, k, "o", z.odmena); if (z.provize_kdo === k) add(m, k, "p", z.provize); }); });
-  const ms = Object.keys(by).sort().reverse();
-  if (!ms.length) return "";
+  const add = (m, k, typ, v) => { v = +v || 0; if (!v) return; const o = by[k] = by[k] || {}; const r = o[m] = o[m] || {}; r[typ] = (r[typ] || 0) + v; const t = tot[k] = tot[k] || {}; t[typ] = (t[typ] || 0) + v; };
+  rows.forEach(z => {
+    const m = z.date.slice(0, 7), a = (state.arw || {})[z.id];
+    ARCH_P.forEach(([k]) => {
+      if (z.odmena_kdo === k) {
+        if (z.source === "vyprodej") add(m, k, "v", z.odmena);
+        else { add(m, k, "l", z.odmena); if (a && a.kdo === k) add(m, k, "d", a.odmena_dopl); }
+      }
+      if (z.provize_kdo === k) add(m, k, "p", z.provize);
+    });
+  });
+  const sumP = t => (t.l || 0) + (t.d || 0) + (t.v || 0) + (t.p || 0);
+  if (!ARCH_P.some(([k]) => tot[k])) return "";
+  const who = ARCH_P.some(([k]) => k === f.ap) ? f.ap : "HM", nm = Object.fromEntries(ARCH_P)[who];
+  const B = by[who] || {}, T = tot[who] || {}, ms = Object.keys(B).sort().reverse();
   const K = v => v ? esc(kc(v)) : '<span class="sub">–</span>';
-  const cols = ARCH_P.map(([k, n]) => [[k + "o", n + " – odměny"], [k + "p", n + " – provize"]]).flat();
+  const cols = [["l", "Odměna – nábytek LAGO"], ["d", "Odměna – doplňky a spotřebiče"], ["v", "Odměna – výprodej"], ["o", "Odměny celkem"], ["p", "Provize"], ["c", "Celkem"]];
+  const val = (r, c) => c === "o" ? (r.l || 0) + (r.d || 0) + (r.v || 0) : c === "c" ? sumP(r) : r[c];
   const th = '<tr><th style="text-align:left">Měsíc</th>' + cols.map(c => '<th class="num">' + c[1] + "</th>").join("") + "</tr>";
-  const tr = (lbl, o, b) => '<tr' + (b ? ' style="font-weight:600;border-top:1px solid var(--line)"' : "") + '><td>' + lbl + "</td>" + cols.map(c => '<td class="num">' + K(o[c[0]]) + "</td>").join("") + "</tr>";
+  const tr = (lbl, r, b) => "<tr" + (b ? ' style="font-weight:600;border-top:1px solid var(--line)"' : "") + "><td>" + lbl + "</td>" + cols.map(c => '<td class="num"' + (c[0] === "c" ? ' style="font-weight:600"' : "") + ">" + K(val(r, c[0])) + "</td>").join("") + "</tr>";
+  const avg = Object.fromEntries(Object.entries(T).map(([k, v]) => [k, v / (ms.length || 1)]));
   const yr = f.y && f.y !== "vše" ? f.y : "všechny roky";
-  const tc = ARCH_P.map(([k, n]) => n + " celkem <b>" + esc(kc((tot[k + "o"] || 0) + (tot[k + "p"] || 0))) + "</b>").join(" · ");
-  return '<details class="card" open style="margin:0 0 12px;padding:10px 12px"><summary style="cursor:pointer"><b>Odměny a provize architektek – ' + esc(yr) + "</b> · " + tc + "</summary>"
-    + '<div style="overflow-x:auto"><table class="tbl" style="width:100%;margin-top:8px;font-size:13px">' + th + ms.map(m => tr(esc(monthLbl(m)), by[m])).join("") + tr("Celkem", tot, true)
-    + (ms.length > 1 ? tr("Průměr za měsíc (" + ms.length + ")", Object.fromEntries(Object.entries(tot).map(([k, v]) => [k, v / ms.length])), false) : "") + "</table></div>"
-    + '<p class="note" style="margin:6px 0 0">Měsíc = datum naší objednávky klientovi. Jen uzavřené obchody (s potvrzenkou LAGO) a výprodej. Odměna = za zakázku, kterou vede; provize = za přivedení klienta (vede se zvlášť).'
+  return '<details class="card" open style="margin:0 0 12px;padding:10px 12px"><summary style="cursor:pointer"><b>Odměny a provize architektek – ' + esc(yr) + "</b> · "
+    + ARCH_P.map(([k, n]) => n + " celkem <b>" + esc(kc(sumP(tot[k] || {}))) + "</b>").join(" · ") + "</summary>"
+    + '<div class="funnel" style="margin:8px 0 0">' + ARCH_P.map(([k, n]) => '<button class="st" data-zap="' + k + '" aria-pressed="' + (who === k) + '">' + n + "</button>").join("") + "</div>"
+    + (ms.length ? '<div style="overflow-x:auto"><table class="tbl" style="width:100%;margin-top:8px;font-size:13px">' + th + ms.map(m => tr(esc(monthLbl(m)), B[m])).join("") + tr("Celkem – " + esc(nm), T, true)
+      + (ms.length > 1 ? tr("Průměr za měsíc (" + ms.length + ")", avg, false) : "") + "</table></div>" : '<p class="sub">' + esc(nm) + " ve výběru nic nemá.</p>")
+    + '<p class="note" style="margin:6px 0 0">Měsíc = datum naší objednávky klientovi. Jen uzavřené obchody (s potvrzenkou LAGO) a výprodej. Odměna z doplňků a spotřebičů je vidět jen u zakázek, jejichž faktura už je v ARMANu (od léta 2026). Provize = za přivedení klienta, vede se zvlášť.'
     + (wait.length ? " Čeká na potvrzenku LAGO (zatím nezapočteno): " + wait.length + " zak." : "") + "</p></details>";
 }
 function renderZis() {
@@ -962,6 +977,7 @@ $("#list").onclick = async e => {
   const lown = e.target.closest("[data-lown]"); if (lown) { state.lown = lown.dataset.lown; try { localStorage.setItem("arman-lown", state.lown); } catch (x) {} render(); return; }
   const lfu = e.target.closest("[data-lfu]"); if (lfu) { state.lfu = lfu.dataset.lfu; render(); return; }
   const zy = e.target.closest("[data-zy]"); if (zy) { state.zf = {...(state.zf || {}), y: zy.dataset.zy, m: null}; render(); return; }
+  const zap = e.target.closest("[data-zap]"); if (zap) { e.preventDefault(); state.zf = {...(state.zf || {}), ap: zap.dataset.zap}; render(); return; }
   const zi = e.target.closest("[data-zinc]"); if (zi) { state.zf = {...(state.zf || {}), inc: !(state.zf || {}).inc}; render(); return; }
   const zr = e.target.closest("[data-zis]"); if (zr) { editZis(zr.dataset.zis); return; }
   const oka = e.target.closest("[data-okall]"), noa = e.target.closest("[data-noall]");
