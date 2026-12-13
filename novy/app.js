@@ -29,7 +29,7 @@ async function checkNewVersion() {
 }
 checkNewVersion();
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") checkNewVersion(); });
-const BUILD = 63;   // zvýšit při změně původního ARMANu (obejde mezipaměť prohlížeče)
+const BUILD = 64;   // zvýšit při změně původního ARMANu (obejde mezipaměť prohlížeče)
 const S = {view: "den", q: "", zf: "bezi", d: {}, me: null};
 const ved = () => S.me && S.me.role === "vedeni";
 
@@ -359,7 +359,7 @@ function viewZak() {
     const pz = P ? ls.map(o => P[o.id]).filter(z => z && z.zisk != null) : [];
     msum = '<div class="card" style="margin-bottom:10px"><b>' + esc(monthLbl(S.zm)) + "</b> · " + ls.length + " zakázek"
       + (P ? " · příjem " + kc(pz.reduce((a, z) => a + (+z.trzba_po || 0), 0)) + " · zisk " + (pz.some(z => z.nakup_prov) ? '<b><i title="Předběžné – část nákupu je z proformy LAGO">' + kc(pz.reduce((a, z) => a + (+z.zisk || 0), 0)) + "</i></b> <i>(předběžně – proforma)</i>" : "<b>" + kc(pz.reduce((a, z) => a + (+z.zisk || 0), 0)) + "</b>") + " (z " + pz.length + " zakázek s úplnými čísly)" : "")
-      + '<div class="s" style="font-size:12px;color:#777;margin-top:4px">Datum objednávky z potvrzenky / portálu LAGO nebo z faktury; „≈“ = odhad podle čísla zakázky.</div></div>';
+      + '<div class="s" style="font-size:12px;color:#777;margin-top:4px">Měsíc = den první žádosti o fakturu u Martiny (od 11/2026), jinak datum objednávky; „≈“ = odhad podle čísla zakázky.</div></div>';
   }
   const shown = ls.slice(0, 300), keys = ["obj", "oc", "ceny", "sklad", "mont", "fa", "pay"];
   const head = ["Objednávka", "Potvrzenka", "Ceny", "Sklad", "Montáž", "Faktura", "Úhrada"];
