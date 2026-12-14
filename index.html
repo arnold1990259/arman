@@ -438,8 +438,9 @@ function arwCell(z) {
 // nábytek LAGO = odměna ze ziskovosti; doplňky a spotřebiče = odměna z vydané faktury (app_arch_rewards); výprodej = odměna z výprodeje
 const ARCH_P = [["HM", "Hanka"], ["VGJ", "Vendula"]];
 function arwSummary(ly, f) {
-  const rows = ly.filter(z => z.date && (z.nakup_eur != null || z.source === "vyprodej"));   // uzavřené obchody (potvrzenka LAGO) + výprodej
-  const wait = ly.filter(z => z.date && z.nakup_eur == null && z.source !== "vyprodej" && ARCH_P.some(([k]) => z.odmena_kdo === k || z.provize_kdo === k));
+  const isNavrh = z => /návrh interiér/i.test(z.spec || "");   // návrh bez objednávky – fakturovaný návrh jde architektce (AA 14.12.2026)
+  const rows = ly.filter(z => z.date && (z.nakup_eur != null || z.source === "vyprodej" || isNavrh(z)));   // uzavřené obchody (potvrzenka LAGO) + výprodej + návrhy
+  const wait = ly.filter(z => z.date && z.nakup_eur == null && z.source !== "vyprodej" && !isNavrh(z) && ARCH_P.some(([k]) => z.odmena_kdo === k || z.provize_kdo === k));
   const by = {}, tot = {};
   const add = (m, k, typ, v) => { v = +v || 0; if (!v) return; const o = by[k] = by[k] || {}; const r = o[m] = o[m] || {}; r[typ] = (r[typ] || 0) + v; const t = tot[k] = tot[k] || {}; t[typ] = (t[typ] || 0) + v; };
   rows.forEach(z => {
@@ -447,18 +448,19 @@ function arwSummary(ly, f) {
     ARCH_P.forEach(([k]) => {
       if (z.odmena_kdo === k) {
         if (z.source === "vyprodej") add(m, k, "v", z.odmena);
+        else if (isNavrh(z)) add(m, k, "n", z.odmena);
         else { add(m, k, "l", z.odmena); if (a && a.kdo === k) add(m, k, "d", a.odmena_dopl); }
       }
       if (z.provize_kdo === k) add(m, k, "p", z.provize);
     });
   });
-  const sumP = t => (t.l || 0) + (t.d || 0) + (t.v || 0) + (t.p || 0);
+  const sumP = t => (t.l || 0) + (t.d || 0) + (t.v || 0) + (t.n || 0) + (t.p || 0);
   if (!ARCH_P.some(([k]) => tot[k])) return "";
   const who = ARCH_P.some(([k]) => k === f.ap) ? f.ap : "HM", nm = Object.fromEntries(ARCH_P)[who];
   const B = by[who] || {}, T = tot[who] || {}, ms = Object.keys(B).sort().reverse();
   const K = v => v ? esc(kc(v)) : '<span class="sub">–</span>';
-  const cols = [["l", "Odměna – nábytek LAGO"], ["d", "Odměna – doplňky a spotřebiče"], ["v", "Odměna – výprodej"], ["o", "Odměny celkem"], ["p", "Provize"], ["c", "Celkem"]];
-  const val = (r, c) => c === "o" ? (r.l || 0) + (r.d || 0) + (r.v || 0) : c === "c" ? sumP(r) : r[c];
+  const cols = [["l", "Odměna – nábytek LAGO"], ["d", "Odměna – doplňky a spotřebiče"], ["v", "Odměna – výprodej"], ["n", "Odměna – návrhy"], ["o", "Odměny celkem"], ["p", "Provize"], ["c", "Celkem"]];
+  const val = (r, c) => c === "o" ? (r.l || 0) + (r.d || 0) + (r.v || 0) + (r.n || 0) : c === "c" ? sumP(r) : r[c];
   const th = '<tr><th style="text-align:left">Měsíc</th>' + cols.map(c => '<th class="num">' + c[1] + "</th>").join("") + "</tr>";
   const tr = (lbl, r, b) => "<tr" + (b ? ' style="font-weight:600;border-top:1px solid var(--line)"' : "") + "><td>" + lbl + "</td>" + cols.map(c => '<td class="num"' + (c[0] === "c" ? ' style="font-weight:600"' : "") + ">" + K(val(r, c[0])) + "</td>").join("") + "</tr>";
   const avg = Object.fromEntries(Object.entries(T).map(([k, v]) => [k, v / (ms.length || 1)]));
@@ -468,7 +470,7 @@ function arwSummary(ly, f) {
     + '<div class="funnel" style="margin:8px 0 0">' + ARCH_P.map(([k, n]) => '<button class="st" data-zap="' + k + '" aria-pressed="' + (who === k) + '">' + n + "</button>").join("") + "</div>"
     + (ms.length ? '<div style="overflow-x:auto"><table class="tbl" style="width:100%;margin-top:8px;font-size:13px">' + th + ms.map(m => tr(esc(monthLbl(m)), B[m])).join("") + tr("Celkem – " + esc(nm), T, true)
       + (ms.length > 1 ? tr("Průměr za měsíc (" + ms.length + ")", avg, false) : "") + "</table></div>" : '<p class="sub">' + esc(nm) + " ve výběru nic nemá.</p>")
-    + '<p class="note" style="margin:6px 0 0">Měsíc = den, kdy se poprvé žádalo o vystavení faktury (od 11/2026; dřív datum objednávky). Jen uzavřené obchody (s potvrzenkou LAGO) a výprodej. Odměna z doplňků a spotřebičů je vidět jen u zakázek, jejichž faktura už je v ARMANu (od léta 2026). Provize = za přivedení klienta, vede se zvlášť.'
+    + '<p class="note" style="margin:6px 0 0">Měsíc = den, kdy se poprvé žádalo o vystavení faktury (od 11/2026; dřív datum objednávky). Jen uzavřené obchody (s potvrzenkou LAGO), výprodej a fakturované návrhy bez objednávky (částka návrhu jde architektce). Odměna z doplňků a spotřebičů je vidět jen u zakázek, jejichž faktura už je v ARMANu (od léta 2026). Provize = za přivedení klienta, vede se zvlášť.'
     + (wait.length ? " Čeká na potvrzenku LAGO (zatím nezapočteno): " + wait.length + " zak." : "") + "</p></details>";
 }
 function renderZis() {
