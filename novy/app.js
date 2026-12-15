@@ -351,8 +351,7 @@ const wkN = x => x.y * 100 + x.w;
 const wkRange = (a, b) => { const cy = new Date().getFullYear(), ya = Math.floor(a / 100), yb = Math.floor(b / 100), wa = a % 100, wb = b % 100;
   return (ya === yb ? (wa === wb ? wa : wa + "–" + wb) + (yb !== cy ? "/" + String(yb).slice(2) : "") : wa + "/" + String(ya).slice(2) + "–" + wb + "/" + String(yb).slice(2)); };
 function termLine(o) {
-  const t = (S.d.terms || {})[o.id]; if (!t) return "";
-  const out = []; let maxW = null;
+  const t = (S.d.terms || {})[o.id] || {}; const out = []; let maxW = null;
   // první úhrada klienta; když přišla až po objednání u LAGO, záloha je z doby před ARMANem → datum nevíme, neukazujeme
   const paid = t.paid_on && !(t.oc_first && t.paid_on > t.oc_first) ? new Date(t.paid_on + "T12:00:00") : null;
   if (paid) { const w = isoWk(paid), a = isoWk(addD(paid, 70)), b = isoWk(addD(paid, 105)); maxW = wkN(b);
@@ -360,6 +359,11 @@ function termLine(o) {
     out.push('<span title="Dodací lhůta 10–15 týdnů od úhrady (kalendářní týdny)">dodání KT ' + wkRange(wkN(a), wkN(b)) + "</span>"); }
   if (t.oc_from) { const late = maxW && t.oc_to > maxW;
     out.push('<span title="Rozmezí kalendářních týdnů dodání na ' + (t.oc_count > 1 ? "všech " + t.oc_count + " potvrzenkách" : "potvrzence") + ' LAGO' + (late ? " – POZDĚJI než max. termín dodání" : "") + '"' + (late ? ' style="color:#b3261e;font-weight:600"' : "") + ">LAGO KT " + wkRange(t.oc_from, t.oc_to) + "</span>"); }
+  // naplánovaná montáž (kalendář ARMAN) – AA 15.12.2026; červeně, když je dřív než poslední týden dodání LAGO
+  const md = [...new Set(((S.d.mont || {})[o.id] || []).map(m => m.day))].sort();
+  if (md.length) { const tod = iso(today()), nx = md.find(x => x >= tod) || md[md.length - 1], d = new Date(nx + "T12:00:00"), w = isoWk(d);
+    const early = t.oc_to && wkN(w) <= t.oc_to;
+    out.push('<span title="Naplánovaná montáž' + (md.length > 1 ? " (všechny termíny: " + md.map(x => +x.slice(8, 10) + "." + +x.slice(5, 7) + ".").join(", ") + ")" : "") + (early ? " – NEJPOZDĚJŠÍ DODÁNÍ LAGO JE AŽ V TÝDNU MONTÁŽE NEBO PO NÍ" : "") + '"' + (early ? ' style="color:#b3261e;font-weight:600"' : "") + ">montáž " + d.getDate() + "." + (d.getMonth() + 1) + ". (" + w.w + ")" + (md.length > 1 ? " +" + (md.length - 1) : "") + "</span>"); }
   return out.length ? '<div class="s" style="font-size:11px;color:#888;white-space:nowrap;line-height:1.35">' + out.join("<br>") + "</div>" : "";
 }
 function viewZak() {
