@@ -29,7 +29,7 @@ async function checkNewVersion() {
 }
 checkNewVersion();
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") checkNewVersion(); });
-const BUILD = 66;   // zvýšit při změně původního ARMANu (obejde mezipaměť prohlížeče)
+const BUILD = 67;   // zvýšit při změně původního ARMANu (obejde mezipaměť prohlížeče)
 const S = {view: "den", q: "", zf: "bezi", d: {}, me: null};
 const ved = () => S.me && S.me.role === "vedeni";
 
@@ -86,7 +86,7 @@ async function load() {
   const t = today();
   // všechny dotazy najednou (dřív se část čekala jeden po druhém → pomalé načítání; AA 2.12.2026)
   const V = ved();
-  const [base, more, vd, topay, pp, , fxr, pk, log] = await Promise.all([
+  const [base, more, vd, topay, pp, , fxr, pk, terms, log] = await Promise.all([
     Promise.all([safe(rpc("app_suggestions"), []), safe(rpc("app_delivery"), []),
       safe(rpc("app_calendar", {p_from: iso(addD(t, -1)), p_to: iso(addD(t, 21))}), []),
       safe(rpc("app_order_pay"), {}), safe(rpc("app_order_montaze"), {}), safe(rpc("app_order_supplies"), {}),
@@ -100,6 +100,7 @@ async function load() {
     safe(zavLoad(), null),
     safe(sb.from("fx_rates").select("day,czk").eq("currency", "EUR").order("day", {ascending: false}).limit(1).then(r => r.data), []),
     safe(sb.from("client_orders").select("id,pickup,pickup_on,no_install").or("pickup.eq.true,no_install.eq.true").then(r => r.data), []),
+    safe(rpc("app_order_terms"), []),
     safe(sb.from("automat_log").select("step,at,error").like("step", "krok_%").gte("at", new Date(Date.now() - 3 * 864e5).toISOString()).order("at", {ascending: false}).limit(300).then(r => r.data), [])]);
   const [sugg, deliv, cal, pay, mont, sup, ocSt, fa, files, pc, paidOn, ocMap] = base;
   Object.assign(S.d, {sugg, deliv, cal, pay, mont, sup, ocSt, fa, files, pc, paidOn, ocMap});
@@ -109,6 +110,7 @@ async function load() {
   S.d.fx = (fxr || [])[0] || null;
   const pm = Object.fromEntries((pk || []).map(r => [r.id, r])); S.d.orders.forEach(o => { o.pickup = !!(pm[o.id] && pm[o.id].pickup); o.no_install = !!(pm[o.id] && pm[o.id].no_install); o.pickup_on = pm[o.id] ? pm[o.id].pickup_on : null; });
   S.d.log = log;
+  S.d.terms = Object.fromEntries((terms || []).map(r => [r.id, r]));
   S.loadedAt = new Date();
 }
 
@@ -342,6 +344,24 @@ function clientDisp(o) {
   if (!b || c.toLowerCase().includes(b.toLowerCase())) return c;
   return /\)$/.test(c) ? c.replace(/\)$/, " / " + b + ")") : c + " (" + b + ")";
 }
+// Termíny u zakázky (AA 15.12.2026): zaplaceno den.měsíc. (KT) → max. dodání +10–15 týdnů; rozmezí KT ze všech potvrzenek LAGO
+function isoWk(d) { const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())); const day = t.getUTCDay() || 7; t.setUTCDate(t.getUTCDate() + 4 - day);
+  const y = t.getUTCFullYear(); return {y, w: Math.ceil(((t - Date.UTC(y, 0, 1)) / 864e5 + 1) / 7)}; }
+const wkN = x => x.y * 100 + x.w;
+const wkRange = (a, b) => { const cy = new Date().getFullYear(), ya = Math.floor(a / 100), yb = Math.floor(b / 100), wa = a % 100, wb = b % 100;
+  return (ya === yb ? (wa === wb ? wa : wa + "–" + wb) + (yb !== cy ? "/" + String(yb).slice(2) : "") : wa + "/" + String(ya).slice(2) + "–" + wb + "/" + String(yb).slice(2)); };
+function termLine(o) {
+  const t = (S.d.terms || {})[o.id]; if (!t) return "";
+  const out = []; let maxW = null;
+  // první úhrada klienta; když přišla až po objednání u LAGO, záloha je z doby před ARMANem → datum nevíme, neukazujeme
+  const paid = t.paid_on && !(t.oc_first && t.paid_on > t.oc_first) ? new Date(t.paid_on + "T12:00:00") : null;
+  if (paid) { const w = isoWk(paid), a = isoWk(addD(paid, 70)), b = isoWk(addD(paid, 105)); maxW = wkN(b);
+    out.push('<span title="První úhrada klienta">zapl. ' + paid.getDate() + "." + (paid.getMonth() + 1) + ". (" + w.w + ")</span>");
+    out.push('<span title="Dodací lhůta 10–15 týdnů od úhrady (kalendářní týdny)">dodání KT ' + wkRange(wkN(a), wkN(b)) + "</span>"); }
+  if (t.oc_from) { const late = maxW && t.oc_to > maxW;
+    out.push('<span title="Rozmezí kalendářních týdnů dodání na ' + (t.oc_count > 1 ? "všech " + t.oc_count + " potvrzenkách" : "potvrzence") + ' LAGO' + (late ? " – POZDĚJI než max. termín dodání" : "") + '"' + (late ? ' style="color:#b3261e;font-weight:600"' : "") + ">LAGO KT " + wkRange(t.oc_from, t.oc_to) + "</span>"); }
+  return out.length ? '<div class="s" style="font-size:11px;color:#888;white-space:nowrap;line-height:1.35">' + out.join("<br>") + "</div>" : "";
+}
 function viewZak() {
   const F = [["bezi", "Běžící"], ["problem", "Něco chybí"], ["montaz", "Montáž do 3 týdnů"], ["hotovo", "Hotové"], ["vse", "Vše"]];
   let ls = S.d.orders.filter(hit);
@@ -370,7 +390,7 @@ function viewZak() {
     + (shown.map(o => { const st = steps(o), by = Object.fromEntries(st.map(s => [s.k, s])), nm = ((S.d.mont || {})[o.id] || []).map(m => m.day).filter(x => x >= tod).sort()[0];
         const bad = st.filter(s => s.st === "bad");
         const rowBg = o.highlight === "zluta" ? ' style="background:#fff4bf"' : o.highlight === "oranzova" ? ' style="background:#ffe0b8"' : o.status === "problém" ? ' style="background:#fde3e3"' : "";   // barvy jako v tabulce zakázek (AA 11.12.2026)
-        return '<tr class="click" data-go="kz:' + o.id + '"' + rowBg + '><td><b>' + esc(o.number) + "</b>" + (o.order_date ? '<div class="s" style="font-size:12px;color:#777;white-space:nowrap">' + esc(odLbl(o)) + "</div>" : "") + "</td><td title=\"" + esc(o.client_label || "") + "\">" + esc(clientDisp(o)) + (o.arch ? '<div class="s" style="font-size:12px;color:#777">' + esc(o.arch) + "</div>" : "") + '</td><td style="font-size:13px;color:#444;max-width:260px">' + esc(o.spec || "") + "</td>"
+        return '<tr class="click" data-go="kz:' + o.id + '"' + rowBg + '><td><b>' + esc(o.number) + "</b>" + (o.order_date ? '<div class="s" style="font-size:12px;color:#777;white-space:nowrap">' + esc(odLbl(o)) + "</div>" : "") + termLine(o) + "</td><td title=\"" + esc(o.client_label || "") + "\">" + esc(clientDisp(o)) + (o.arch ? '<div class="s" style="font-size:12px;color:#777">' + esc(o.arch) + "</div>" : "") + '</td><td style="font-size:13px;color:#444;max-width:260px">' + esc(o.spec || "") + "</td>"
           + '<td><div class="steps">' + keys.map((k, i) => '<span class="dot ' + ((by[k] || {}).st || "na") + '" title="' + esc(head[i] + ": " + ((by[k] || {}).v || "–")) + '"></span>').join("") + "</div></td>"
           + "<td>" + (nm ? esc(dayLbl(nm)) : '<span style="color:#aaa">–</span>') + "</td><td>" + (bad.length ? bad.map(s => '<span class="tag bad">' + esc(s.n) + "</span>").join("") : o.status === "hotovo" ? '<span class="tag ok">hotovo</span>' : '<span class="tag mut">běží</span>') + "</td></tr>"; }).join("")
       || '<tr><td colspan="6" class="empty">Nic nenalezeno.</td></tr>')
