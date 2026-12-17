@@ -71,11 +71,13 @@
   function render() {
     if (!items) { load(); return '<div class="empty">Načítám ceník showhouse…</div>'; }
     const q = (state.q || "").toLowerCase();
-    const rows = items.filter(i => !q || [i.name, i.room, i.floor, i.finish, i.dims, i.note].join(" ").toLowerCase().includes(q));
+    // prodané a stažené kusy se v ARMANu nezobrazují, dokud je uživatel nerozbalí (AA 17.12.2026); z PDF ceníku, webu i výprodeje mizí vždy
+    const gone = i => i.status === "prodano" || i.status === "stazeno";
+    const rows = items.filter(i => (state.shAll || !gone(i)) && (!q || [i.name, i.room, i.floor, i.finish, i.dims, i.note].join(" ").toLowerCase().includes(q)));
     const live = items.filter(i => i.status === "k_prodeji" || i.status === "rezervace");
     const sum = live.reduce((a, i) => a + (+i.price_czk || 0), 0), nvp = live.filter(i => i.sale_price_czk != null).length;
     return '<div class="shead">' + sel() + '<span class="sub">' + live.length + " položek v ceníku · celkem " + esc(kc(sum)) + " bez DPH" + (nvp ? ' · <span class="shc-vp">ve výprodeji ' + nvp + "</span>" : "")
-      + (items.some(i => i.status === "prodano") ? " · prodáno " + items.filter(i => i.status === "prodano").length : "") + "</span>"
+      + "</span>" + (items.some(gone) ? '<button type="button" class="btn" id="shc-all">' + (state.shAll ? "Skrýt prodané a stažené" : "Zobrazit prodané a stažené (" + items.filter(gone).length + ")") + "</button>" : "")
       + '<button type="button" class="btn" id="shc-new">Přidat položku</button><button type="button" class="btn dark" id="shc-pdf">Ceník PDF</button></div>'
       + '<p class="sub" style="margin:0 0 8px">Ve stylu ceníku LAGO showhouse Praha. Kliknutím na řádek upravíte položku, stav (prodáno / rezervace) i cenu' + (ved() ? "; nákup vidí jen vedení; položky ve výprodeji jsou zvýrazněné se slevou a cenou po slevě" : "") + ". „Ceník PDF“ vytvoří nový ceník z aktuálních položek k prodeji.</p>"
       + '<div class="shc-wrap">' + table(rows) + "</div>";
@@ -235,6 +237,7 @@
     const pk = e.target.closest("[data-ocpick]"); if (pk) { e.stopPropagation(); pickOc(pk.dataset.ocpick); return; }
     const r = e.target.closest("[data-shc]"); if (r) { edit(r.dataset.shc); return; }
     if (e.target.id === "shc-new") edit(null);
+    if (e.target.id === "shc-all") { state.shAll = !state.shAll; A.render(); return; }
     if (e.target.id === "shc-pdf") pdf();
     if (e.target.id === "vp-pdf") vpPdf();
   });
