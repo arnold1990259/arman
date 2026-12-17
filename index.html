@@ -995,7 +995,9 @@ function editInv(id) {
     $("#eq").onclick = () => { let acc = 0; rows.forEach((r, k) => { r.h = k < rows.length - 1 ? Math.round(base / rows.length) : base - acc; acc += r.h; }); draw(); };
     $("#bykg").onclick = () => setBy("kg");
     $("#bym3").onclick = () => setBy("m3");
-    $("#rez").onclick = async () => { const u = $("#unit").value; try { await rpc("app_invoice_overhead", {p_inv: id, p_unit: u, p_category: ""}); $("#dlg").close(); msg("Zařazeno do režie " + u + "."); await load(); } catch (e) { msg("Nepovedlo se: " + (e.message || e)); } };
+    $("#rez").onclick = async () => { const u = $("#unit").value;
+      if (["montaz","doprava","sklad","ubytovani"].includes(i.category) && $("#rez").dataset.ok !== "1") { $("#rez").dataset.ok = "1"; $("#rez").textContent = "Opravdu celé do režie?"; msg("Faktura za " + (Object.fromEntries(CATS)[i.category] || i.category).toLowerCase() + " obvykle patří k zakázkám – do režie ji dejte jen celou, když opravdu nepatří k žádné."); return; }
+      try { await rpc("app_invoice_overhead", {p_inv: id, p_unit: u, p_category: ""}); $("#dlg").close(); msg("Zařazeno do režie " + u + "."); await load(); } catch (e) { msg("Nepovedlo se: " + (e.message || e)); } };
     $("#none").onclick = async () => { try { await rpc("app_invoice_not_cost", {p_inv: id}); $("#dlg").close(); msg("Označeno – není náklad."); await load(); } catch (e) { msg("Nepovedlo se: " + (e.message || e)); } };
     $("#ok").onclick = async () => {
       const good = rows.map(r => ({number: String(r.number).trim(), amount: r.h, pct: pctOf(r.h)})).filter(r => r.number && r.amount > 0);
