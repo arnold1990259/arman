@@ -790,7 +790,8 @@ function renderInv() {
   return state.inv.map(i => {
     const rows = typeof i.rows === "string" ? JSON.parse(i.rows) : (i.rows || []);
     const prob = (i.checks && i.checks.problemy) || [];
-    return '<div class="row" tabindex="0" data-inv="' + esc(i.id) + '"><div><div class="nm">' + esc(i.supplier || "neznámý dodavatel") + " " + esc(i.number || "") + '</div><div class="sub">' + esc(i.filename || "") + (i.issued_on ? " · " + esc(cz(i.issued_on)) : "") + '</div></div><div class="c2 sub">' + (rows.length ? rows.map(r => esc(r.number) + " " + esc(kc(r.amount))).join(", ") : "bez návrhu") + (prob.length ? '<div class="due late inv-prob" title="' + esc(prob.join("; ")) + '">' + esc(prob.join("; ")) + "</div>" : "") + '</div><div class="c3"><span class="chip">' + esc(Object.fromEntries(CATS)[i.category] || "") + '</span></div><div class="c4 num">' + esc(kc(i.base_czk)) + '</div><div class="sub">bez DPH</div></div>';
+    return '<div class="row" tabindex="0" data-inv="' + esc(i.id) + '"><div><div class="nm">' + esc(i.supplier || "neznámý dodavatel") + " " + esc(i.number || "") + '</div><div class="sub">' + esc(i.filename || "") + (i.issued_on ? " · " + esc(cz(i.issued_on)) : "") + '</div></div><div class="c2 sub">' + (rows.length ? rows.map(r => esc(r.number) + " " + esc(kc(r.amount)) + (r.status === "potvrzeno" ? " ✓" : "")).join(", ") : "bez návrhu")
+      + (() => { const pot = rows.filter(r => r.status === "potvrzeno").reduce((a, r) => a + (+r.amount || 0), 0); return pot > 0 && pot < +i.base_czk - 0.004 ? '<div style="color:#8a5a00">rozděleno ' + esc(kc(pot)) + " – zbývá rozdělit " + esc(kc(+i.base_czk - pot)) + "</div>" : ""; })() + (prob.length ? '<div class="due late inv-prob" title="' + esc(prob.join("; ")) + '">' + esc(prob.join("; ")) + "</div>" : "") + '</div><div class="c3"><span class="chip">' + esc(Object.fromEntries(CATS)[i.category] || "") + '</span></div><div class="c4 num">' + esc(kc(i.base_czk)) + '</div><div class="sub">bez DPH</div></div>';
   }).join("") + renderRezie();
 }
 
@@ -948,7 +949,7 @@ function editInv(id) {
   const i = state.inv.find(x => x.id === id); if (!i) return;
   const base = Math.round((+i.base_czk || 0) * 100);           // v haléřích
   // každý řádek: číslo zakázky + částka v haléřích (h); procenta i Kč se dají zadat, druhé se dopočítá (AA 17.12.2026)
-  let rows = (typeof i.rows === "string" ? JSON.parse(i.rows) : (i.rows || [])).map(r => ({number: r.number, h: Math.round(+r.amount * 100)}));
+  let rows = (typeof i.rows === "string" ? JSON.parse(i.rows) : (i.rows || [])).map(r => ({number: r.number, h: Math.round(+r.amount * 100), ok: r.status === "potvrzeno"}));
   if (!rows.length) rows = [{number: "", h: base}];
   const prob = (i.checks && i.checks.problemy) || [];
   const pctOf = h => base ? Math.round(h * 10000 / base) / 100 : 0;
@@ -974,14 +975,15 @@ function editInv(id) {
       + (prob.length ? '<p class="full due late" style="white-space:normal;font-size:13px;font-weight:500;line-height:1.4">' + esc(prob.join("; ")) + "</p>" : "")
       + rows.map((r, k) => { const o = state.orders.find(x => x.number === String(r.number).trim()); const p = o ? packages(o.packages_note) : null;
           return '<div class="full" style="display:grid;grid-template-columns:minmax(0,1fr) 7em 10em auto;gap:8px;align-items:end">'
-            + '<label style="display:block"><span class="sub">Zakázka' + (p && (p.kg || p.m3) ? " · " + esc(p.kg + " kg, " + p.m3 + " m³") : "") + "</span>" + orderSel(k, String(r.number || "").trim()) + "</label>"
+            + '<label style="display:block"><span class="sub">Zakázka' + (r.ok ? ' <b style="color:var(--acc)">✓ potvrzeno</b>' : "") + (p && (p.kg || p.m3) ? " · " + esc(p.kg + " kg, " + p.m3 + " m³") : "") + "</span>" + orderSel(k, String(r.number || "").trim()) + "</label>"
             + '<label style="display:block"><span class="sub">Podíl %</span><input data-k="' + k + '" data-f="pct" type="number" step="0.01" value="' + esc(pctOf(r.h)) + '"></label>'
             + '<label style="display:block"><span class="sub">Částka bez DPH (Kč)</span><input data-k="' + k + '" data-f="kc" type="number" step="0.01" value="' + esc((r.h / 100).toFixed(2)) + '"></label>'
             + (rows.length > 1 ? '<button type="button" class="btn" data-rm="' + k + '" title="Odebrat řádek" style="width:auto;min-height:44px">×</button>' : "<span></span>") + "</div>"; }).join("")
       + '<p class="full" id="isum"></p>'
       + '<div class="acts"><button type="button" class="btn" id="x">Zavřít</button><button type="button" class="btn" id="none">Není náklad</button><select id="unit" title="Středisko režie" style="height:38px;border-radius:10px;border:1px solid #d6d6d2;padding:0 8px;width:auto"><option>LAGO</option><option>AIR-LUX</option><option>AIR VILLA</option><option>Ostatní</option></select><button type="button" class="btn" id="rez" title="Marketing, opravy, služby… – nepatří k žádné zakázce">Režie – nepatří k zakázce</button><button type="button" class="btn" id="bykg">Podle váhy</button><button type="button" class="btn" id="bym3">Podle objemu</button><button type="button" class="btn" id="eq">Rovným dílem</button><button type="button" class="btn" id="rest">Zbytek na poslední řádek</button><button type="button" class="btn" id="more">Další zakázka</button><button type="button" class="btn dark" id="ok">Potvrdit rozdělení</button></div>';
     const upd = () => { const t = total(), d = base - t; $("#isum").innerHTML = rows.map(r => esc(r.number || "?") + ": " + esc(kc(r.h / 100)) + " (" + esc(pctOf(r.h)) + " %)").join(" · ") + "<br>"
-      + (d === 0 ? "Celkem 100 % = " + esc(kc(base / 100)) : '<span class="due late">' + (d > 0 ? "Zbývá rozdělit " : "Rozděleno o ") + esc(kc(Math.abs(d) / 100)) + (d > 0 ? "" : " víc") + " – součet musí být " + esc(kc(base / 100)) + "</span>"); };
+      + (d === 0 ? "Celkem 100 % = " + esc(kc(base / 100)) : '<span class="due late">' + (d > 0 ? "Zbývá rozdělit " : "Rozděleno o ") + esc(kc(Math.abs(d) / 100)) + (d > 0 ? "" : " víc") + "</span>" + (d > 0 ? '<br><span class="sub">Můžete potvrdit jen tuto část – faktura zůstane v seznamu a zbytek rozdělíte později.</span>' : " – součet nesmí být víc než " + esc(kc(base / 100))));
+      const ok = $("#ok"); if (ok) ok.textContent = d > 0 && t > 0 ? "Potvrdit rozdělenou část" : "Potvrdit rozdělení"; };
     $("#ed").oninput = e => { const k = e.target.dataset.k, f = e.target.dataset.f; if (k == null || f === "number") return; const v = +String(e.target.value).replace(",", ".") || 0;
       if (f === "pct") { rows[k].h = Math.round(base * v / 100); const o = $("#ed").querySelector('[data-k="' + k + '"][data-f="kc"]'); if (o) o.value = (rows[k].h / 100).toFixed(2); }
       if (f === "kc") { rows[k].h = Math.round(v * 100); const o = $("#ed").querySelector('[data-k="' + k + '"][data-f="pct"]'); if (o) o.value = pctOf(rows[k].h); }
@@ -1002,8 +1004,10 @@ function editInv(id) {
       if (rows.some(r => !String(r.number).trim() && r.h > 0)) { msg("U některého řádku chybí zakázka."); return; }
       const miss = good.filter(r => !state.orders.some(o => o.number === r.number));
       if (miss.length) { msg("Neznámá zakázka: " + miss.map(r => r.number).join(", ")); return; }
-      if (good.reduce((a, r) => a + r.amount, 0) !== base) { msg("Rozdělení nesedí na základ faktury " + kc(base / 100) + "."); return; }
-      try { await rpc("app_split_invoice", {p_inv: id, p_rows: good.map(r => ({number: r.number, amount: (r.amount / 100).toFixed(2), pct: r.pct}))}); $("#dlg").close(); msg("Rozdělení potvrzeno."); await load(); } catch (e) { msg("Nepovedlo se: " + (e.message || e)); }
+      const sumG = good.reduce((a, r) => a + r.amount, 0);
+      if (!sumG) { msg("Zadejte aspoň jednu zakázku a částku."); return; }
+      if (sumG > base) { msg("Rozděleno víc, než je základ faktury " + kc(base / 100) + "."); return; }
+      try { await rpc("app_split_invoice", {p_inv: id, p_rows: good.map(r => ({number: r.number, amount: (r.amount / 100).toFixed(2), pct: r.pct}))}); $("#dlg").close(); msg(sumG < base ? "Část potvrzena – zbývá rozdělit " + kc((base - sumG) / 100) + "." : "Rozdělení potvrzeno."); await load(); } catch (e) { msg("Nepovedlo se: " + (e.message || e)); }
     };
   };
   draw(); $("#dlg").showModal();
