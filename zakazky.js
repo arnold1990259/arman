@@ -106,7 +106,7 @@
       + fld("Montážní podklady", '<select id="z-np">' + opt([["", "automaticky (systém odhadne)"], ["true", "potřeba"], ["false", "nepotřeba"]], o.needs_podklady === true ? "true" : o.needs_podklady === false ? "false" : "") + "</select>")
       + fld("Termín dodání", '<label style="display:flex;gap:8px;align-items:center;font-weight:500"><input type="checkbox" id="z-nd"' + (o.no_delivery ? " checked" : "") + '> bez termínu dodání (např. kauce za návrh)</label>')
       + (o.updated_by_name ? '<p class="sub full">Naposledy upravil(a): ' + esc(o.updated_by_name) + ", " + esc(new Date(o.updated_at).toLocaleString("cs-CZ")) + "</p>" : "")
-      + '<div class="acts">' + (id ? '<button type="button" class="btn" id="z-hist">Historie změn</button><button type="button" class="btn" id="z-costs">Náklady a protokol</button>' : "")
+      + '<div class="acts">' + (id ? '<button type="button" class="btn" id="z-hist">Historie změn</button><button type="button" class="btn" id="z-costs">Náklady, příjmy a protokol</button>' : "")
       + '<button type="button" class="btn" id="x">Zavřít</button><button type="button" class="btn dark" id="save">Uložit</button></div>';
     const onlyForm = window.top !== window && /[?&]act=(new|edit)\b/.test(location.search);   // otevřeno z nového ARMANu jen kvůli formuláři
     $("#x").onclick = () => { $("#dlg").close(); if (onlyForm) try { window.parent.postMessage({arman: "order-close"}, location.origin); } catch (x) {} };
