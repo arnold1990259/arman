@@ -799,11 +799,14 @@ async function editOrder(id) {
   let costs = [];
   try { costs = await rpc("app_order_costs", {p_order: id}) || []; } catch (e) { msg("Náklady se nenačetly: " + (e.message || e)); }
   const sum = costs.filter(c => c.status === "potvrzeno").reduce((a, c) => a + (+c.amount_czk || 0), 0);
+  let incs = [];
+  try { incs = await rpc("app_order_income", {p_order: id}) || []; } catch (e) { msg("Příjmy navíc se nenačetly: " + (e.message || e)); }
   $("#ed").innerHTML = "<h2>" + esc(o.number) + " · " + esc(o.client_label || "") + "</h2>"
     + '<div class="full sub">' + esc(o.spec || "") + (o.arch ? " · architekt " + esc(o.arch) : "") + (o.client_contact ? "<br>" + esc(o.client_contact) : "") + (o.notes ? "<br>" + esc(o.notes) : "") + "</div>"
     + '<div class="full"><b>Náklady</b> – potvrzeno ' + esc(kc(sum)) + ' bez DPH<div class="list" style="margin-top:6px">'
     + (costs.length ? costs.map(c => '<div class="row" style="grid-template-columns:minmax(0,1fr) 8em 11em;cursor:default"><div><div class="nm" style="font-weight:500">' + esc(Object.fromEntries(CATS)[c.category] || c.category) + (c.supplier ? " · " + esc(c.supplier) + " " + esc(c.inv || "") : "") + '</div><div class="sub">' + esc(c.note || "") + '</div></div><div class="num">' + esc(kc(c.amount_czk)) + "</div><div>" + (c.status === "navrh" ? '<span class="chip">návrh</span>' : '<span class="sub">' + esc({faktura: "faktura", tabulka: "z tabulky", rucne: "ručně"}[c.source] || "") + "</span>") + ' <button type="button" class="btn" style="min-height:30px;padding:2px 10px;font-size:13px;width:auto" data-cedit="' + esc(c.id) + '">Upravit</button></div></div>').join("") : '<div class="empty">Zatím bez nákladů.</div>')
     + "</div></div>"
+    + incSection(incs)
     + fld("Nový náklad – druh", '<select id="c-cat">' + opt(CATS_PICK, "montaz") + "</select>")
     + fld("Částka bez DPH (Kč)", inp("c-amt", "", "number"))
     + fld("Poznámka (dodavatel, faktura, datum)", inp("c-note", ""), true)
@@ -828,6 +831,7 @@ async function editOrder(id) {
       try { await rpc("app_delete_cost", {p_id: c.id}); msg("Náklad smazán."); await load(); editOrder(id); } catch (e) { msg("Nepovedlo se: " + (e.message || e)); }
     };
   });
+  incWire(id, incs);
   $("#cadd").onclick = async () => {
     const a = num($("#c-amt").value); if (a === "null") { msg("Zadejte částku."); return; }
     try { await rpc("app_add_cost", {p_order: id, p_cat: $("#c-cat").value, p_amount: a, p_note: $("#c-note").value}); msg("Náklad přidán."); await load(); editOrder(id); } catch (e) { msg("Nepovedlo se: " + (e.message || e)); }
@@ -842,6 +846,39 @@ function splitAddr(a) {
   const i = a.lastIndexOf(","); return i > 0 ? [a.slice(0, i).trim(), a.slice(i + 1).trim()] : [a, ""];
 }
 const joinAddr = () => [$("#p-street").value.trim(), $("#p-city").value.trim()].filter(Boolean).join(", ");
+/* příjem navíc k zakázce – např. doprava navíc kvůli jinému termínu (AA 17.12.2026) */
+const INC_CATS = [["doprava","Doprava navíc"],["montaz","Montáž navíc"],["ostatni","Jiný příjem"]];
+const INC_ST = [["domluveno","domluveno – vyfakturovat"],["vyfakturovano","vyfakturováno"]];
+function incSection(incs) {
+  const tot = incs.reduce((a, c) => a + (+c.amount_czk || 0), 0);
+  return '<div class="full" style="margin-top:6px"><b>Příjem navíc</b>' + (incs.length ? " – celkem " + esc(kc(tot)) + " bez DPH" : "") + ' <span class="sub">(např. doprava navíc kvůli jinému termínu)</span><div class="list" id="inc-list" style="margin-top:6px">'
+    + (incs.length ? incs.map(c => '<div class="row" style="grid-template-columns:minmax(0,1fr) 8em 11em;cursor:default"><div><div class="nm" style="font-weight:500">' + esc(Object.fromEntries(INC_CATS)[c.category] || c.category) + '</div><div class="sub">' + esc(c.note || "") + '</div></div><div class="num">' + esc(kc(c.amount_czk)) + '</div><div>' + (c.status === "domluveno" ? '<span class="chip" style="background:#fff3c4">vyfakturovat</span>' : '<span class="sub">vyfakturováno</span>') + ' <button type="button" class="btn" style="min-height:30px;padding:2px 10px;font-size:13px;width:auto" data-iedit="' + esc(c.id) + '">Upravit</button></div></div>').join("") : "")
+    + '</div><button type="button" class="btn" id="inc-new" style="margin-top:6px;width:auto">+ Přidat příjem navíc</button></div>';
+}
+function incWire(id, incs) {
+  const form = (row, c) => {
+    c = c || {category: "doprava", amount_czk: "", note: "", status: "domluveno"};
+    row.style.gridTemplateColumns = "1fr"; row.style.background = "var(--pane)"; row.style.padding = "10px";
+    row.innerHTML = '<div style="display:grid;grid-template-columns:minmax(0,1fr) 10em;gap:8px">'
+      + '<select id="ie-cat">' + opt(INC_CATS, c.category) + '</select>' + inp("ie-amt", c.amount_czk, "number")
+      + '<div style="grid-column:1/-1">' + inp("ie-note", c.note || "") + '</div>'
+      + '<select id="ie-st" style="grid-column:1/-1">' + opt(INC_ST, c.status) + '</select>'
+      + '<div class="acts" style="grid-column:1/-1;margin:0">' + (c.id ? '<button type="button" class="btn" id="ie-del" style="color:var(--warn)">Smazat</button>' : "") + '<button type="button" class="btn" id="ie-x">Zrušit</button><button type="button" class="btn dark" id="ie-ok">Uložit</button></div></div>';
+    $("#ie-note").placeholder = "Za co a proč (např. doprava navíc – jiný termín na přání klienta)";
+    $("#ie-x").onclick = () => editOrder(id);
+    $("#ie-ok").onclick = async () => {
+      const a = num($("#ie-amt").value); if (a === "null") { msg("Zadejte částku."); return; }
+      try { await rpc("app_save_income", {p_id: c.id || null, p_order: id, p_cat: $("#ie-cat").value, p_amount: a, p_note: $("#ie-note").value, p_status: $("#ie-st").value}); msg("Příjem uložen."); await load(); editOrder(id); } catch (e) { msg("Nepovedlo se: " + (e.message || e)); }
+    };
+    const d = $("#ie-del"); if (d) d.onclick = async () => {
+      if (d.dataset.ok !== "1") { d.dataset.ok = "1"; d.textContent = "Opravdu smazat?"; return; }
+      try { await rpc("app_delete_income", {p_id: c.id}); msg("Příjem smazán."); await load(); editOrder(id); } catch (e) { msg("Nepovedlo se: " + (e.message || e)); }
+    };
+    $("#ie-amt").focus();
+  };
+  $("#inc-new").onclick = () => { const r = document.createElement("div"); r.className = "row"; $("#inc-list").appendChild(r); $("#inc-new").hidden = true; form(r); };
+  $("#ed").querySelectorAll("[data-iedit]").forEach(b => b.onclick = () => form(b.closest(".row"), incs.find(x => x.id === b.dataset.iedit)));
+}
 function protocolForm(o) {
   $("#ed").innerHTML = "<h2>Protokol o převzetí – " + esc(o.number) + "</h2><p class=\"sub\">Načítám návrh z kalendáře montáží…</p>";
   rpc("app_handover", {p_order: o.id}).then(s => protocolFill(o, s || {})).catch(e => protocolFill(o, {err: e.message || String(e)}));
