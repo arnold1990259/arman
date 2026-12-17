@@ -804,12 +804,13 @@ async function editOrder(id) {
   try { incs = await rpc("app_order_income", {p_order: id}) || []; } catch (e) { msg("Příjmy navíc se nenačetly: " + (e.message || e)); }
   $("#ed").innerHTML = "<h2>" + esc(o.number) + " · " + esc(o.client_label || "") + "</h2>"
     + '<div class="full sub">' + esc(o.spec || "") + (o.arch ? " · architekt " + esc(o.arch) : "") + (o.client_contact ? "<br>" + esc(o.client_contact) : "") + (o.notes ? "<br>" + esc(o.notes) : "") + "</div>"
-    + '<div class="full"><b>Dodání náklady</b> – potvrzeno ' + esc(kc(sum)) + ' bez DPH<div class="list" style="margin-top:6px">'
+    + '<div class="full"><b>Dodání náklady</b> – potvrzeno ' + esc(kc(Math.round(sum)))<div class="list" style="margin-top:6px">'
     + (costs.length ? costs.map(c => '<div class="row" style="grid-template-columns:minmax(0,1fr) 8em 11em;cursor:default"><div><div class="nm" style="font-weight:500">' + esc(Object.fromEntries(CATS)[c.category] || c.category) + (c.supplier ? " · " + esc(c.supplier) + " " + esc(c.inv || "") : "") + '</div><div class="sub">' + esc(c.note || "") + '</div></div><div class="num">' + esc(kc(c.amount_czk)) + "</div><div>" + (c.status === "navrh" ? '<span class="chip">návrh</span>' : '<span class="sub">' + esc({faktura: "faktura", tabulka: "z tabulky", rucne: "ručně"}[c.source] || "") + "</span>") + ' <button type="button" class="btn" style="min-height:30px;padding:2px 10px;font-size:13px;width:auto" data-cedit="' + esc(c.id) + '">Upravit</button></div></div>').join("") : '<div class="empty">Zatím bez nákladů.</div>')
     + "</div></div>"
     + incSection(incs)
-    + fld("Nový náklad – druh", '<select id="c-cat">' + opt(CATS_PICK, "montaz") + "</select>")
-    + fld("Částka bez DPH (Kč)", inp("c-amt", "", "number"))
+    + fld("Nový náklad – druh", '<select id="c-cat">' + opt(CATS_PICK, "montaz") + "</select>", true)
+    /* 2 řádky jako u rozdělování faktur: práce + doprava, celé Kč, bez „bez DPH“ (AA 17.12.2026) */
+    + '<div class="full" style="display:grid;grid-template-columns:6em 10em;gap:6px 8px;align-items:center"><span>Práce</span><input id="c-amt" type="number" step="1" inputmode="numeric" placeholder="0"><span>Doprava</span><input id="c-dop" type="number" step="1" inputmode="numeric" placeholder="0"></div>'
     + fld("Poznámka (dodavatel, faktura, datum)", inp("c-note", ""), true)
     + '<div class="acts"><button type="button" class="btn" id="x">Zavřít</button><button type="button" class="btn" id="proto">Předávací protokol (PDF)</button><button type="button" class="btn dark" id="cadd">Přidat náklad</button></div>';
   $("#x").onclick = () => $("#dlg").close();
@@ -819,7 +820,7 @@ async function editOrder(id) {
     const c = costs.find(x => x.id === b.dataset.cedit); if (!c) return;
     const row = b.closest(".row"); row.style.gridTemplateColumns = "1fr"; row.style.background = "var(--pane)";
     row.innerHTML = '<div style="display:grid;grid-template-columns:minmax(0,1fr) 10em;gap:8px">'
-      + '<select id="ce-cat">' + opt(catsFor(c.category), c.category) + '</select>' + inp("ce-amt", c.amount_czk, "number")
+      + '<select id="ce-cat">' + opt(catsFor(c.category), c.category) + '</select>' + inp("ce-amt", Math.round(+c.amount_czk), "number")
       + '<div style="grid-column:1/-1">' + inp("ce-note", c.note || "") + '</div>'
       + '<div class="acts" style="grid-column:1/-1;margin:0">' + (c.supplier ? "" : '<button type="button" class="btn" id="ce-del" style="color:var(--warn)">Smazat</button>') + '<button type="button" class="btn" id="ce-x">Zrušit</button><button type="button" class="btn dark" id="ce-ok">Uložit změnu</button></div></div>';
     $("#ce-x").onclick = () => editOrder(id);
@@ -834,8 +835,13 @@ async function editOrder(id) {
   });
   incWire(id, incs);
   $("#cadd").onclick = async () => {
-    const a = num($("#c-amt").value); if (a === "null") { msg("Zadejte částku."); return; }
-    try { await rpc("app_add_cost", {p_order: id, p_cat: $("#c-cat").value, p_amount: a, p_note: $("#c-note").value}); msg("Náklad přidán."); await load(); editOrder(id); } catch (e) { msg("Nepovedlo se: " + (e.message || e)); }
+    const pr = Math.round(+String($("#c-amt").value).replace(",", ".") || 0), dp = Math.round(+String($("#c-dop").value).replace(",", ".") || 0);
+    if (!pr && !dp) { msg("Zadejte částku za práci nebo dopravu."); return; }
+    const cat = $("#c-cat").value, nt = $("#c-note").value.trim();
+    try {
+      if (pr) await rpc("app_add_cost", {p_order: id, p_cat: cat, p_amount: pr, p_note: (nt ? nt + " · " : "") + "práce"});
+      if (dp) await rpc("app_add_cost", {p_order: id, p_cat: cat, p_amount: dp, p_note: (nt ? nt + " · " : "") + "doprava"});
+      msg("Náklad přidán."); await load(); editOrder(id); } catch (e) { msg("Nepovedlo se: " + (e.message || e)); }
   };
   if (!$("#dlg").open) $("#dlg").showModal();
 }
@@ -852,7 +858,7 @@ const INC_CATS = [["doprava","Doprava navíc"],["montaz","Montáž navíc"],["os
 const INC_ST = [["domluveno","domluveno – vyfakturovat"],["vyfakturovano","vyfakturováno"]];
 function incSection(incs) {
   const tot = incs.reduce((a, c) => a + (+c.amount_czk || 0), 0);
-  return '<div class="full" style="margin-top:6px"><b>Příjem navíc</b>' + (incs.length ? " – celkem " + esc(kc(tot)) + " bez DPH" : "") + ' <span class="sub">(např. doprava navíc kvůli jinému termínu)</span><div class="list" id="inc-list" style="margin-top:6px">'
+  return '<div class="full" style="margin-top:6px"><b>Příjem navíc</b>' + (incs.length ? " – celkem " + esc(kc(Math.round(tot))) : "") + ' <span class="sub">(např. doprava navíc kvůli jinému termínu)</span><div class="list" id="inc-list" style="margin-top:6px">'
     + (incs.length ? incs.map(c => '<div class="row" style="grid-template-columns:minmax(0,1fr) 8em 11em;cursor:default"><div><div class="nm" style="font-weight:500">' + esc(Object.fromEntries(INC_CATS)[c.category] || c.category) + '</div><div class="sub">' + esc(c.note || "") + '</div></div><div class="num">' + esc(kc(c.amount_czk)) + '</div><div>' + (c.status === "domluveno" ? '<span class="chip" style="background:#fff3c4">vyfakturovat</span>' : '<span class="sub">vyfakturováno</span>') + ' <button type="button" class="btn" style="min-height:30px;padding:2px 10px;font-size:13px;width:auto" data-iedit="' + esc(c.id) + '">Upravit</button></div></div>').join("") : "")
     + '</div><button type="button" class="btn" id="inc-new" style="margin-top:6px;width:auto">+ Přidat příjem navíc</button></div>';
 }
@@ -861,7 +867,7 @@ function incWire(id, incs) {
     c = c || {category: "doprava", amount_czk: "", note: "", status: "domluveno"};
     row.style.gridTemplateColumns = "1fr"; row.style.background = "var(--pane)"; row.style.padding = "10px";
     row.innerHTML = '<div style="display:grid;grid-template-columns:minmax(0,1fr) 10em;gap:8px">'
-      + '<select id="ie-cat">' + opt(INC_CATS, c.category) + '</select>' + inp("ie-amt", c.amount_czk, "number")
+      + '<select id="ie-cat">' + opt(INC_CATS, c.category) + '</select>' + inp("ie-amt", Math.round(+c.amount_czk), "number")
       + '<div style="grid-column:1/-1">' + inp("ie-note", c.note || "") + '</div>'
       + '<select id="ie-st" style="grid-column:1/-1">' + opt(INC_ST, c.status) + '</select>'
       + '<div class="acts" style="grid-column:1/-1;margin:0">' + (c.id ? '<button type="button" class="btn" id="ie-del" style="color:var(--warn)">Smazat</button>' : "") + '<button type="button" class="btn" id="ie-x">Zrušit</button><button type="button" class="btn dark" id="ie-ok">Uložit</button></div></div>';
@@ -1183,7 +1189,7 @@ function setPassword() {
 }
 </script>
 <script src="kalendar.js?v=21"></script>
-<script src="prodeje.js?v=4"></script><script src="zakazky.js?v=35"></script><script src="sekce.js?v=2"></script><script src="showhouse.js?v=18"></script><script src="zajemci.js"></script>
+<script src="prodeje.js?v=4"></script><script src="zakazky.js?v=36"></script><script src="sekce.js?v=2"></script><script src="showhouse.js?v=18"></script><script src="zajemci.js"></script>
 <script>
 /* vložení do nového ARMANu (…/novy/): ?embed=<záložka> – bez hlavičky a záložek, jen obsah (30.11.2026) */
 (()=>{const q=new URLSearchParams(location.search),e=q.get("embed");if(!e)return;document.documentElement.classList.add("embed");

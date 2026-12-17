@@ -104,6 +104,7 @@
       + fld("Zvýraznění", '<select id="z-hl">' + opt(HL, o.highlight || "") + "</select>")
       + fld("Období (nadpis skupiny)", inp("z-per", o.sheet_period || ""))
       + fld("Montážní podklady", '<select id="z-np">' + opt([["", "automaticky (systém odhadne)"], ["true", "potřeba"], ["false", "nepotřeba"]], o.needs_podklady === true ? "true" : o.needs_podklady === false ? "false" : "") + "</select>")
+      + fld("Reklamace", '<label style="display:flex;gap:8px;align-items:center;font-weight:500"><input type="checkbox" id="z-rk"' + (o.reklamace ? " checked" : "") + '> je to reklamace (nepočítá se do obratu)</label>')
       + fld("Termín dodání", '<label style="display:flex;gap:8px;align-items:center;font-weight:500"><input type="checkbox" id="z-nd"' + (o.no_delivery ? " checked" : "") + '> bez termínu dodání (např. kauce za návrh)</label>')
       + (id ? '<p class="full" style="margin:2px 0"><b>Montáž (kalendář):</b> ' + (((mont || {})[id] || []).length ? esc(((mont || {})[id]).map(m => new Date(m.day + "T00:00:00").toLocaleDateString("cs-CZ")).join(", ")) : '<span class="sub">zatím nenaplánováno</span>') + "</p>" : "")
       + (o.updated_by_name ? '<p class="sub full">Naposledy upravil(a): ' + esc(o.updated_by_name) + ", " + esc(new Date(o.updated_at).toLocaleString("cs-CZ")) + "</p>" : "")
@@ -125,7 +126,7 @@
       const v = {number: id ? o.number : $("#z-num").value.trim(), client_label: $("#z-cl").value, bracket_note: $("#z-br").value, spec: $("#z-spec").value,
         loading_weeks: $("#z-wk").value, status: $("#z-st").value, oc_lines: parseOc($("#z-oc").value),
         notes: $("#z-no").value.split("\n").map(s => s.trim()).filter(Boolean).join(" | "), client_contact: $("#z-ct").value,
-        highlight: $("#z-hl").value, sheet_period: $("#z-per").value, no_delivery: $("#z-nd").checked, needs_podklady: $("#z-np").value === "" ? null : $("#z-np").value === "true"};
+        highlight: $("#z-hl").value, sheet_period: $("#z-per").value, no_delivery: $("#z-nd").checked, reklamace: $("#z-rk").checked, needs_podklady: $("#z-np").value === "" ? null : $("#z-np").value === "true"};
       const miss = REQ.filter(k => !$("#" + k).value.trim());
       miss.forEach(k => { const el = $("#" + k); el.style.background = "#fde8e8"; el.style.outline = "1px solid #d9534f"; });
       if (miss.length) { msg("Vyplňte povinná pole: " + miss.map(k => ({"z-num": "číslo zakázky", "z-cl": "klient", "z-spec": "specifikace"})[k]).join(", ") + "."); $("#" + miss[0]).focus(); return; }
