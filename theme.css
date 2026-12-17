@@ -57,6 +57,7 @@ input,select,textarea{border-radius:9px;border-color:#d6d6d2;min-height:36px;pad
 .zk tr.zk-o td.zk-over{background:#e0574a!important}
 .zk .zk-s.no{background:#e0574a!important}
 .zk tr.zk-hl td{background:#fff1a6!important}
+.zk tr.zk-vy td{background:#c9c9c4!important} /* výprodej – tmavě šedá (AA 17.12.2026) */
 .zk-sw[style*="#8ab047"]{background:#cde6ad!important}.zk-sw[style*="#ff0000"]{background:#f7b9b2!important}.zk-sw[style*="#ffff00"]{background:#fff1a6!important}
 
 /* kalendář */

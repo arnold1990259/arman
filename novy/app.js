@@ -29,7 +29,7 @@ async function checkNewVersion() {
 }
 checkNewVersion();
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") checkNewVersion(); });
-const BUILD = 68;   // zvýšit při změně původního ARMANu (obejde mezipaměť prohlížeče)
+const BUILD = 69;   // zvýšit při změně původního ARMANu (obejde mezipaměť prohlížeče)
 const S = {view: "den", q: "", zf: "bezi", d: {}, me: null};
 const ved = () => S.me && S.me.role === "vedeni";
 
@@ -152,8 +152,8 @@ function steps(o) {
   const pfFiles = pfRefs.map(r => { const m = d.ocMap[String(r).replace(/^0+/, "").replace(/\D.*$/, "")]; return {path: m.path, name: "proforma " + r, bucket: "doklady"}; });
   const noOc = !oc || !(oc.expected || []).length;
   const pfMiss = (oc && oc.missing || []).map(r => (d.ocMap || {})[r] && d.ocMap[r].kind === "proforma" ? {path: d.ocMap[r].path, name: "proforma " + r, bucket: "doklady"} : null).filter(Boolean);
-  S_.push({k: "oc", files: noOc ? pfFiles : ocFiles.concat(pfMiss.filter(f => !ocFiles.some(g => g.path === f.path))), n: "Potvrzenka LAGO", st: noOc ? (small && !pfRefs.length ? "na" : "warn") : (oc.missing || []).length ? "warn" : "ok",
-           v: noOc ? (pfRefs.length ? "zatím jen proforma " + pfRefs.join(", ") : small ? "bez LAGO" : "zatím není")
+  S_.push({k: "oc", files: noOc ? pfFiles : ocFiles.concat(pfMiss.filter(f => !ocFiles.some(g => g.path === f.path))), n: "Potvrzenka LAGO", st: o.vyprodej && noOc ? "na" : noOc ? (small && !pfRefs.length ? "na" : "warn") : (oc.missing || []).length ? "warn" : "ok",
+           v: o.vyprodej && noOc ? "výprodej – bez potvrzenky" : noOc ? (pfRefs.length ? "zatím jen proforma " + pfRefs.join(", ") : small ? "bez LAGO" : "zatím není")
              : (oc.missing || []).length ? (oc.missing.every(r => ((d.ocMap || {})[r] || {}).kind === "proforma") ? "zatím jen proforma " + oc.missing.join(", ") : "chybí PDF " + oc.missing.join(", "))
              : "OC " + oc.expected.join(", ")});
   if (!checked(o)) S_.push({k: "ceny", n: "Nákupní ceny", st: "na", v: "nekontroluje se (zakázka do 08124)"});
@@ -393,7 +393,7 @@ function viewZak() {
     + '<div class="card" style="padding:0;overflow:auto"><table class="t"><thead><tr><th>Zakázka</th><th>Klient</th><th>Co</th><th title="' + head.join(" · ") + '">Průběh</th><th>Další montáž</th><th>Stav</th></tr></thead><tbody>'
     + (shown.map(o => { const st = steps(o), by = Object.fromEntries(st.map(s => [s.k, s])), nm = ((S.d.mont || {})[o.id] || []).map(m => m.day).filter(x => x >= tod).sort()[0];
         const bad = st.filter(s => s.st === "bad");
-        const rowBg = o.highlight === "zluta" ? ' style="background:#fff4bf"' : o.highlight === "oranzova" ? ' style="background:#ffe0b8"' : o.status === "problém" ? ' style="background:#fde3e3"' : "";   // barvy jako v tabulce zakázek (AA 11.12.2026)
+        const rowBg = o.vyprodej ? ' style="background:#c9c9c4"' : o.highlight === "zluta" ? ' style="background:#fff4bf"' : o.highlight === "oranzova" ? ' style="background:#ffe0b8"' : o.status === "problém" ? ' style="background:#fde3e3"' : "";   // barvy jako v tabulce zakázek (AA 11.12.2026)
         return '<tr class="click" data-go="kz:' + o.id + '"' + rowBg + '><td><b>' + esc(o.number) + "</b>" + (o.order_date ? '<div class="s" style="font-size:12px;color:#777;white-space:nowrap">' + esc(odLbl(o)) + "</div>" : "") + termLine(o) + "</td><td title=\"" + esc(o.client_label || "") + "\">" + esc(clientDisp(o)) + (o.arch ? '<div class="s" style="font-size:12px;color:#777">' + esc(o.arch) + "</div>" : "") + '</td><td style="font-size:13px;color:#444;max-width:260px">' + esc(o.spec || "") + "</td>"
           + '<td><div class="steps">' + keys.map((k, i) => '<span class="dot ' + ((by[k] || {}).st || "na") + '" title="' + esc(head[i] + ": " + ((by[k] || {}).v || "–")) + '"></span>').join("") + "</div></td>"
           + "<td>" + (nm ? esc(dayLbl(nm)) : '<span style="color:#aaa">–</span>') + "</td><td>" + (bad.length ? bad.map(s => '<span class="tag bad">' + esc(s.n) + "</span>").join("") : o.status === "hotovo" ? '<span class="tag ok">hotovo</span>' : '<span class="tag mut">běží</span>') + "</td></tr>"; }).join("")
