@@ -954,10 +954,8 @@ function editInv(id) {
   const prob = (i.checks && i.checks.problemy) || [];
   const pctOf = h => base ? Math.round(h * 10000 / base) / 100 : 0;
   const total = () => rows.reduce((a, r) => a + (+r.h || 0), 0);
-  // výběr zakázky: rozpracované + posledních 40 čísel (i hotové – montáže se fakturují po dokončení)
-  const nums = state.orders.map(o => o.number).filter(x => /^0\d{4}$/.test(x || "")).sort().reverse();
-  const recent = new Set(nums.slice(0, 40));
-  const pick = state.orders.filter(o => o.status !== "hotovo" || recent.has(o.number)).sort((a, b) => String(b.number).localeCompare(String(a.number)));
+  // výběr zakázky: jen rozpracované (nedokončené) zakázky (AA 17.12.2026)
+  const pick = state.orders.filter(o => o.status !== "hotovo").sort((a, b) => String(b.number).localeCompare(String(a.number)));
   const orderSel = (k, v) => { const has = !v || pick.some(o => o.number === v); const o2 = has ? null : state.orders.find(o => o.number === v);
     return '<select data-k="' + k + '" data-f="number"><option value="">– vyberte zakázku –</option>'
       + (has ? "" : '<option value="' + esc(v) + '" selected>' + esc(v + (o2 ? " · " + (o2.client_label || "") : " (neznámá)")) + "</option>")
