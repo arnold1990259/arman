@@ -948,51 +948,56 @@ function packages(note) {
 function editInv(id) {
   const i = state.inv.find(x => x.id === id); if (!i) return;
   const base = Math.round((+i.base_czk || 0) * 100);           // v haléřích
-  // každý řádek: číslo zakázky + částka v haléřích (h); procenta i Kč se dají zadat, druhé se dopočítá (AA 17.12.2026)
-  let rows = (typeof i.rows === "string" ? JSON.parse(i.rows) : (i.rows || [])).map(r => ({number: r.number, h: Math.round(+r.amount * 100), ok: r.status === "potvrzeno"}));
-  if (!rows.length) rows = [{number: "", h: base}];
+  // každá zakázka má 2 řádky: práce (h) a doprava (d), celé Kč (AA 17.12.2026); staré řádky bez rozlišení = práce
+  const src = typeof i.rows === "string" ? JSON.parse(i.rows) : (i.rows || []);
+  let rows = [];
+  src.forEach(r => { let x = rows.find(y => y.number === r.number); if (!x) { x = {number: r.number, h: 0, d: 0, ok: false}; rows.push(x); }
+    const v = Math.round(+r.amount * 100); if (/· doprava$/.test(r.note || "")) x.d += v; else x.h += v; if (r.status === "potvrzeno") x.ok = true; });
+  if (!rows.length) rows = [{number: "", h: base, d: 0}];
   const prob = (i.checks && i.checks.problemy) || [];
   const pctOf = h => base ? Math.round(h * 10000 / base) / 100 : 0;
-  const total = () => rows.reduce((a, r) => a + (+r.h || 0), 0);
+  const kcR = h => kc(Math.round(h / 100));
+  const total = () => rows.reduce((a, r) => a + (+r.h || 0) + (+r.d || 0), 0);
   // výběr zakázky: jen rozpracované (nedokončené) zakázky (AA 17.12.2026)
   const pick = state.orders.filter(o => o.status !== "hotovo").sort((a, b) => String(b.number).localeCompare(String(a.number)));
   const orderSel = (k, v) => { const has = !v || pick.some(o => o.number === v); const o2 = has ? null : state.orders.find(o => o.number === v);
     return '<select data-k="' + k + '" data-f="number"><option value="">– vyberte zakázku –</option>'
       + (has ? "" : '<option value="' + esc(v) + '" selected>' + esc(v + (o2 ? " · " + (o2.client_label || "") : " (neznámá)")) + "</option>")
       + pick.map(o => '<option value="' + esc(o.number) + '"' + (o.number === v ? " selected" : "") + ">" + esc(o.number + " · " + (o.client_label || "") + (o.spec ? " – " + o.spec : "")).slice(0, 90) + "</option>").join("") + "</select>"; };
+  // rozpočítání (váha, objem, rovným dílem) dává vše do práce; zbývající haléře na poslední řádek
+  const spread = w => { const t = w.reduce((a, x) => a + x, 0); let acc = 0; rows.forEach((r, k) => { r.d = 0; r.h = k < rows.length - 1 ? Math.round(base * w[k] / t / 100) * 100 : base - acc; acc += r.h; }); };
   const setBy = key => {
     const w = rows.map(r => { const o = state.orders.find(x => x.number === String(r.number).trim()); return o ? packages(o.packages_note)[key] : 0; });
     if (!w.length || w.some(x => !(x > 0))) { msg("U některé zakázky chybí " + (key === "kg" ? "váha" : "objem") + " v balení – zadejte ručně."); return; }
-    const t = w.reduce((a, x) => a + x, 0); let acc = 0;
-    rows.forEach((r, k) => { r.h = k < rows.length - 1 ? Math.round(base * w[k] / t) : base - acc; acc += r.h; });
-    draw();
+    spread(w); draw();
   };
+  const numIn = (k, f, h) => '<input data-k="' + k + '" data-f="' + f + '" type="number" step="1" inputmode="numeric" value="' + esc(h ? Math.round(h / 100) : "") + '" placeholder="0">';
   const draw = () => {
     $("#ed").innerHTML = "<h2>" + esc(i.supplier || "Faktura") + " " + esc(i.number || "") + "</h2>"
       + '<p class="full sub">Základ bez DPH ' + esc(kc(i.base_czk)) + " · celkem " + esc(kc(i.total_czk)) + (i.issued_on ? " · vystavena " + esc(cz(i.issued_on)) : "") + " · " + esc(i.filename || "") + "</p>"
       + (prob.length ? '<p class="full due late" style="white-space:normal;font-size:13px;font-weight:500;line-height:1.4">' + esc(prob.join("; ")) + "</p>" : "")
       + rows.map((r, k) => { const o = state.orders.find(x => x.number === String(r.number).trim()); const p = o ? packages(o.packages_note) : null;
-          return '<div class="full" style="display:grid;grid-template-columns:minmax(0,1fr) 7em 10em auto;gap:8px;align-items:end">'
-            + '<label style="display:block"><span class="sub">Zakázka' + (r.ok ? ' <b style="color:var(--acc)">✓ potvrzeno</b>' : "") + (p && (p.kg || p.m3) ? " · " + esc(p.kg + " kg, " + p.m3 + " m³") : "") + "</span>" + orderSel(k, String(r.number || "").trim()) + "</label>"
-            + '<label style="display:block"><span class="sub">Podíl %</span><input data-k="' + k + '" data-f="pct" type="number" step="0.01" value="' + esc(pctOf(r.h)) + '"></label>'
-            + '<label style="display:block"><span class="sub">Částka bez DPH (Kč)</span><input data-k="' + k + '" data-f="kc" type="number" step="0.01" value="' + esc((r.h / 100).toFixed(2)) + '"></label>'
-            + (rows.length > 1 ? '<button type="button" class="btn" data-rm="' + k + '" title="Odebrat řádek" style="width:auto;min-height:44px">×</button>' : "<span></span>") + "</div>"; }).join("")
+          return '<div class="full" style="border:1px solid var(--line);border-radius:10px;padding:8px 10px;margin-top:6px">'
+            + '<div style="display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:end"><label style="display:block"><span class="sub">Zakázka' + (r.ok ? ' <b style="color:var(--acc)">✓ potvrzeno</b>' : "") + (p && (p.kg || p.m3) ? " · " + esc(p.kg + " kg, " + p.m3 + " m³") : "") + "</span>" + orderSel(k, String(r.number || "").trim()) + "</label>"
+            + (rows.length > 1 ? '<button type="button" class="btn" data-rm="' + k + '" title="Odebrat zakázku" style="width:auto;min-height:44px">×</button>' : "<span></span>") + "</div>"
+            + '<div style="display:grid;grid-template-columns:6em 10em;gap:6px 8px;align-items:center;margin-top:6px"><span>Práce</span>' + numIn(k, "kc", r.h) + '<span>Doprava</span>' + numIn(k, "dop", r.d) + "</div></div>"; }).join("")
       + '<p class="full" id="isum"></p>'
       + '<div class="acts"><button type="button" class="btn" id="x">Zavřít</button><button type="button" class="btn" id="none">Není náklad</button><select id="unit" title="Středisko režie" style="height:38px;border-radius:10px;border:1px solid #d6d6d2;padding:0 8px;width:auto"><option>LAGO</option><option>AIR-LUX</option><option>AIR VILLA</option><option>Ostatní</option></select><button type="button" class="btn" id="rez" title="Marketing, opravy, služby… – nepatří k žádné zakázce">Režie – nepatří k zakázce</button><button type="button" class="btn" id="bykg">Podle váhy</button><button type="button" class="btn" id="bym3">Podle objemu</button><button type="button" class="btn" id="eq">Rovným dílem</button><button type="button" class="btn" id="rest">Zbytek na poslední řádek</button><button type="button" class="btn" id="more">Další zakázka</button><button type="button" class="btn dark" id="ok">Potvrdit rozdělení</button></div>';
-    const upd = () => { const t = total(), d = base - t; $("#isum").innerHTML = rows.map(r => esc(r.number || "?") + ": " + esc(kc(r.h / 100)) + " (" + esc(pctOf(r.h)) + " %)").join(" · ") + "<br>"
-      + (d === 0 ? "Celkem 100 % = " + esc(kc(base / 100)) : '<span class="due late">' + (d > 0 ? "Zbývá rozdělit " : "Rozděleno o ") + esc(kc(Math.abs(d) / 100)) + (d > 0 ? "" : " víc") + "</span>" + (d > 0 ? '<br><span class="sub">Můžete potvrdit jen tuto část – faktura zůstane v seznamu a zbytek rozdělíte později.</span>' : " – součet nesmí být víc než " + esc(kc(base / 100))));
+    const upd = () => { const t = total(), d = base - t; $("#isum").innerHTML = rows.map(r => esc(r.number || "?") + ": " + esc(kcR(r.h + r.d)) + (r.d ? " (práce " + esc(kcR(r.h)) + " + doprava " + esc(kcR(r.d)) + ")" : "") + " · " + esc(pctOf(r.h + r.d)) + " %").join("<br>") + "<br>"
+      + (Math.abs(d) < 100 && d === 0 ? "<b>Celkem 100 % = " + esc(kcR(base)) + "</b>" : '<span class="due late">' + (d > 0 ? "Zbývá rozdělit " : "Rozděleno o ") + esc(kcR(Math.abs(d))) + (d > 0 ? "" : " víc") + "</span>" + (d > 0 ? '<br><span class="sub">Můžete potvrdit jen tuto část – faktura zůstane v seznamu a zbytek rozdělíte později.</span>' : " – součet nesmí být víc než " + esc(kcR(base))));
       const ok = $("#ok"); if (ok) ok.textContent = d > 0 && t > 0 ? "Potvrdit rozdělenou část" : "Potvrdit rozdělení"; };
-    $("#ed").oninput = e => { const k = e.target.dataset.k, f = e.target.dataset.f; if (k == null || f === "number") return; const v = +String(e.target.value).replace(",", ".") || 0;
-      if (f === "pct") { rows[k].h = Math.round(base * v / 100); const o = $("#ed").querySelector('[data-k="' + k + '"][data-f="kc"]'); if (o) o.value = (rows[k].h / 100).toFixed(2); }
-      if (f === "kc") { rows[k].h = Math.round(v * 100); const o = $("#ed").querySelector('[data-k="' + k + '"][data-f="pct"]'); if (o) o.value = pctOf(rows[k].h); }
+    $("#ed").oninput = e => { const k = e.target.dataset.k, f = e.target.dataset.f; if (k == null || f === "number") return; const v = Math.round(+String(e.target.value).replace(",", ".") || 0);
+      if (f === "kc") rows[k].h = v * 100; if (f === "dop") rows[k].d = v * 100;
+      // když zbývá do základu jen pár haléřů (faktura s haléři), dorovnají se do práce posledního řádku
+      const d = base - total(); if (d !== 0 && Math.abs(d) < 100) rows[rows.length - 1].h += d;
       upd(); };
     $("#ed").onchange = e => { if (e.target.dataset.f === "number") { rows[e.target.dataset.k].number = e.target.value; draw(); } };
     $("#ed").querySelectorAll("[data-rm]").forEach(b => b.onclick = () => { rows.splice(+b.dataset.rm, 1); draw(); });
     upd();
     $("#x").onclick = () => $("#dlg").close();
-    $("#more").onclick = () => { const d = base - total(); rows.push({number: "", h: d > 0 ? d : 0}); draw(); };
+    $("#more").onclick = () => { const d = base - total(); rows.push({number: "", h: d > 0 ? d : 0, d: 0}); draw(); };
     $("#rest").onclick = () => { const l = rows[rows.length - 1]; l.h = Math.max(0, l.h + base - total()); draw(); };
-    $("#eq").onclick = () => { let acc = 0; rows.forEach((r, k) => { r.h = k < rows.length - 1 ? Math.round(base / rows.length) : base - acc; acc += r.h; }); draw(); };
+    $("#eq").onclick = () => { spread(rows.map(() => 1)); draw(); };
     $("#bykg").onclick = () => setBy("kg");
     $("#bym3").onclick = () => setBy("m3");
     $("#rez").onclick = async () => { const u = $("#unit").value;
@@ -1000,14 +1005,17 @@ function editInv(id) {
       try { await rpc("app_invoice_overhead", {p_inv: id, p_unit: u, p_category: ""}); $("#dlg").close(); msg("Zařazeno do režie " + u + "."); await load(); } catch (e) { msg("Nepovedlo se: " + (e.message || e)); } };
     $("#none").onclick = async () => { try { await rpc("app_invoice_not_cost", {p_inv: id}); $("#dlg").close(); msg("Označeno – není náklad."); await load(); } catch (e) { msg("Nepovedlo se: " + (e.message || e)); } };
     $("#ok").onclick = async () => {
-      const good = rows.map(r => ({number: String(r.number).trim(), amount: r.h, pct: pctOf(r.h)})).filter(r => r.number && r.amount > 0);
-      if (rows.some(r => !String(r.number).trim() && r.h > 0)) { msg("U některého řádku chybí zakázka."); return; }
+      if (rows.some(r => !String(r.number).trim() && (r.h > 0 || r.d > 0))) { msg("U některého řádku chybí zakázka."); return; }
+      const good = [];
+      rows.forEach(r => { const n = String(r.number).trim(); if (!n) return;
+        if (r.h > 0) good.push({number: n, amount: r.h, part: "prace", pct: pctOf(r.h)});
+        if (r.d > 0) good.push({number: n, amount: r.d, part: "doprava", pct: pctOf(r.d)}); });
       const miss = good.filter(r => !state.orders.some(o => o.number === r.number));
       if (miss.length) { msg("Neznámá zakázka: " + miss.map(r => r.number).join(", ")); return; }
       const sumG = good.reduce((a, r) => a + r.amount, 0);
       if (!sumG) { msg("Zadejte aspoň jednu zakázku a částku."); return; }
-      if (sumG > base) { msg("Rozděleno víc, než je základ faktury " + kc(base / 100) + "."); return; }
-      try { await rpc("app_split_invoice", {p_inv: id, p_rows: good.map(r => ({number: r.number, amount: (r.amount / 100).toFixed(2), pct: r.pct}))}); $("#dlg").close(); msg(sumG < base ? "Část potvrzena – zbývá rozdělit " + kc((base - sumG) / 100) + "." : "Rozdělení potvrzeno."); await load(); } catch (e) { msg("Nepovedlo se: " + (e.message || e)); }
+      if (sumG > base) { msg("Rozděleno víc, než je základ faktury " + kcR(base) + "."); return; }
+      try { await rpc("app_split_invoice", {p_inv: id, p_rows: good.map(r => ({number: r.number, amount: (r.amount / 100).toFixed(2), part: r.part, pct: r.pct}))}); $("#dlg").close(); msg(sumG < base ? "Část potvrzena – zbývá rozdělit " + kcR(base - sumG) + "." : "Rozdělení potvrzeno."); await load(); } catch (e) { msg("Nepovedlo se: " + (e.message || e)); }
     };
   };
   draw(); $("#dlg").showModal();
