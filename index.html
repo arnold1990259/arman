@@ -799,7 +799,7 @@ async function editOrder(id) {
   $("#ed").innerHTML = "<h2>" + esc(o.number) + " · " + esc(o.client_label || "") + "</h2>"
     + '<div class="full sub">' + esc(o.spec || "") + (o.arch ? " · architekt " + esc(o.arch) : "") + (o.client_contact ? "<br>" + esc(o.client_contact) : "") + (o.notes ? "<br>" + esc(o.notes) : "") + "</div>"
     + '<div class="full"><b>Náklady</b> – potvrzeno ' + esc(kc(sum)) + ' bez DPH<div class="list" style="margin-top:6px">'
-    + (costs.length ? costs.map(c => '<div class="row" style="grid-template-columns:minmax(0,1fr) 8em 7em;cursor:default"><div><div class="nm" style="font-weight:500">' + esc(Object.fromEntries(CATS)[c.category] || c.category) + (c.supplier ? " · " + esc(c.supplier) + " " + esc(c.inv || "") : "") + '</div><div class="sub">' + esc(c.note || "") + '</div></div><div class="num">' + esc(kc(c.amount_czk)) + "</div><div>" + (c.status === "navrh" ? '<span class="chip">návrh</span>' : '<span class="sub">' + esc({faktura: "faktura", tabulka: "z tabulky", rucne: "ručně"}[c.source] || "") + "</span>") + "</div></div>").join("") : '<div class="empty">Zatím bez nákladů.</div>')
+    + (costs.length ? costs.map(c => '<div class="row" style="grid-template-columns:minmax(0,1fr) 8em 11em;cursor:default"><div><div class="nm" style="font-weight:500">' + esc(Object.fromEntries(CATS)[c.category] || c.category) + (c.supplier ? " · " + esc(c.supplier) + " " + esc(c.inv || "") : "") + '</div><div class="sub">' + esc(c.note || "") + '</div></div><div class="num">' + esc(kc(c.amount_czk)) + "</div><div>" + (c.status === "navrh" ? '<span class="chip">návrh</span>' : '<span class="sub">' + esc({faktura: "faktura", tabulka: "z tabulky", rucne: "ručně"}[c.source] || "") + "</span>") + ' <button type="button" class="btn" style="min-height:30px;padding:2px 10px;font-size:13px;width:auto" data-cedit="' + esc(c.id) + '">Upravit</button></div></div>').join("") : '<div class="empty">Zatím bez nákladů.</div>')
     + "</div></div>"
     + fld("Nový náklad – druh", '<select id="c-cat">' + opt(CATS, "montaz") + "</select>")
     + fld("Částka bez DPH (Kč)", inp("c-amt", "", "number"))
@@ -807,6 +807,24 @@ async function editOrder(id) {
     + '<div class="acts"><button type="button" class="btn" id="x">Zavřít</button><button type="button" class="btn" id="proto">Předávací protokol (PDF)</button><button type="button" class="btn dark" id="cadd">Přidat náklad</button></div>';
   $("#x").onclick = () => $("#dlg").close();
   $("#proto").onclick = () => protocolForm(o);
+  /* úprava přidaného nákladu (AA 17.12.2026) */
+  $("#ed").querySelectorAll("[data-cedit]").forEach(b => b.onclick = () => {
+    const c = costs.find(x => x.id === b.dataset.cedit); if (!c) return;
+    const row = b.closest(".row"); row.style.gridTemplateColumns = "1fr"; row.style.background = "var(--pane)";
+    row.innerHTML = '<div style="display:grid;grid-template-columns:minmax(0,1fr) 10em;gap:8px">'
+      + '<select id="ce-cat">' + opt(CATS, c.category) + '</select>' + inp("ce-amt", c.amount_czk, "number")
+      + '<div style="grid-column:1/-1">' + inp("ce-note", c.note || "") + '</div>'
+      + '<div class="acts" style="grid-column:1/-1;margin:0">' + (c.supplier ? "" : '<button type="button" class="btn" id="ce-del" style="color:var(--warn)">Smazat</button>') + '<button type="button" class="btn" id="ce-x">Zrušit</button><button type="button" class="btn dark" id="ce-ok">Uložit změnu</button></div></div>';
+    $("#ce-x").onclick = () => editOrder(id);
+    $("#ce-ok").onclick = async () => {
+      const a = num($("#ce-amt").value); if (a === "null") { msg("Zadejte částku."); return; }
+      try { await rpc("app_update_cost", {p_id: c.id, p_cat: $("#ce-cat").value, p_amount: a, p_note: $("#ce-note").value}); msg("Náklad upraven."); await load(); editOrder(id); } catch (e) { msg("Nepovedlo se: " + (e.message || e)); }
+    };
+    const d = $("#ce-del"); if (d) d.onclick = async () => {
+      if (d.dataset.ok !== "1") { d.dataset.ok = "1"; d.textContent = "Opravdu smazat?"; return; }
+      try { await rpc("app_delete_cost", {p_id: c.id}); msg("Náklad smazán."); await load(); editOrder(id); } catch (e) { msg("Nepovedlo se: " + (e.message || e)); }
+    };
+  });
   $("#cadd").onclick = async () => {
     const a = num($("#c-amt").value); if (a === "null") { msg("Zadejte částku."); return; }
     try { await rpc("app_add_cost", {p_order: id, p_cat: $("#c-cat").value, p_amount: a, p_note: $("#c-note").value}); msg("Náklad přidán."); await load(); editOrder(id); } catch (e) { msg("Nepovedlo se: " + (e.message || e)); }
