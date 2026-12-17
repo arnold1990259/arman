@@ -451,7 +451,7 @@ function viewKarta(id) {
       .filter(([, v]) => v).map(([k, v]) => "<dt>" + esc(k) + "</dt><dd>" + (k === "Kontakt" ? linkify(v) : esc(v)) + "</dd>").join("")
       + ((o.lago_oc_refs || []).length ? '<dt>Potvrzenky / proformy LAGO</dt><dd class="files">' + o.lago_oc_refs.map(r => { const m = (d.ocMap || {})[String(r).replace(/^0+/, "").replace(/\D.*$/, "")];
           return m ? fileLink("doklady", {path: m.path}, (m.kind === "proforma" ? "proforma " : "OC ") + r) : '<span title="PDF potvrzenky v ARMANu chybí" style="color:#999">' + esc(r) + "</span>"; }).join(" ") + "</dd>" : "") + "</dl></div>"
-    + '<div class="card"><h2>Montáže v kalendáři <span class="cnt">' + mt.length + "</span></h2>" + (mt.map(m => '<div class="item"><div class="t">' + esc(dayLbl(m.day)) + '</div><div class="s">' + esc(m.text || "") + "</div></div>").join("") || '<div class="empty">Zatím žádná.</div>') + "</div>"
+    + '<div class="card"><h2>Montáže v kalendáři <span class="cnt">' + mt.length + "</span></h2>" + (mt.map(m => '<div class="item"><div class="t">' + esc(dayLbl(m.day)) + '</div><div class="s">' + esc(m.text || "") + "</div></div>").join("") || '<div class="empty">Zatím žádná.</div>') + '<div style="margin-top:8px"><button class="btn dark sm" data-go="v:mont:' + esc(o.id) + '">' + (mt.length ? "Změnit termín montáže" : "Naplánovat montáž") + "</button></div></div>"
     + '<div class="card"><h2>Dodávky do skladu <span class="cnt">' + sup.length + "</span></h2>" + (sup.map(s => '<div class="item"><div class="t"><span class="tag ' + (s.delivered ? "ok" : "bad") + '">' + (s.delivered ? "dodáno" : "chybí") + "</span>" + esc(supLbl(s)) + '</div><div class="s">' + esc((s.note || "") + (s.delivered_on ? " · " + cz(s.delivered_on) : "")) + "</div>"
       + (s.source === "zbytek" && !s.delivered ? '<div class="a"><button class="btn sm" data-zbok="' + esc(s.id) + '">Dorazilo</button></div>' : "") + "</div>").join("") || '<div class="empty">Bez dodávek.</div>')
     + '<div style="margin-top:8px"><button class="btn sm" data-zbadd="' + esc(o.id) + '">Část nenaložena (zbytek)</button></div>'
@@ -985,6 +985,7 @@ function go(target) {
     const p = target.slice(2).split(":");
     if (p[0] === "costs") return openDlg("Náklady zakázky", "orders", "&open=" + p[1] + "&act=costs");
     if (p[0] === "proto") return openDlg("Předávací protokol", "orders", "&open=" + p[1] + "&act=protokol");
+    if (p[0] === "mont") return openDlg("Termín montáže", "orders", "&open=" + p[1] + "&act=montaz");   // z karty zakázky, zapisuje do kalendáře (AA 17.12.2026)
     if (p[0] === "zakold") return openDlg("Upravit zakázku", "orders", "&open=" + p[1] + "&act=edit");   // rovnou formulář této zakázky (AA 11.12.2026)
     if (p[0] === "new") return openDlg("Nová zakázka", "orders", "&act=new");   // rovnou formulář nové zakázky (AA 11.12.2026)
     if (p[0] === "nak" || p[0] === "nav") return openDlg(TITLES[p[0]], p[0] === "nak" ? "inv" : "nav", "");

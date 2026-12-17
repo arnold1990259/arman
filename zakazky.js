@@ -187,6 +187,7 @@
 
 
   // nový termín montáže = nový záznam v kalendáři (sloupec Montáž / akce) propojený se zakázkou
+  window.__montaz = id => addMontaz(id);   // z karty zakázky v novém ARMANu (AA 17.12.2026)
   async function addMontaz(orderId, fromCard) {
     const o = state.orders.find(x => x.id === orderId); if (!o) return;
     const items = (mont || {})[orderId] || [];
