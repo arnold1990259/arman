@@ -166,7 +166,10 @@ window.__editOrderCosts = id => editOrder(id);
 window.__protocol = id => { const o = state.orders.find(x => x.id === id); if (!o) return; protocolForm(o); if (!$("#dlg").open) $("#dlg").showModal(); };
 window.ARMAN = {get state() { return state; }, get sb() { return sb; }, $: s => $(s), rpc: (...a) => rpc(...a), render: () => render(), esc: x => esc(x), fld: (...a) => fld(...a), inp: (...a) => inp(...a), opt: (...a) => opt(...a), msg: x => msg(x), load: () => load()};
 let mcp = null, dl = null, state = {tab: "kal", stage: null, q: "", leads: [], loans: [], orders: [], arch: [], inv: []};
-const CATS = [["montaz","Montáž"],["doprava","Doprava"],["sklad","Sklad"],["ubytovani","Ubytování"],["material","Materiál"],["sluzby","Služby"],["marketing","Marketing"],["opravy","Opravy"],["odmeny","Odměny"],["ostatni","Ostatní"]];
+const CATS = [["montaz","Montáž"],["doprava","Doprava Itálie"],["sklad","Sklad"],["ubytovani","Ubytování"],["material","Více materiál"],["reklamace","Reklamace"],["sluzby","Služby"],["marketing","Marketing"],["opravy","Opravy"],["odmeny","Odměny"],["ostatni","Ostatní"]];
+/* v nabídce nákladu jen těchto 6 (AA 17.12.2026); starší druhy se dál zobrazují */
+const CATS_PICK = CATS.slice(0, 6);
+const catsFor = v => CATS_PICK.some(([k]) => k === v) ? CATS_PICK : CATS_PICK.concat(CATS.filter(([k]) => k === v));
 
 function msg(t) { const m = $("#msg"); m.textContent = t; m.style.display = "block"; clearTimeout(msg.t); msg.t = setTimeout(() => m.style.display = "none", 2600); }
 function fail(t) { $("#err").innerHTML = '<div class="err">' + esc(t) + '</div>'; }
@@ -801,7 +804,7 @@ async function editOrder(id) {
     + '<div class="full"><b>Náklady</b> – potvrzeno ' + esc(kc(sum)) + ' bez DPH<div class="list" style="margin-top:6px">'
     + (costs.length ? costs.map(c => '<div class="row" style="grid-template-columns:minmax(0,1fr) 8em 11em;cursor:default"><div><div class="nm" style="font-weight:500">' + esc(Object.fromEntries(CATS)[c.category] || c.category) + (c.supplier ? " · " + esc(c.supplier) + " " + esc(c.inv || "") : "") + '</div><div class="sub">' + esc(c.note || "") + '</div></div><div class="num">' + esc(kc(c.amount_czk)) + "</div><div>" + (c.status === "navrh" ? '<span class="chip">návrh</span>' : '<span class="sub">' + esc({faktura: "faktura", tabulka: "z tabulky", rucne: "ručně"}[c.source] || "") + "</span>") + ' <button type="button" class="btn" style="min-height:30px;padding:2px 10px;font-size:13px;width:auto" data-cedit="' + esc(c.id) + '">Upravit</button></div></div>').join("") : '<div class="empty">Zatím bez nákladů.</div>')
     + "</div></div>"
-    + fld("Nový náklad – druh", '<select id="c-cat">' + opt(CATS, "montaz") + "</select>")
+    + fld("Nový náklad – druh", '<select id="c-cat">' + opt(CATS_PICK, "montaz") + "</select>")
     + fld("Částka bez DPH (Kč)", inp("c-amt", "", "number"))
     + fld("Poznámka (dodavatel, faktura, datum)", inp("c-note", ""), true)
     + '<div class="acts"><button type="button" class="btn" id="x">Zavřít</button><button type="button" class="btn" id="proto">Předávací protokol (PDF)</button><button type="button" class="btn dark" id="cadd">Přidat náklad</button></div>';
@@ -812,7 +815,7 @@ async function editOrder(id) {
     const c = costs.find(x => x.id === b.dataset.cedit); if (!c) return;
     const row = b.closest(".row"); row.style.gridTemplateColumns = "1fr"; row.style.background = "var(--pane)";
     row.innerHTML = '<div style="display:grid;grid-template-columns:minmax(0,1fr) 10em;gap:8px">'
-      + '<select id="ce-cat">' + opt(CATS, c.category) + '</select>' + inp("ce-amt", c.amount_czk, "number")
+      + '<select id="ce-cat">' + opt(catsFor(c.category), c.category) + '</select>' + inp("ce-amt", c.amount_czk, "number")
       + '<div style="grid-column:1/-1">' + inp("ce-note", c.note || "") + '</div>'
       + '<div class="acts" style="grid-column:1/-1;margin:0">' + (c.supplier ? "" : '<button type="button" class="btn" id="ce-del" style="color:var(--warn)">Smazat</button>') + '<button type="button" class="btn" id="ce-x">Zrušit</button><button type="button" class="btn dark" id="ce-ok">Uložit změnu</button></div></div>';
     $("#ce-x").onclick = () => editOrder(id);
