@@ -105,8 +105,9 @@
       + fld("Období (nadpis skupiny)", inp("z-per", o.sheet_period || ""))
       + fld("Montážní podklady", '<select id="z-np">' + opt([["", "automaticky (systém odhadne)"], ["true", "potřeba"], ["false", "nepotřeba"]], o.needs_podklady === true ? "true" : o.needs_podklady === false ? "false" : "") + "</select>")
       + fld("Termín dodání", '<label style="display:flex;gap:8px;align-items:center;font-weight:500"><input type="checkbox" id="z-nd"' + (o.no_delivery ? " checked" : "") + '> bez termínu dodání (např. kauce za návrh)</label>')
+      + (id ? '<p class="full" style="margin:2px 0"><b>Montáž (kalendář):</b> ' + (((mont || {})[id] || []).length ? esc(((mont || {})[id]).map(m => new Date(m.day + "T00:00:00").toLocaleDateString("cs-CZ")).join(", ")) : '<span class="sub">zatím nenaplánováno</span>') + "</p>" : "")
       + (o.updated_by_name ? '<p class="sub full">Naposledy upravil(a): ' + esc(o.updated_by_name) + ", " + esc(new Date(o.updated_at).toLocaleString("cs-CZ")) + "</p>" : "")
-      + '<div class="acts">' + (id ? '<button type="button" class="btn" id="z-hist">Historie změn</button><button type="button" class="btn" id="z-costs">Náklady, příjmy a protokol</button>' : "")
+      + '<div class="acts">' + (id ? '<button type="button" class="btn" id="z-hist">Historie změn</button><button type="button" class="btn" id="z-costs">Náklady, příjmy a protokol</button><button type="button" class="btn" id="z-mont">Termín montáže</button>' : "")
       + '<button type="button" class="btn" id="x">Zavřít</button><button type="button" class="btn dark" id="save">Uložit</button></div>';
     const onlyForm = window.top !== window && /[?&]act=(new|edit)\b/.test(location.search);   // otevřeno z nového ARMANu jen kvůli formuláři
     $("#x").onclick = () => { $("#dlg").close(); if (onlyForm) try { window.parent.postMessage({arman: "order-close"}, location.origin); } catch (x) {} };
@@ -117,6 +118,7 @@
       el.addEventListener("input", () => { el.style.background = "#eeeeec"; el.style.outline = ""; }); });
     if (id) {
       $("#z-costs").onclick = () => costsEditor(id);
+      $("#z-mont").onclick = () => addMontaz(id, true);
       $("#z-hist").onclick = () => showHist(o);
     }
     $("#save").onclick = async () => {
@@ -185,7 +187,7 @@
 
 
   // nový termín montáže = nový záznam v kalendáři (sloupec Montáž / akce) propojený se zakázkou
-  async function addMontaz(orderId) {
+  async function addMontaz(orderId, fromCard) {
     const o = state.orders.find(x => x.id === orderId); if (!o) return;
     const items = (mont || {})[orderId] || [];
     const today = new Date().toISOString().slice(0, 10);
@@ -193,13 +195,24 @@
     try { const r = await A.sb.from("calendar_entries").select("id,day,text").eq("kind", "rezervace").gte("day", today).order("day"); rez = r.data || []; } catch (e) { rez = []; }
     const cz = d => new Date(d + "T00:00:00").toLocaleDateString("cs-CZ", {weekday: "short", day: "numeric", month: "numeric"});
     $("#ed").innerHTML = "<h2>Montáž – zakázka " + esc(o.number) + "</h2>"
-      + (items.length ? '<p class="sub full">Naplánováno: ' + items.map(m => esc(new Date(m.day + "T00:00:00").toLocaleDateString("cs-CZ")) + " (" + esc(m.text) + ")").join(", ") + ". Změny termínu dělejte v kalendáři.</p>" : "")
+      + (items.length ? '<div class="full"><b>Naplánované dny montáže</b> – změna data se hned propíše do kalendáře' + items.map(m => '<div style="display:grid;grid-template-columns:11em minmax(0,1fr) auto auto;gap:8px;align-items:center;margin-top:6px"><input type="date" data-mday="' + esc(m.id) + '" value="' + esc(m.day) + '"><span class="sub">' + esc(m.text) + '</span><button type="button" class="btn" data-mmove="' + esc(m.id) + '" style="width:auto">Přesunout</button><button type="button" class="btn" data-mdel="' + esc(m.id) + '" style="width:auto;color:var(--warn)">Smazat</button></div>').join("") + "</div>" : "")
       + (rez.length ? '<div class="full"><b>Volné rezervace JJ</b> – zaškrtnuté se přepíšou na tuto zakázku<div class="zk-rzl">' + rez.map(r => '<label><input type="checkbox" class="m-rz" value="' + esc(r.id) + '"> ' + esc(cz(r.day)) + (r.text && !/^jj\s*rezervace$/i.test(r.text) ? " – " + esc(r.text) : "") + "</label>").join("") + "</div></div>" : "")
       + fld("Nové dny – od", inp("m-day", rez.length ? "" : today, "date")) + fld("do (víc dní – nepovinné)", inp("m-to", "", "date"))
       + fld("Víkendy", '<label><input type="checkbox" id="m-we" checked> bez sobot a nedělí</label>')
       + '<div class="full" id="m-days"></div>'
       + fld("Text v kalendáři", inp("m-text", "JJ " + (o.client_label || o.number)), true)
-      + '<div class="acts"><button type="button" class="btn" id="x">Zavřít</button><button type="button" class="btn dark" id="save">Zapsat do kalendáře</button></div>';
+      + '<div class="acts">' + (fromCard ? '<button type="button" class="btn" id="m-back">Zpět na zakázku</button>' : "") + '<button type="button" class="btn" id="x">Zavřít</button><button type="button" class="btn dark" id="save">Zapsat do kalendáře</button></div>';
+    const again = async () => { if (state.kal) state.kal.all = null; mont = null; ocMap = null; await loadExtra(); addMontaz(orderId, fromCard); };
+    if (fromCard) $("#m-back").onclick = () => editZak(orderId);
+    document.querySelectorAll("[data-mmove]").forEach(b => b.onclick = async () => {
+      const m = items.find(x => x.id === b.dataset.mmove), d = document.querySelector('[data-mday="' + b.dataset.mmove + '"]').value;
+      if (!d) { msg("Zadejte datum."); return; } if (d === m.day) { msg("Datum je stejné."); return; }
+      try { await rpc("app_save_cal_entry", {p_id: m.id, v: {day: d, kind: "montaz", text: m.text, client_order_id: orderId}}); msg("Montáž přesunuta na " + new Date(d + "T00:00:00").toLocaleDateString("cs-CZ") + "."); again(); } catch (e) { msg("Nepovedlo se: " + (e.message || e)); }
+    });
+    document.querySelectorAll("[data-mdel]").forEach(b => b.onclick = async () => {
+      if (b.dataset.ok !== "1") { b.dataset.ok = "1"; b.textContent = "Opravdu smazat?"; return; }
+      try { await rpc("app_delete_cal_entry", {p_id: b.dataset.mdel}); msg("Den montáže smazán z kalendáře."); again(); } catch (e) { msg("Nepovedlo se: " + (e.message || e)); }
+    });
     const days = () => A.dayRange($("#m-day").value, $("#m-to").value, $("#m-we").checked);
     const showDays = () => { const d = days(); $("#m-days").innerHTML = d.length > 1 ? '<div class="zk-rzl">' + d.map(x => '<label><input type="checkbox" class="m-d" value="' + x + '" checked> ' + esc(cz(x)) + "</label>").join("") + '</div><p class="sub">Odškrtněte dny, kdy se nemontuje.</p>' : ""; };
     ["#m-day", "#m-to", "#m-we"].forEach(q => $(q).onchange = showDays); showDays();
@@ -215,7 +228,7 @@
       try {
         for (const id of rzIds) { const r = rez.find(x => x.id === id); await rpc("app_save_cal_entry", {p_id: id, v: {day: r.day, kind: "montaz", text, client_order_id: orderId}}); }
         for (const d of nd) await rpc("app_save_cal_entry", {p_id: null, v: {day: d, kind: "montaz", text, client_order_id: orderId}});
-        $("#dlg").close(); msg("Zapsáno do kalendáře (" + (rzIds.length + nd.length) + " dní)."); if (state.kal) state.kal.all = null; mont = null; ocMap = null; loadExtra();
+        msg("Zapsáno do kalendáře (" + (rzIds.length + nd.length) + " dní)."); if (fromCard) { again(); } else { $("#dlg").close(); if (state.kal) state.kal.all = null; mont = null; ocMap = null; loadExtra(); }
       } catch (e) { msg("Nepovedlo se: " + (e.message || e)); }
     };
     $("#dlg").showModal();
