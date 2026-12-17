@@ -59,7 +59,7 @@ h1{font-size:clamp(26px,4vw,36px);line-height:1.05;letter-spacing:-.02em;margin:
 .subtabs{display:none;flex-wrap:wrap;gap:0;margin:0 0 14px;border-bottom:1px solid var(--line,#ddd)}.subtabs button{all:unset;cursor:pointer;padding:9px 16px 8px;font-size:15px;border-bottom:3px solid transparent}.subtabs button[aria-selected=true]{border-bottom-color:var(--ink);font-weight:700}.subtabs button:focus-visible{outline:2px solid var(--acc)}
 .btn:focus-visible,.tabs button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,.st:focus-visible,.row:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
 .tools{display:flex;flex-wrap:wrap;gap:8px;margin-left:auto}
-input,select,textarea{font:inherit;font-size:16px;color:var(--ink);background:var(--bg);border:1px solid var(--line);padding:9px 10px;min-height:44px;width:100%}
+input,select,textarea{font:inherit;font-size:16px;color:var(--ink);background:light-dark(#ffffff,#1b1b1b);border:1px solid light-dark(#9d9d98,#6a6a6a);border-radius:6px;padding:9px 10px;min-height:44px;width:100%}input:focus,select:focus,textarea:focus{border-color:var(--ink);outline:2px solid light-dark(#111,#eee);outline-offset:0}input::placeholder,textarea::placeholder{color:light-dark(#8a8a86,#8d8d8d)}
 textarea{min-height:76px;resize:vertical}
 .search{width:min(320px,100%)}
 .list{border-top:1px solid var(--line)}
@@ -1097,7 +1097,7 @@ function setPassword() {
 <script>
 /* vložení do nového ARMANu (…/novy/): ?embed=<záložka> – bez hlavičky a záložek, jen obsah (30.11.2026) */
 (()=>{const q=new URLSearchParams(location.search),e=q.get("embed");if(!e)return;document.documentElement.classList.add("embed");
- const st=document.createElement("style");st.textContent="html.embed header,html.embed .secs,html.embed .tabs>button,html.embed #funnel,html.embed #figs,html.embed .note{display:none!important}html.embed .tabs{position:static!important;border:0!important;padding:0!important;background:none!important;margin:0 0 8px!important}html.embed .tabs .tools{border:0!important;padding:0!important;margin:0!important}html.embed .tools button:not(#add){display:none!important}html.embed .tools select{display:none!important}html.embed body{background:#fff}html.embed .wrap{max-width:none;padding:8px 4px 24px}";document.head.appendChild(st);
+ const st=document.createElement("style");st.textContent="html.embed{color-scheme:light!important}html.embed header,html.embed .secs,html.embed .tabs>button,html.embed #funnel,html.embed #figs,html.embed .note{display:none!important}html.embed .tabs{position:static!important;border:0!important;padding:0!important;background:none!important;margin:0 0 8px!important}html.embed .tabs .tools{border:0!important;padding:0!important;margin:0!important}html.embed .tools button:not(#add){display:none!important}html.embed .tools select{display:none!important}html.embed body{background:#fff}html.embed .wrap{max-width:none;padding:8px 4px 24px}";document.head.appendChild(st);
  let n=0,done=false;const iv=setInterval(()=>{const A=window.ARMAN,fr=document.getElementById("fresh");
   if(A&&A.state&&A.state.me&&fr&&fr.textContent){const sc=q.get("sec")||"lago";if(A.state.sec!==sc){A.state.sec=sc;if(sc==="airlux")A.state.sof=Object.assign({},A.state.sof||{},{b:"air-lux"});A.render();}const b=document.getElementById("t-"+e);
    if(b&&A.state.tab!==e){b.click();}
