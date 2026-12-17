@@ -875,6 +875,9 @@ function protocolFill(o, s) {
     + fld("Poznámky (nepovinné)", '<textarea id="p-notes">' + esc(sv.notes || "") + "</textarea>", true)
     + '<p class="full sub">Přejímka (A/B) a závady zůstanou prázdné k vyplnění při předání.</p>'
     + '<div class="acts"><button type="button" class="btn" id="back">Zpět</button><button type="button" class="btn" id="psave">Uložit údaje</button><button type="button" class="btn dark" id="gen">Uložit a stáhnout PDF</button></div>';
+  /* povinná pole šedě (AA 17.12.2026) */
+  ["p-client","p-street","p-city","p-order","p-date","p-place"].forEach(k => { const e = $("#" + k); if (e) { e.style.background = "#e6e6e3"; e.style.borderColor = "#8f8f8a"; } });
+  $("#ed").querySelector("h2").insertAdjacentHTML("afterend", '<p class="full sub"><span style="display:inline-block;width:14px;height:14px;background:#e6e6e3;border:1px solid #8f8f8a;border-radius:3px;vertical-align:-2px"></span> šedá pole je nutné vždy vyplnit</p>');
   const vals = () => ({handover_date: $("#p-date").value, client: $("#p-client").value, phone: $("#p-phone").value, email: $("#p-mail").value,
     address: joinAddr(), place: $("#p-place").value, contractor: $("#p-contr").value, notes: $("#p-notes").value});
   const save = async () => { await rpc("app_save_handover", {p_order: o.id, v: vals()}); };
