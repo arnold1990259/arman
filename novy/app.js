@@ -42,7 +42,7 @@ const MENU = [
   ["den", "Můj den", ""],
   ["zak", "Zakázky", "Provoz"], ["pla", "Potvrzenky k zaplacení", "Provoz"], ["zav", "Závozy z Itálie", "Provoz"], ["kal", "Kalendář", "Provoz", false, "kal"], ["nak", "Náklady a faktury dodavatelů", "Provoz", false, "inv"],
   ["nav", "Návrhy ke schválení", "Provoz", false, "nav"], ["dod", "Dodavatelé", "Provoz", false, "dod"],
-  ["prl", "Obrat LAGO", "Obchod"], ["sold", "Co jsme prodali", "Obchod"], ["lea", "Rozpracované případy", "Obchod", false, "leads"], ["zap", "Zápůjčky", "Obchod", false, "loans"], ["hot", "Hotové zakázky", "Obchod", false, "real"],
+  ["prl", "Obrat LAGO", "Obchod"], ["sold", "Co jsme prodali", "Obchod"], ["arc", "Architekti", "Obchod"], ["lea", "Rozpracované případy", "Obchod", false, "leads"], ["zap", "Zápůjčky", "Obchod", false, "loans"], ["hot", "Hotové zakázky", "Obchod", false, "real"],
   ["sho", "Showhouse – ceník", "Showhouse", false, "show"], ["vyp", "Výprodej", "Showhouse", false, "vyp"], ["vyb", "Vybavení", "Showhouse", false, "vyb"],
   ["fak", "Vydané faktury a úhrady", "Finance", false, "fak"], ["zis", "Ziskovost a odměny", "Finance", true, "zis"], ["pro", "Výsledky", "Finance", true, "pro"], ["rea", "Kontrola realizací", "Finance", true],
   ["mkt", "Marketing LAGO", "Marketing", true], ["mko", "Marketing – plný editor", "Marketing", true, "some"],
@@ -748,6 +748,48 @@ function viewRea() {
     + '<div class="card"><h2>Nerozdělené náklady (' + oc.length + ")</h2>" + ct + rt + "</div>"
     + '<div class="card"><h2>Po zakázkách</h2><div class="filters"><button class="chipf' + (F === "flag" ? " on" : "") + '" data-reaf="flag">Nesrovnalosti (' + fl.length + ')</button><button class="chipf' + (F === "all" ? " on" : "") + '" data-reaf="all">Všechny (' + od.length + ")</button></div>" + ot + (list.length > 200 ? '<div class="more">Zobrazeno 200 z ' + list.length + ".</div>" : "") + "</div>";
 }
+// Architekti a co jsme pro ně udělali (AA 17.12.2026) – vidí celý tým; bez peněz (provize a odměny jsou jen ve Ziskovosti)
+const ARC_KIND = {architrip: "Architrip", den_otevrenych_dveri: "Den otevřených dveří", workshop: "Workshop", vecer: "Večerní akce", media: "Pro média", jine: "Akce"};
+const ARC_ROLE = {architekt: "architekt", designer: "designér", klient: "klient", media: "médium", tym: "náš tým", host: "host"};
+function viewArc() {
+  if (!S.d.arc) { if (!S.arcLoading) { S.arcLoading = true; rpc("app_architects").then(r => { S.d.arc = r || {events: [], orgs: []}; S.arcLoading = false; if (S.view === "arc") render(); }).catch(e => { S.arcLoading = false; toast("Načtení se nepovedlo: " + e.message); }); }
+    return '<div class="card">Načítám architekty…</div>'; }
+  const D = S.d.arc, ev = D.events || [], orgs = D.orgs || [];
+  const fd = (a, b) => { const x = pd(a); let t = x.getDate() + ". " + (x.getMonth() + 1) + "."; if (b) { const y = pd(b); t = x.getDate() + ".–" + y.getDate() + ". " + (y.getMonth() + 1) + "."; } return t + " " + x.getFullYear(); };
+  const pros = g => ["architekt", "designer"].includes(g.role);
+  // účasti po studiích (architekti z adresáře ARMANu)
+  const byOrg = {};
+  for (const e of ev) for (const g of e.guests) if (g.org_id) (byOrg[g.org_id] = byOrg[g.org_id] || new Map()).set(e.id, e);
+  const withOrders = orgs.filter(o => (o.orders || []).length).length;
+  const ppl = new Set(); ev.forEach(e => e.guests.filter(pros).forEach(g => ppl.add(fold(g.studio || g.name))));
+  let h = '<div class="kpis"><div class="kpi"><b>' + ev.length + '</b><span>akcí pro architekty</span></div><div class="kpi"><b>' + ppl.size + '</b><span>architektů a studií oslovených na akcích</span></div><div class="kpi"><b>' + withOrders + '</b><span>architektů s naší zakázkou</span></div></div>';
+  // 1) co jsme pro architekty udělali – časová osa
+  h += '<div class="card"><h2>Co jsme pro architekty udělali</h2><p class="more" style="padding:0 0 8px">Akce v LAGO showhouse Praha, v Itálii a pro média. U každé akce rozbalte seznam pozvaných / účastníků.</p>';
+  let lastY = "";
+  for (const e of ev) {
+    const y = String(e.day).slice(0, 4);
+    if (y !== lastY) { h += '<h3 style="margin:14px 0 6px">' + y + "</h3>"; lastY = y; }
+    const ar = e.guests.filter(pros), oth = e.guests.filter(g => !pros(g));
+    const studios = [...new Set(ar.map(g => g.studio || g.name))];
+    h += '<div style="border-top:1px solid var(--line);padding:10px 0"><div><span class="tag">' + esc(ARC_KIND[e.kind] || "Akce") + "</span><b>" + esc(e.title) + '</b> <span class="more" style="padding:0">· ' + esc(fd(e.day, e.day_to)) + (e.place ? " · " + esc(e.place) : "") + (e.capacity ? " · kapacita " + e.capacity : "") + "</span></div>"
+      + (e.note ? '<div class="more" style="padding:4px 0 0">' + esc(e.note) + "</div>" : "")
+      + (studios.length ? '<div style="margin-top:6px;font-size:13px">' + studios.slice(0, 40).map(esc).join(" · ") + (studios.length > 40 ? " … a dalších " + (studios.length - 40) : "") + "</div>" : "")
+      + (e.guests.length ? '<details style="margin-top:6px"><summary class="more" style="cursor:pointer;padding:0">Seznam (' + e.guests.length + (ar.length && oth.length ? ", z toho architekti a designéři " + ar.length : "") + ')</summary><table class="t" style="margin-top:6px"><thead><tr><th>Jméno</th><th>Studio</th><th>Kdo</th><th>Kontakt</th><th>Poznámka</th></tr></thead><tbody>'
+        + e.guests.map(g => "<tr><td>" + esc(g.name) + (g.plus ? " <b>+" + g.plus + "</b>" : "") + "</td><td>" + esc(g.studio || "") + "</td><td>" + esc(ARC_ROLE[g.role] || g.role) + '</td><td style="white-space:nowrap">' + (g.email ? '<a href="mailto:' + esc(g.email) + '">' + esc(g.email) + "</a>" : "") + (g.phone ? "<br>" + esc(g.phone) : "") + "</td><td>" + esc([g.invited_by && "zve " + g.invited_by, g.project, g.note].filter(Boolean).join(" · ")) + "</td></tr>").join("")
+        + "</tbody></table></details>" : "")
+      + "</div>";
+  }
+  h += "</div>";
+  // 2) architekti se zakázkami
+  const rows = orgs.map(o => ({o, n: (o.orders || []).length, ev: [...(byOrg[o.id] || new Map()).values()]})).sort((a, b) => b.n - a.n || b.ev.length - a.ev.length || a.o.name.localeCompare(b.o.name, "cs"));
+  h += '<div class="card"><h2>Architekti, se kterými spolupracujeme</h2><p class="more" style="padding:0 0 8px">Adresář architektů v ARMANu: zakázky přes ně a akce, kterých se zúčastnili nebo na které byli pozváni.</p><table class="t"><thead><tr><th>Architekt / studio</th><th class="num">Zakázek</th><th>Poslední zakázky</th><th>Akce</th></tr></thead><tbody>'
+    + rows.map(({o, n, ev}) => "<tr><td><b>" + esc(o.name) + "</b>" + (o.leads ? ' <span class="tag ok">' + o.leads + " rozpracováno</span>" : "") + '</td><td class="num">' + (n || "–") + "</td><td>"
+      + (o.orders || []).slice(0, 3).map(z => '<a href="#kz:' + esc(z.number) + '" data-go="kz:' + esc(z.number) + '">' + esc(z.number) + "</a> " + esc(z.client || "")).join("<br>")
+      + "</td><td>" + ev.sort((a, b) => a.day < b.day ? 1 : -1).map(e => '<span class="tag" title="' + esc(e.title) + '">' + esc((ARC_KIND[e.kind] || "Akce") + " " + String(e.day).slice(0, 4)) + "</span>").join(" ") + "</td></tr>").join("")
+    + "</tbody></table></div>";
+  return h;
+}
+
 function viewSold() {
   if (!S.d.sold) { if (!S.soldLoading) { S.soldLoading = true; rpc("app_sold_items").then(r => { S.d.sold = r || []; S.soldLoading = false; if (S.view === "sold") render(); }).catch(e => { S.soldLoading = false; toast("Načtení prodejů se nepovedlo: " + e.message); }); }
     return '<div class="card">Načítám prodeje…</div>'; }
@@ -917,6 +959,7 @@ function render() {
   else if (v === "zv") h = viewZv(S.zv);
   else if (v === "mkt") h = viewMkt();
   else if (v === "sold") h = viewSold();
+  else if (v === "arc") h = viewArc();
   else if (v === "prl") h = viewPrl();
   else if (v === "rea") h = ved() ? viewRea() : viewDen();
   else if (v === "ost") h = '<div class="card"><h2>Ostatní</h2><div class="empty">Sekce je připravená. Napište, co v ní má být (zakázky, rozpočty, dokumenty, termíny…), a doplníme ji.</div></div>';
