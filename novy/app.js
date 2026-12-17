@@ -354,9 +354,9 @@ function termLine(o) {
   const t = (S.d.terms || {})[o.id] || {}; const out = []; let maxW = null;
   // první úhrada klienta; když přišla až po objednání u LAGO, záloha je z doby před ARMANem → datum nevíme, neukazujeme
   const paid = t.paid_on && !(t.oc_first && t.paid_on > t.oc_first) ? new Date(t.paid_on + "T12:00:00") : null;
-  if (paid) { const w = isoWk(paid), a = isoWk(addD(paid, 70)), b = isoWk(addD(paid, 105)); maxW = wkN(b);
+  if (paid) { const w = isoWk(paid), a = isoWk(addD(paid, 70)), b = isoWk(addD(paid, 105)); if (!o.vyprodej) maxW = wkN(b);
     out.push('<span title="První úhrada klienta">zapl. ' + paid.getDate() + "." + (paid.getMonth() + 1) + ". (" + w.w + ")</span>");
-    out.push('<span title="Dodací lhůta 10–15 týdnů od úhrady (kalendářní týdny)">dodání KT ' + wkRange(wkN(a), wkN(b)) + "</span>"); }
+    if (!o.vyprodej) out.push('<span title="Dodací lhůta 10–15 týdnů od úhrady (kalendářní týdny)">dodání KT ' + wkRange(wkN(a), wkN(b)) + "</span>"); }
   if (t.oc_from) { const late = maxW && t.oc_to > maxW;
     out.push('<span title="Rozmezí kalendářních týdnů dodání na ' + (t.oc_count > 1 ? "všech " + t.oc_count + " potvrzenkách" : "potvrzence") + ' LAGO' + (late ? " – POZDĚJI než max. termín dodání" : "") + '"' + (late ? ' style="color:#b3261e;font-weight:600"' : "") + ">LAGO KT " + wkRange(t.oc_from, t.oc_to) + "</span>"); }
   // naplánovaná montáž (kalendář ARMAN) – AA 15.12.2026; červeně, když je dřív než poslední týden dodání LAGO
