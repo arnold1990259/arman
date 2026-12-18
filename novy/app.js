@@ -449,8 +449,11 @@ function viewKarta(id) {
     + '<div class="grid"><div class="card"><h2>Údaje</h2><dl class="kv">'
     + [["Objednáno", o.order_date ? odLbl(o) + (o.order_date_src === "odhad" ? " (odhad podle čísla zakázky)" : "") : null], ["Kontakt", o.client_contact], ["Poznámka", o.notes], ["Nakládka", o.loading_weeks], ["Balení", o.packages_note], ["Potvrzenky LAGO", null], ["Období", o.sheet_period]]
       .filter(([, v]) => v).map(([k, v]) => "<dt>" + esc(k) + "</dt><dd>" + (k === "Kontakt" ? linkify(v) : esc(v)) + "</dd>").join("")
-      + ((o.lago_oc_refs || []).length ? '<dt>Potvrzenky / proformy LAGO</dt><dd class="files">' + o.lago_oc_refs.map(r => { const m = (d.ocMap || {})[String(r).replace(/^0+/, "").replace(/\D.*$/, "")];
-          return m ? fileLink("doklady", {path: m.path}, (m.kind === "proforma" ? "proforma " : "OC ") + r) : '<span title="PDF potvrzenky v ARMANu chybí" style="color:#999">' + esc(r) + "</span>"; }).join(" ") + "</dd>" : "") + "</dl></div>"
+      // potvrzenky jde ručně přidat i odebrat (AA 18.12.2026)
+      + '<dt>Potvrzenky / proformy LAGO</dt><dd class="files">' + (o.lago_oc_refs || []).map(r => { const m = (d.ocMap || {})[String(r).replace(/^0+/, "").replace(/\D.*$/, "")];
+          return '<span style="white-space:nowrap">' + (m ? fileLink("doklady", {path: m.path}, (m.kind === "proforma" ? "proforma " : "OC ") + r) : '<span title="PDF potvrzenky v ARMANu chybí" style="color:#999">' + esc(r) + "</span>")
+            + ' <button class="btn sm" data-ocdel="' + esc(o.id) + '" data-oc="' + esc(r) + '" title="Odebrat potvrzenku ze zakázky" style="padding:0 6px;min-height:22px">×</button></span>'; }).join(" ")
+      + '<div style="display:flex;gap:6px;margin-top:6px"><input id="oc-add-in" inputmode="numeric" placeholder="č. potvrzenky" style="width:9em;min-height:30px;padding:4px 8px"><button class="btn sm" data-ocadd="' + esc(o.id) + '">Přidat</button></div></dd></dl></div>'
     + '<div class="card"><h2>Montáže v kalendáři <span class="cnt">' + mt.length + "</span></h2>" + (mt.map(m => '<div class="item"><div class="t">' + esc(dayLbl(m.day)) + '</div><div class="s">' + esc(m.text || "") + "</div></div>").join("") || '<div class="empty">Zatím žádná.</div>') + '<div style="margin-top:8px"><button class="btn dark sm" data-go="v:mont:' + esc(o.id) + '">' + (mt.length ? "Změnit termín montáže" : "Naplánovat montáž") + "</button></div></div>"
     + '<div class="card"><h2>Dodávky do skladu <span class="cnt">' + sup.length + "</span></h2>" + (sup.map(s => '<div class="item"><div class="t"><span class="tag ' + (s.delivered ? "ok" : "bad") + '">' + (s.delivered ? "dodáno" : "chybí") + "</span>" + esc(supLbl(s)) + '</div><div class="s">' + esc((s.note || "") + (s.delivered_on ? " · " + cz(s.delivered_on) : "")) + "</div>"
       + (s.source === "zbytek" && !s.delivered ? '<div class="a"><button class="btn sm" data-zbok="' + esc(s.id) + '">Dorazilo</button></div>' : "") + "</div>").join("") || '<div class="empty">Bez dodávek.</div>')
@@ -577,6 +580,9 @@ function showZfReq(id) {
 async function setDone(id, on) {
   const o = ORD(id);
   try { await rpc("app_set_order_done", {p_id: id, p_done: on}); toast(on ? "Zakázka " + o.number + " je v hotových." : "Zakázka " + o.number + " je zpět mezi běžícími."); refresh(); } catch (e) { toast("Nepovedlo se: " + e.message); }
+}
+async function ocEdit(id, oc, add) {
+  try { await rpc("app_order_oc", {p_id: id, p_oc: oc, p_add: add}); toast(add ? "Potvrzenka " + oc + " přidána k zakázce." : "Potvrzenka " + oc + " odebrána ze zakázky."); refresh(); } catch (e) { toast("Nepovedlo se: " + e.message); }
 }
 // reklamace i dodatečně z karty zakázky (AA 17.12.2026) – nepočítá se do obratu
 async function setRekl(id, on) {
@@ -1051,6 +1057,8 @@ document.addEventListener("click", async e => {
   const zr = e.target.closest("[data-zfreq]"); if (zr) { e.stopPropagation(); showZfReq(zr.dataset.zfreq); return; }
   const dn = e.target.closest("[data-done]"); if (dn) { setDone(dn.dataset.done, dn.dataset.on === "1"); return; }
   const rk = e.target.closest("[data-rekl]"); if (rk) { setRekl(rk.dataset.rekl, rk.dataset.on === "1"); return; }
+  const od = e.target.closest("[data-ocdel]"); if (od) { if (od.dataset.ok !== "1") { od.dataset.ok = "1"; od.textContent = "Odebrat?"; return; } ocEdit(od.dataset.ocdel, od.dataset.oc, false); return; }
+  const oa = e.target.closest("[data-ocadd]"); if (oa) { const v = (($("#oc-add-in") || {}).value || "").trim(); if (!v) { toast("Napište číslo potvrzenky."); return; } ocEdit(oa.dataset.ocadd, v, true); return; }
   const mo = e.target.closest("[data-mode]"); if (mo) { setMode(mo.dataset.mode, mo.dataset.m); return; }
   const pu = e.target.closest("[data-pickup]"); if (pu) { setPickup(pu.dataset.pickup, pu.dataset.on === "1"); return; }
   const f = e.target.closest("[data-zf]"); if (f) { S.zf = f.dataset.zf; render(); return; }
