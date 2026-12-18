@@ -836,7 +836,7 @@ async function editOrder(id) {
     + '<hr style="grid-column:1/-1;width:100%;border:0;border-top:1px solid var(--ink);margin:4px 0">'
     + numRow("viceprace", "Vícepráce JJ <span class=\"sub\">(náklad)</span>") + numRow("vp_inc", "Vícepráce účtované <span class=\"sub\">(příjem)</span>") + "</div>"
     + fld("Poznámka (dodavatel, faktura, datum)", inp("c-note", ""), true)
-    + '<div class="acts"><button type="button" class="btn" id="x">Zavřít</button><button type="button" class="btn" id="proto">Předávací protokol (PDF)</button><button type="button" class="btn dark" id="cadd">Uložit</button></div>';
+    + '<div class="acts"><button type="button" class="btn" id="x">Zavřít</button><button type="button" class="btn" id="proto">Předávací protokol (PDF)</button><button type="button" class="btn" id="inc-new">+ Přidat příjem navíc</button><button type="button" class="btn dark" id="cadd">Uložit</button></div>';
   $("#x").onclick = () => $("#dlg").close();
   $("#proto").onclick = () => protocolForm(o);
   /* úprava přidaného nákladu (AA 17.12.2026) */
@@ -884,7 +884,7 @@ function incSection(incs) {
   const tot = incs.reduce((a, c) => a + (+c.amount_czk || 0), 0);
   return '<div class="full" style="margin-top:6px"><b>Vícepráce účtované klientovi (příjem navíc)</b>' + (incs.length ? " – celkem " + esc(kc(Math.round(tot))) : "") + ' <span class="sub">(např. doprava navíc kvůli jinému termínu)</span><div class="list" id="inc-list" style="margin-top:6px">'
     + (incs.length ? incs.map(c => '<div class="row" style="grid-template-columns:minmax(0,1fr) 8em 11em;cursor:default"><div><div class="nm" style="font-weight:500">' + esc(Object.fromEntries(INC_CATS)[c.category] || c.category) + '</div><div class="sub">' + esc(c.note || "") + '</div></div><div class="num">' + esc(kc(c.amount_czk)) + '</div><div>' + (c.status === "domluveno" ? '<span class="chip" style="background:#fff3c4">vyfakturovat</span>' : '<span class="sub">vyfakturováno</span>') + ' <button type="button" class="btn" style="min-height:30px;padding:2px 10px;font-size:13px;width:auto" data-iedit="' + esc(c.id) + '">Upravit</button></div></div>').join("") : "")
-    + '</div><button type="button" class="btn" id="inc-new" style="margin-top:6px;width:auto">+ Přidat příjem navíc</button></div>';
+    + '</div></div>';
 }
 function incWire(id, incs) {
   const form = (row, c) => {
@@ -907,7 +907,7 @@ function incWire(id, incs) {
     };
     $("#ie-amt").focus();
   };
-  $("#inc-new").onclick = () => { const r = document.createElement("div"); r.className = "row"; $("#inc-list").appendChild(r); $("#inc-new").hidden = true; form(r); };
+  $("#inc-new").onclick = () => { const r = document.createElement("div"); r.className = "row"; $("#inc-list").appendChild(r); $("#inc-new").hidden = true; form(r); r.scrollIntoView({block: "center"}); };
   $("#ed").querySelectorAll("[data-iedit]").forEach(b => b.onclick = () => form(b.closest(".row"), incs.find(x => x.id === b.dataset.iedit)));
 }
 function protocolForm(o) {
