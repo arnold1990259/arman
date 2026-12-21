@@ -459,7 +459,9 @@ function viewKarta(id) {
       + (s.source === "zbytek" && !s.delivered ? '<div class="a"><button class="btn sm" data-zbok="' + esc(s.id) + '">Dorazilo</button></div>' : "") + "</div>").join("") || '<div class="empty">Bez dodávek.</div>')
     + '<div style="margin-top:8px"><button class="btn sm" data-zbadd="' + esc(o.id) + '">Část nenaložena (zbytek)</button></div>'
       + (sup.length && sup.every(s => s.delivered) ? '<div class="more" style="color:var(--ok);font-weight:600">✓ vše na skladě</div>' : "") + "</div>"
-    + '<div class="card"><h2>Soubory <span class="cnt">' + fl.length + '</span></h2><div class="files">' + (fl.map(f => fileLink("zakazky", f, (f.kind === "objednavka" ? "objednávka: " : f.kind === "montaz" ? "montážní podklady: " : "") + f.name)).join("<br>") || '<span class="empty">Žádné.</span>') + "</div></div>"
+    + '<div class="card"><h2>Soubory <span class="cnt">' + fl.length + '</span></h2><div class="files">' + (fl.map(f => fileLink("zakazky", f, (f.kind === "objednavka" ? "objednávka: " : f.kind === "montaz" ? "montážní podklady: " : "") + f.name)).join("<br>") || '<span class="empty">Žádné.</span>') + "</div>"
+      // ruční nahrání objednávky / podkladů (AA 21.12.2026)
+      + '<div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px"><button class="btn dark sm" data-fup="' + esc(o.id) + '" data-kind="objednavka">Nahrát objednávku (PDF)</button><button class="btn sm" data-fup="' + esc(o.id) + '" data-kind="montaz">Nahrát montážní podklady</button></div></div>'
     + (typeof zavKarta === "function" ? zavKarta(o) : "") + "</div>";
 }
 
@@ -580,6 +582,24 @@ function showZfReq(id) {
 async function setDone(id, on) {
   const o = ORD(id);
   try { await rpc("app_set_order_done", {p_id: id, p_done: on}); toast(on ? "Zakázka " + o.number + " je v hotových." : "Zakázka " + o.number + " je zpět mezi běžícími."); refresh(); } catch (e) { toast("Nepovedlo se: " + e.message); }
+}
+function uploadOrderFile(orderId, kind) {
+  const f0 = document.createElement("input"); f0.type = "file"; f0.accept = "application/pdf"; f0.multiple = true;
+  f0.onchange = async () => {
+    let n = 0;
+    for (const f of f0.files) {
+      if (f.type !== "application/pdf") { toast(f.name + ": jen PDF."); continue; }
+      const safe = f.name.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^\w.-]+/g, "_");
+      const path = orderId + "/" + Date.now() + "-" + safe;
+      try {
+        const {error} = await sb.storage.from("zakazky").upload(path, f, {contentType: "application/pdf"}); if (error) throw error;
+        const {error: e2} = await sb.from("order_files").insert({client_order_id: orderId, kind, filename: f.name, storage_path: path}); if (e2) throw e2;
+        n++;
+      } catch (e) { toast("Nahrání se nepovedlo: " + (e.message || e)); }
+    }
+    if (n) { toast((kind === "objednavka" ? "Objednávka nahrána" : "Podklady nahrány") + " (" + n + ")."); refresh(); }
+  };
+  f0.click();
 }
 async function ocEdit(id, oc, add) {
   try { await rpc("app_order_oc", {p_id: id, p_oc: oc, p_add: add}); toast(add ? "Potvrzenka " + oc + " přidána k zakázce." : "Potvrzenka " + oc + " odebrána ze zakázky."); refresh(); } catch (e) { toast("Nepovedlo se: " + e.message); }
@@ -1084,6 +1104,7 @@ document.addEventListener("click", async e => {
   const ppl = e.target.closest("[data-pplan]"); if (ppl) { setPayPlan(ppl.dataset.pplan); return; }
   const zr = e.target.closest("[data-zfreq]"); if (zr) { e.stopPropagation(); showZfReq(zr.dataset.zfreq); return; }
   const dn = e.target.closest("[data-done]"); if (dn) { setDone(dn.dataset.done, dn.dataset.on === "1"); return; }
+  const fu = e.target.closest("[data-fup]"); if (fu) { uploadOrderFile(fu.dataset.fup, fu.dataset.kind); return; }
   const dy = e.target.closest("[data-dbiy]"); if (dy) { S.dbiYear = dy.dataset.dbiy; render(); return; }
   const rk = e.target.closest("[data-rekl]"); if (rk) { setRekl(rk.dataset.rekl, rk.dataset.on === "1"); return; }
   const od = e.target.closest("[data-ocdel]"); if (od) { if (od.dataset.ok !== "1") { od.dataset.ok = "1"; od.textContent = "Odebrat?"; return; } ocEdit(od.dataset.ocdel, od.dataset.oc, false); return; }
