@@ -618,14 +618,19 @@ function buildMail() {
   const subject = "Platba Itálie - nakládka" + (day ? " " + day : "");
   const intro = day ? "posílám seznam objednávek nakládky plánované na " + day + ":" : "posílám seznam objednávek k zaplacení do Itálie:";
   const kc = "orientačně " + Math.round(sum * rate).toLocaleString("cs-CZ") + " Kč při kurzu " + (fx ? "ČNB " + String(rate).replace(".", ",") + " Kč/EUR k " + cz(fx.day) : "25 Kč/EUR");
-  // čistý text (pro poštu bez formátování) – řádek potvrzenky musí zůstat celý, čte ho automat (lago_platby.py)
+  // řádky: číslo zakázky · klient · potvrzenka · částka, seřazeno podle zakázky (AA 22.12.2026). Potvrzenka a částka musí zůstat
+  // na jednom řádku za sebou – čte je automat (lago_platby.py: „2026-SO-0xxxxx … 1.234,56 EUR“).
+  open.sort((a, b) => (a.number || "~") < (b.number || "~") ? -1 : (a.number || "~") > (b.number || "~") ? 1 : (+a.oc || 0) - (+b.oc || 0));
+  const cl = r => String(r.client || r.reference || "").replace(/\s+/g, " ").trim();
   const body = "Dobrý den, Martino,\n\n" + intro + "\n\n"
-    + open.map(r => r.name + " · " + (r.reference || "") + " · " + eurCz(r.eur) + " EUR").join("\n")
+    + open.map(r => (r.number || "bez zakázky") + " · " + cl(r) + " · " + r.name + " · " + eurCz(r.eur) + " EUR").join("\n")
     + "\n\nCelkem: " + eurCz(sum) + " EUR\n(" + kc + ")\n\nDěkuji Vám a s pozdravem";
-  // formátovaná verze (AA 2.12.2026): číslo potvrzenky tučně, cena podtržená, mezera před Celkem; Helvetica 12
-  const F = "font-family:Helvetica,Arial,sans-serif;font-size:12pt;color:#000";
+  // formátovaná verze: tabulka zakázka | klient | potvrzenka | částka; Helvetica 12
+  const F = "font-family:Helvetica,Arial,sans-serif;font-size:12pt;color:#000", TD = "padding:2px 18px 2px 0;";
   const html = '<div style="' + F + '">Dobrý den, Martino,<br><br>' + esc(intro) + "<br><br>"
-    + '<table style="border-collapse:collapse;' + F + '">' + open.map(r => '<tr><td style="padding:2px 18px 2px 0"><b>' + esc(r.name) + '</b></td><td style="padding:2px 18px 2px 0;color:#555">' + esc(r.reference || "") + '</td><td style="padding:2px 0;text-align:right;white-space:nowrap"><u>' + esc(eurCz(r.eur)) + "&nbsp;EUR</u></td></tr>").join("") + "</table>"
+    + '<table style="border-collapse:collapse;' + F + '">'
+    + '<tr><td style="' + TD + 'color:#555"><u>Zakázka</u></td><td style="' + TD + 'color:#555"><u>Klient</u></td><td style="' + TD + 'color:#555"><u>Potvrzenka</u></td><td style="padding:2px 0;text-align:right;color:#555"><u>Částka</u></td></tr>'
+    + open.map((r, i) => '<tr><td style="' + TD + '"><b>' + esc(r.number && (i === 0 || open[i - 1].number !== r.number) ? r.number : r.number ? "" : "–") + '</b></td><td style="' + TD + '">' + esc(i > 0 && r.number && open[i - 1].number === r.number ? "" : cl(r)) + '</td><td style="' + TD + 'white-space:nowrap">' + esc(r.name) + '</td><td style="padding:2px 0;text-align:right;white-space:nowrap">' + esc(eurCz(r.eur)) + "&nbsp;EUR</td></tr>").join("") + "</table>"
     + "<br><b><u>Celkem: " + esc(eurCz(sum)) + "&nbsp;EUR</u></b><br>(" + esc(kc) + ")<br><br>Děkuji Vám a s pozdravem</div>";
   return {to: "martina@arnold.cz", subject, body, html, n: open.length, unk: open.filter(r => r.eur_src === "potvrzenka" || r.eur == null).map(r => r.oc)};
 }
@@ -650,15 +655,16 @@ function showMail(mm) {
     + (m.unk && m.unk.length ? '<p class="tag warn" style="margin:10px 0;display:inline-block">Ověřte částku u OC ' + esc(m.unk.join(", ")) + " – v portálu LAGO chybí, vzato z potvrzenky.</p>" : "")
     + '<div id="mail-body" contenteditable="true" style="margin-top:10px;border:1px solid #d6d6d2;border-radius:10px;padding:14px 16px;min-height:260px;max-height:52vh;overflow:auto;background:#fff">' + m.html + "</div>"
     + '<div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap"><button class="btn dark" id="mail-open">Otevřít v poště a vložit text</button><button class="btn" id="mail-copy">Jen zkopírovat text</button></div>'
-    + '<p class="more">' + (m.hint || "Po kliknutí se otevře nový e-mail Martině s předmětem a naformátovaný text je ve schránce – v e-mailu stiskněte <b>⌘V</b> (Windows: Ctrl+V). ARMAN nic neodesílá sám. Jakmile e-mail dorazí Martině, automat potvrzenky do hodiny označí jako zaplacené.") + "</p></div>";
+    + '<p class="more">' + (m.hint || "Po kliknutí se otevře nový e-mail Martině s předmětem a celým textem. Naformátovaná tabulka je navíc ve schránce – kdo ji chce místo prostého textu, označí text v e-mailu a stiskne <b>⌘V</b>. ARMAN nic neodesílá sám. Jakmile e-mail dorazí Martině, automat potvrzenky do hodiny označí jako zaplacené.") + "</p></div>";
   $("#dlg-x").onclick = () => $("#dlg").close();
+  const html0 = $("#mail-body").innerHTML;   // když text v okně nikdo neupravil, jde do e-mailu čistá řádková verze
   // formátovaný text do schránky (HTML + čistý text), pak nový e-mail s adresou a předmětem
   const copyRich = async () => { const el = $("#mail-body"), html = el.innerHTML, txt = el.innerText;
     try { await navigator.clipboard.write([new ClipboardItem({"text/html": new Blob([html], {type: "text/html"}), "text/plain": new Blob([txt], {type: "text/plain"})})]); return true; }
     catch (e) { try { const r = document.createRange(); r.selectNodeContents(el); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); const ok = document.execCommand("copy"); sel.removeAllRanges(); return ok; } catch (x) { return false; } } };
   $("#mail-open").onclick = async () => { const ok = await copyRich();
-    location.href = "mailto:" + m.to + "?subject=" + encodeURIComponent(m.subject) + (m.cc ? "&cc=" + encodeURIComponent(m.cc) : "") + (ok ? "" : "&body=" + encodeURIComponent($("#mail-body").innerText.replace(/\n/g, "\r\n")));
-    toast(ok ? "Text je ve schránce – v novém e-mailu stiskněte ⌘V (Ctrl+V)." : "Formátování se nepodařilo zkopírovat – e-mail se otevřel s čistým textem."); };
+    location.href = "mailto:" + m.to + "?subject=" + encodeURIComponent(m.subject) + (m.cc ? "&cc=" + encodeURIComponent(m.cc) : "") + "&body=" + encodeURIComponent((m.body && $("#mail-body").innerHTML === html0 ? m.body : $("#mail-body").innerText).replace(/\r?\n/g, "\r\n"));
+    toast(ok ? "E-mail se otevřel s celým textem. Formátovaná tabulka je navíc ve schránce (⌘V)." : "E-mail se otevřel s celým textem."); };
   $("#mail-copy").onclick = async () => toast((await copyRich()) ? "Text zkopírován i s formátováním." : "Kopírování se nepovedlo – označte text ručně.");
   $("#dlg").showModal();
 }
