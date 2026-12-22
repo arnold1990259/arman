@@ -392,9 +392,9 @@ function viewZak() {
   if (V && !S.d.profit && !profitLoading && (S.zakPf || 0) < 3) { profitLoading = true; S.zakPf = (S.zakPf || 0) + 1; rpc("app_profit").then(pr => { S.d.profit = Array.isArray(pr) ? pr : null; }).catch(() => { S.d.profit = null; }).finally(() => { profitLoading = false; setTimeout(render, S.d.profit ? 0 : 1500); }); }
   const PZ = {}; (S.d.profit || []).forEach(z => { PZ[z.id] = z; });
   const nm2 = v => v == null || v === "" ? null : +v;
-  const EH = ['Prodej LAGO po slevě a skontu (Kč bez DPH)', 'Nákup (€ bez DPH)', 'Zisk (Kč)', 'Ziskovost', 'Odměna VGJ / HM', 'Provize'].map(t => '<th class="num" style="white-space:normal;min-width:6em">' + t + "</th>").join("");
-  // horní řádek = součet za měsíc (AA 22.12.2026): vybraný měsíc, jinak aktuální měsíc (podle data objednávky)
-  const sumRow = () => { const mon = S.zm || iso(today()).slice(0, 7), zz = ls.filter(o => (o.order_date || "").slice(0, 7) === mon).map(o => PZ[o.id]).filter(Boolean);
+  const EH = [["PC6", "Prodej nábytku LAGO po slevě a skontu, Kč bez DPH"], ["NC", "Nákup od LAGO, € bez DPH"], ["Z", "Zisk, Kč"], ["Z%", "Ziskovost"], ["Odměna", "Odměna VGJ / HM"], ["P", "Provize"]].map(([t, h]) => '<th class="num" title="' + h + '">' + t + "</th>").join("");
+  // horní řádek = součet za měsíc (AA 22.12.2026): vybraný měsíc, jinak aktuální měsíc
+  const sumRow = () => { const mon = S.zm || iso(today()).slice(0, 7), zz = ls.map(o => PZ[o.id]).filter(z => z && String(z.date || "").slice(0, 7) === mon);   // měsíc jako ve Výsledcích (první žádost o fakturu)
     const sm = f => zz.reduce((a, z) => a + (+z[f] || 0), 0), wp = zz.filter(z => nm2(z.zisk) != null && +z.trzba_po);
     const pct = wp.length ? Math.round(1000 * wp.reduce((a, z) => a + +z.zisk, 0) / wp.reduce((a, z) => a + +z.trzba_po, 0)) / 10 : null;
     const c = v => '<td class="num" style="white-space:nowrap"><b>' + v + "</b></td>";
