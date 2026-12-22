@@ -666,25 +666,24 @@ function buildMail() {
   const subject = "Platba Itálie - nakládka" + (day ? " " + day : "");
   const intro = day ? "posílám seznam objednávek nakládky plánované na " + day + ":" : "posílám seznam objednávek k zaplacení do Itálie:";
   const kc = "orientačně " + Math.round(sum * rate).toLocaleString("cs-CZ") + " Kč při kurzu " + (fx ? "ČNB " + String(rate).replace(".", ",") + " Kč/EUR k " + cz(fx.day) : "25 Kč/EUR");
-  // řádky: číslo zakázky · klient · potvrzenka · částka, seřazeno podle zakázky (AA 22.12.2026). Potvrzenka a částka musí zůstat
-  // na jednom řádku za sebou – čte je automat (lago_platby.py: „2026-SO-0xxxxx … 1.234,56 EUR“).
-  open.sort((a, b) => (a.number || "~") < (b.number || "~") ? -1 : (a.number || "~") > (b.number || "~") ? 1 : (+a.oc || 0) - (+b.oc || 0));
+  // Řádky (AA 22.12.2026): první sloupec = pětimístné číslo potvrzenky bez roku a „SO“, pak zakázka, částka, klient; řazeno podle čísla
+  // potvrzenky. Sloupce s pevnou šířkou jsou napřed, klient poslední – jen tak jsou v proporcionálním písmu částky pod sebou
+  // (číslicová mezera U+2007, mezera šířky tečky U+2008). Automat (lago_platby.ARMAN_RX) čte: potvrzenka, zakázka, částka EUR.
+  open.sort((a, b) => (+a.oc || 0) - (+b.oc || 0));
   const cl = r => String(r.client || r.reference || "").replace(/\s+/g, " ").trim();
-  // Čistý text, který se vloží rovnou do e-mailu: sloupce s pevnou šířkou napřed (zakázka, potvrzenka, částka), klient poslední –
-  // jen tak jsou v proporcionálním písmu částky pod sebou. Zarovnání číslicovou mezerou (U+2007) a mezerou šířky tečky (U+2008).
   const FS = "\u2007", PS = "\u2008", GAP = FS + FS + FS;
-  const ocN = r => String(r.name || "").replace(/-0+(?=\d)/g, "-"), ocW = Math.max(0, ...open.map(r => ocN(r).length));
+  const ocN = r => String(r.oc || "").replace(/^0+/, ""), ocW = Math.max(5, ...open.map(r => ocN(r).length));
   const amts = open.map(r => eurCz(r.eur)), pat = amts.reduce((a, b) => b.length > a.length ? b : a, "");
   const padAmt = a => [...pat.slice(0, pat.length - a.length)].map(ch => /\d/.test(ch) ? FS : PS).join("") + a;
   const body = "Dobrý den, Martino,\n\n" + intro + "\n\n"
-    + open.map((r, i) => (r.number || "–" + FS.repeat(4)) + GAP + ocN(r) + FS.repeat(ocW - ocN(r).length) + GAP + padAmt(amts[i]) + " EUR" + GAP + cl(r)).join("\n")
+    + open.map((r, i) => FS.repeat(ocW - ocN(r).length) + ocN(r) + GAP + (r.number || "–" + FS.repeat(4)) + GAP + padAmt(amts[i]) + " EUR" + GAP + cl(r)).join("\n")
     + "\n\nCelkem: " + eurCz(sum) + " EUR\n(" + kc + ")\n\nDěkuji Vám a s pozdravem";
-  // formátovaná verze: tabulka zakázka | klient | potvrzenka | částka; Helvetica 12
+  // formátovaná verze do schránky: tabulka ve stejném pořadí sloupců; Helvetica 12
   const F = "font-family:Helvetica,Arial,sans-serif;font-size:12pt;color:#000", TD = "padding:2px 18px 2px 0;";
   const html = '<div style="' + F + '">Dobrý den, Martino,<br><br>' + esc(intro) + "<br><br>"
     + '<table style="border-collapse:collapse;' + F + '">'
-    + '<tr><td style="' + TD + 'color:#555"><u>Zakázka</u></td><td style="' + TD + 'color:#555"><u>Klient</u></td><td style="' + TD + 'color:#555"><u>Potvrzenka</u></td><td style="padding:2px 0;text-align:right;color:#555"><u>Částka</u></td></tr>'
-    + open.map((r, i) => '<tr><td style="' + TD + '"><b>' + esc(r.number && (i === 0 || open[i - 1].number !== r.number) ? r.number : r.number ? "" : "–") + '</b></td><td style="' + TD + '">' + esc(i > 0 && r.number && open[i - 1].number === r.number ? "" : cl(r)) + '</td><td style="' + TD + 'white-space:nowrap">' + esc(r.name) + '</td><td style="padding:2px 0;text-align:right;white-space:nowrap">' + esc(eurCz(r.eur)) + "&nbsp;EUR</td></tr>").join("") + "</table>"
+    + '<tr><td style="' + TD + 'color:#555"><u>Potvrzenka</u></td><td style="' + TD + 'color:#555"><u>Zakázka</u></td><td style="' + TD + 'text-align:right;color:#555"><u>Částka</u></td><td style="padding:2px 0;color:#555"><u>Klient</u></td></tr>'
+    + open.map(r => '<tr><td style="' + TD + '"><b>' + esc(ocN(r)) + '</b></td><td style="' + TD + '">' + esc(r.number || "–") + '</td><td style="' + TD + 'text-align:right;white-space:nowrap">' + esc(eurCz(r.eur)) + '&nbsp;EUR</td><td style="padding:2px 0">' + esc(cl(r)) + "</td></tr>").join("") + "</table>"
     + "<br><b><u>Celkem: " + esc(eurCz(sum)) + "&nbsp;EUR</u></b><br>(" + esc(kc) + ")<br><br>Děkuji Vám a s pozdravem</div>";
   return {to: "martina@arnold.cz", subject, body, html, n: open.length, unk: open.filter(r => r.eur_src === "potvrzenka" || r.eur == null).map(r => r.oc)};
 }
