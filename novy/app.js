@@ -397,7 +397,11 @@ function viewZak() {
         const isExpo = /^\s*(expo|1np expo|2np|3np)/i.test(o.client_label || "");
         const rowBg = ' style="background:' + (o.reklamace || o.highlight === "zluta" ? "#fff6c8" : o.vyprodej ? "#e6e6e2" : o.highlight === "oranzova" || o.status === "problém" ? "#fde4e4" : isExpo ? "#e3eefb" : "#e6f4e4") + '"';
         // tenká linka mezi měsíci (AA 22.12.2026) – měsíc podle data objednávky
-        const ms = i > 0 && (o.order_date || "").slice(0, 7) !== (shown[i - 1].order_date || "").slice(0, 7) ? " mstart" : "";
+        // řazeno podle čísla zakázky: linka, když začne starší měsíc (výjimky s jiným datem linku nedělají)
+        const om = (o.order_date || "").slice(0, 7);
+        if (i === 0) viewZak.minM = om;
+        const ms = i > 0 && om && viewZak.minM && om < viewZak.minM ? " mstart" : "";
+        if (om && (!viewZak.minM || om < viewZak.minM)) viewZak.minM = om;
         return '<tr class="click' + ms + '" data-go="kz:' + o.id + '"' + rowBg + '><td><b>' + esc(o.number) + "</b>" + (o.order_date ? '<div class="s" style="font-size:12px;color:#777;white-space:nowrap">' + esc(odLbl(o)) + "</div>" : "") + termLine(o) + "</td><td title=\"" + esc(o.client_label || "") + "\">" + esc(clientDisp(o)) + (o.arch ? '<div class="s" style="font-size:12px;color:#777">' + esc(o.arch) + "</div>" : "") + '</td><td style="font-size:13px;color:#444;max-width:260px">' + esc(o.spec || "") + "</td>"
           + '<td><div class="steps">' + keys.map((k, i) => '<span class="dot ' + ((by[k] || {}).st || "na") + '" title="' + esc(head[i] + ": " + ((by[k] || {}).v || "–")) + '"></span>').join("") + "</div></td>"
           + "<td>" + (nm ? esc(dayLbl(nm)) : '<span style="color:#aaa">–</span>') + "</td><td>" + (bad.length ? bad.map(s => '<span class="tag bad">' + esc(s.n) + "</span>").join("") : o.status === "hotovo" ? '<span class="tag ok">hotovo</span>' : '<span class="tag mut">běží</span>') + "</td></tr>"; }).join("")
