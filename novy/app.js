@@ -813,8 +813,8 @@ function prlStrip() {
 /* ---------- Odměny, provize a pohledávky – jen vedení (AA 22.12.2026) ---------- */
 function viewOdm() {
   if (!ved()) return '<div class="card empty">Jen pro vedení.</div>';
-  if (S.d.zav === undefined) { S.d.zav = null; rpc("app_zavazky").then(r => { S.d.zav = r || {err: "prázdná odpověď"}; }).catch(e => { S.d.zav = {err: e.message || String(e)}; }).finally(render); }
-  const Z = S.d.zav; if (!Z) return '<div class="card">Načítám…</div>';
+  if (S.d.odmz === undefined) { S.d.odmz = null; rpc("app_zavazky").then(r => { S.d.odmz = r || {err: "prázdná odpověď"}; }).catch(e => { S.d.odmz = {err: e.message || String(e)}; }).finally(render); }
+  const Z = S.d.odmz; if (!Z) return '<div class="card">Načítám…</div>';
   if (Z.err) return '<div class="card">Nepodařilo se načíst: ' + esc(Z.err) + "</div>";
   const B = Z.baseline || {}, bk = r => r.kind === "odmena" ? r.kdo : "provize";
   const settled = r => !!r.paid_on || (B[bk(r)] && r.number <= B[bk(r)]);
@@ -1229,8 +1229,8 @@ document.addEventListener("click", async e => {
     const first = MENU.find(m => secOf(m) === S.sec && (!m[3] || ved())); S.view = first ? first[0] : "den"; location.hash = S.view; render(); scrollTo(0, 0); return; }
   const pyr = e.target.closest("[data-prly]"); if (pyr) { S.prlY = +pyr.dataset.prly; S.prlM = 0; render(); return; }
   const of = e.target.closest("[data-odmf]"); if (of) { S.odmF = of.dataset.odmf; render(); return; }
-  const po = e.target.closest("[data-pout]"); if (po) { po.disabled = true; rpc("app_set_payout", {p_order: po.dataset.pout, p_kind: po.dataset.k, p_on: po.dataset.on === "1"}).then(() => { S.d.zav = undefined; render(); }).catch(x => { toast("Nepovedlo se: " + x.message); po.disabled = false; }); return; }
-  const bl = e.target.closest("[data-bl]"); if (bl) { rpc("app_set_payout_baseline", {p_kdo: bl.dataset.bl, p_upto: $("#bl-" + bl.dataset.bl).value || ""}).then(() => { toast("Uloženo."); S.d.zav = undefined; render(); }).catch(x => toast("Nepovedlo se: " + x.message)); return; }
+  const po = e.target.closest("[data-pout]"); if (po) { po.disabled = true; rpc("app_set_payout", {p_order: po.dataset.pout, p_kind: po.dataset.k, p_on: po.dataset.on === "1"}).then(() => { S.d.odmz = undefined; render(); }).catch(x => { toast("Nepovedlo se: " + x.message); po.disabled = false; }); return; }
+  const bl = e.target.closest("[data-bl]"); if (bl) { rpc("app_set_payout_baseline", {p_kdo: bl.dataset.bl, p_upto: $("#bl-" + bl.dataset.bl).value || ""}).then(() => { toast("Uloženo."); S.d.odmz = undefined; render(); }).catch(x => toast("Nepovedlo se: " + x.message)); return; }
   const pmo = e.target.closest("[data-prlm]"); if (pmo) { S.prlM = +pmo.dataset.prlm; render(); return; }
   const ry = e.target.closest("[data-reay]"); if (ry) { S.reaY = +ry.dataset.reay; render(); return; }
   const rf = e.target.closest("[data-reaf]"); if (rf) { S.reaF = rf.dataset.reaf; render(); return; }
