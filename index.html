@@ -801,6 +801,9 @@ async function editOrder(id) {
   const o = state.orders.find(x => x.id === id); if (!o) return;
   let costs = [];
   try { costs = await rpc("app_order_costs", {p_order: id}) || []; } catch (e) { msg("Náklady se nenačetly: " + (e.message || e)); }
+  /* „Dodání dokončeno“ (AA 22.12.2026): teprve pak se bilance dodání ukáže v Zakázkách */
+  let ddOn = null; try { ddOn = ((await sb.from("client_orders").select("dodani_done_on").eq("id", id).maybeSingle()).data || {}).dodani_done_on || null; } catch (e) {}
+  const ddCan = state.me && ["vedeni", "provoz"].includes(state.me.role);
   const sum = costs.filter(c => c.status === "potvrzeno").reduce((a, c) => a + (+c.amount_czk || 0), 0);
   let incs = [];
   try { incs = await rpc("app_order_income", {p_order: id}) || []; } catch (e) { msg("Příjmy navíc se nenačetly: " + (e.message || e)); }
@@ -836,7 +839,12 @@ async function editOrder(id) {
     + '<hr style="grid-column:1/-1;width:100%;border:0;border-top:1px solid var(--ink);margin:4px 0">'
     + numRow("viceprace", "Vícepráce JJ <span class=\"sub\">(náklad)</span>") + numRow("vp_inc", "Vícepráce účtované <span class=\"sub\">(příjem)</span>") + "</div>"
     + fld("Poznámka (dodavatel, faktura, datum)", inp("c-note", ""), true)
-    + '<div class="acts"><button type="button" class="btn" id="x">Zavřít</button><button type="button" class="btn" id="proto">Předávací protokol (PDF)</button><button type="button" class="btn" id="inc-new">+ Přidat příjem navíc</button><button type="button" class="btn dark" id="cadd">Uložit</button></div>';
+    + '<div class="acts"><button type="button" class="btn" id="x">Zavřít</button><button type="button" class="btn" id="proto">Předávací protokol (PDF)</button><button type="button" class="btn" id="inc-new">+ Přidat příjem navíc</button><button type="button" class="btn dark" id="cadd">Uložit</button></div>'
+    + (ddCan || ddOn ? '<div class="full" style="margin-top:14px;padding-top:12px;border-top:1px solid var(--line, #ddd);display:flex;gap:10px;align-items:center;flex-wrap:wrap">'
+        + (ddOn ? '<b style="color:var(--acc)">✓ Dodání dokončeno ' + esc(new Date(ddOn + "T12:00:00").toLocaleDateString("cs-CZ")) + '</b><span class="sub">bilance je vidět v Zakázkách</span>' + (ddCan ? '<button type="button" class="btn" id="ddone" data-on="0">Vrátit mezi nedokončené</button>' : "")
+                : '<button type="button" class="btn dark" id="ddone" data-on="1">✓ Dodání dokončeno</button><span class="sub">náklady i příjmy na dodání jsou kompletní – bilance se pak ukáže v Zakázkách (zeleně / červeně)</span>') + "</div>" : "");
+  if ($("#ddone")) $("#ddone").onclick = async ev => { const b = ev.currentTarget; b.disabled = true;
+    try { await rpc("app_set_dodani_done", {p_order: id, p_on: b.dataset.on === "1"}); editOrder(id); } catch (e) { b.disabled = false; msg("Nepovedlo se: " + (e.message || e)); } };
   $("#x").onclick = () => $("#dlg").close();
   $("#proto").onclick = () => protocolForm(o);
   /* úprava přidaného nákladu (AA 17.12.2026) */
