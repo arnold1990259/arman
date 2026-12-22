@@ -1196,7 +1196,7 @@ function setPassword() {
       sel.value = who.preview || "";
       sel.onchange = async () => { await sb.rpc("app_set_preview", {p_role: sel.value || null}); location.reload(); };
       $(".tools").appendChild(sel);
-      if (who.preview) {
+      if (who.preview && !new URLSearchParams(location.search).get("embed")) {   // v novém ARMANu má pruh s návratem horní lišta
         const b = document.createElement("div"); b.className = "err";
         b.innerHTML = "Náhled: vidíte ARMAN jako <b>" + (who.preview === "provoz" ? "provoz" : "architekt") + "</b>. Data i oprávnění jsou stejná jako u této role. ";
         const back = document.createElement("button"); back.className = "btn"; back.textContent = "Zpět na vedení";

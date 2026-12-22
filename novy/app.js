@@ -29,7 +29,7 @@ async function checkNewVersion() {
 }
 checkNewVersion();
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") checkNewVersion(); });
-const BUILD = 77;   // zvýšit při změně původního ARMANu (obejde mezipaměť prohlížeče)
+const BUILD = 78;   // zvýšit při změně původního ARMANu (obejde mezipaměť prohlížeče)
 const S = {view: "den", q: "", zf: "bezi", d: {}, me: null};
 const ved = () => S.me && S.me.role === "vedeni";
 
@@ -393,15 +393,15 @@ function viewZak() {
   const PZ = {}; (S.d.profit || []).forEach(z => { PZ[z.id] = z; });
   const nm2 = v => v == null || v === "" ? null : +v;
   const EH = [["PC6", "Prodej nábytku LAGO po slevě a skontu, Kč bez DPH"], ["NC", "Nákup od LAGO, € bez DPH"], ["Z", "Zisk, Kč"], ["Z%", "Ziskovost"], ["Odměna", "Odměna VGJ / HM"], ["P", "Provize"]].map(([t, h]) => '<th class="num" title="' + h + '">' + t + "</th>").join("");
-  // horní řádek = součet za měsíc (AA 22.12.2026): vybraný měsíc, jinak aktuální měsíc
-  // součty pro každý měsíc od 10/2026 (AA 22.12.2026), nejnovější nahoře; při vybraném měsíci jen ten
-  const sumRows = () => { const ms = []; for (let m = iso(today()).slice(0, 7); m >= "2026-10"; m = iso(new Date(+m.slice(0, 4), +m.slice(5, 7) - 2, 1)).slice(0, 7)) ms.push(m);
-    return (S.zm ? [S.zm] : ms).map(sumRow).join(""); };
+  // součet měsíce (od 10/2026) stojí nad první zakázkou daného měsíce (AA 22.12.2026); při hledání se neukazuje
+  const prevM = m => iso(new Date(+m.slice(0, 4), +m.slice(5, 7) - 2, 1)).slice(0, 7);
+  const sumsTo = (from, to) => { if (!V || S.q.trim() || !to) return ""; let out = "";   // i měsíce, ze kterých filtr žádnou zakázku neukazuje
+    for (let m = from; m >= to && m >= "2026-10"; m = prevM(m)) out += sumRow(m); return out; };
   const sumRow = mon => { const zz = (S.d.profit || []).filter(z => String(z.date || "").slice(0, 7) === mon);   // všechny zakázky měsíce, nezávisle na filtru   // měsíc jako ve Výsledcích (první žádost o fakturu)
     const sm = f => zz.reduce((a, z) => a + (+z[f] || 0), 0), wp = zz.filter(z => nm2(z.zisk) != null && +z.trzba_po);
     const pct = wp.length ? Math.round(1000 * wp.reduce((a, z) => a + +z.zisk, 0) / wp.reduce((a, z) => a + +z.trzba_po, 0)) / 10 : null;
     const c = v => '<td class="num" style="white-space:nowrap"><b>' + v + "</b></td>";
-    return '<tr style="background:#f1f1ee;border-bottom:1px solid #8a8a85"><td colspan="3"><b>Součet – ' + esc(monthLbl(mon)) + "</b> (" + zz.length + " zakázek s čísly)</td>"
+    return '<tr class="mstart" style="background:#f1f1ee;border-bottom:1px solid #8a8a85" title="Měsíc se počítá jako ve Výsledcích – podle první žádosti o fakturu"><td colspan="3"><b>Součet – ' + esc(monthLbl(mon)) + "</b> (" + zz.length + " zakázek s čísly)</td>"
       + c(kc(sm("trzba_po"))) + c(Math.round(sm("nakup_eur")).toLocaleString("cs-CZ") + " €") + c(kc(sm("zisk"))) + c(pct == null ? "–" : String(pct).replace(".", ",") + " %") + c(kc(sm("odmena"))) + c(kc(sm("provize"))) + "<td></td></tr>"; };
   const ecell = o => { const z = PZ[o.id], td = (v, t) => '<td class="num" style="white-space:nowrap"' + (t ? ' title="' + esc(t) + '"' : "") + ">" + (v == null ? '<span style="color:#aaa">–</span>' : v) + "</td>";
     if (!z) return td(null) + td(null) + td(null) + td(null) + td(null) + td(null);
@@ -413,7 +413,7 @@ function viewZak() {
   return '<div class="filters">' + F.map(([k, n]) => '<button class="chipf' + (S.zf === k ? " on" : "") + '" data-zf="' + k + '">' + n + "</button>").join("")
     + '<select id="zm" class="btn" aria-label="Měsíc"><option value="">všechny měsíce</option>' + months.map(m => '<option value="' + m + '"' + (S.zm === m ? " selected" : "") + ">" + esc(monthLbl(m)) + "</option>").join("") + "</select>"
     + '<span style="margin-left:auto"></span><button class="btn" data-go="v:new">Nová zakázka</button></div>' + msum
-    + '<div class="card" style="padding:0;overflow:auto"><table class="t"><thead><tr><th>Zakázka</th><th>Klient</th><th>Co</th>' + (V ? EH : "") + '<th title="' + head.join(" · ") + '">Průběh</th></tr></thead><tbody>' + (V ? sumRows() : "")
+    + '<div class="card" style="padding:0;overflow:auto"><table class="t"><thead><tr><th>Zakázka</th><th>Klient</th><th>Co</th>' + (V ? EH : "") + '<th title="' + head.join(" · ") + '">Průběh</th></tr></thead><tbody>'
     + (shown.map((o, i) => { const st = steps(o), by = Object.fromEntries(st.map(s => [s.k, s])), nm = ((S.d.mont || {})[o.id] || []).map(m => m.day).filter(x => x >= tod).sort()[0];
         const bad = st.filter(s => s.st === "bad");
         // barvy řádků (AA 22.12.2026): běžné lehce zelené, EXPO lehce modré, reklamace lehce žluté, výprodej lehce šedý, speciální případy lehce červené
@@ -422,10 +422,14 @@ function viewZak() {
         // tenká linka mezi měsíci (AA 22.12.2026) – měsíc podle data objednávky
         // řazeno podle čísla zakázky: linka, když začne starší měsíc (výjimky s jiným datem linku nedělají)
         const om = (o.order_date || "").slice(0, 7);
-        if (i === 0) viewZak.minM = om;
-        const ms = i > 0 && om && viewZak.minM && om < viewZak.minM ? " mstart" : "";
+        let sums = "";
+        if (i === 0) { viewZak.minM = om; sums = sumsTo(S.zm || (om > tod.slice(0, 7) ? om : tod.slice(0, 7)), om); }
+        else if (om && viewZak.minM && om < viewZak.minM) sums = sumsTo(prevM(viewZak.minM), om);
+        const ms = !sums && i > 0 && om && viewZak.minM && om < viewZak.minM ? " mstart" : "";
         if (om && (!viewZak.minM || om < viewZak.minM)) viewZak.minM = om;
-        return '<tr class="click' + ms + '" data-go="kz:' + o.id + '"' + rowBg + '><td><b>' + esc(o.number) + "</b>" + (o.order_date ? '<div class="s" style="font-size:12px;color:#777;white-space:nowrap">' + esc(odLbl(o)) + "</div>" : "") + termLine(o) + "</td><td style=\"max-width:150px;white-space:normal;overflow-wrap:anywhere\" title=\"" + esc(o.client_label || "") + "\">" + esc(clientDisp(o)) + (o.arch ? '<div class="s" style="font-size:12px;color:#777">' + esc(o.arch) + "</div>" : "") + '</td><td style="font-size:13px;color:#444;max-width:260px">' + esc(o.spec || "") + "</td>" + (V ? ecell(o) : "")
+        const zm0 = V && PZ[o.id] ? String(PZ[o.id].date || "").slice(0, 7) : "", jinde = zm0 && om && zm0 !== om && (zm0 >= "2026-10" || om >= "2026-10")
+          ? '<div class="s" style="font-size:11px;color:#777;white-space:nowrap" title="V součtu a ve Výsledcích je v měsíci první žádosti o fakturu">počítá se: ' + esc(monthLbl(zm0)) + "</div>" : "";
+        return sums + '<tr class="click' + ms + '" data-go="kz:' + o.id + '"' + rowBg + '><td><b>' + esc(o.number) + "</b>" + (o.order_date ? '<div class="s" style="font-size:12px;color:#777;white-space:nowrap">' + esc(odLbl(o)) + "</div>" : "") + jinde + termLine(o) + "</td><td style=\"max-width:150px;white-space:normal;overflow-wrap:anywhere\" title=\"" + esc(o.client_label || "") + "\">" + esc(clientDisp(o)) + (o.arch ? '<div class="s" style="font-size:12px;color:#777">' + esc(o.arch) + "</div>" : "") + '</td><td style="font-size:13px;color:#444;max-width:260px">' + esc(o.spec || "") + "</td>" + (V ? ecell(o) : "")
           + '<td><div class="steps">' + keys.map((k, i) => '<span class="dot ' + ((by[k] || {}).st || "na") + '" title="' + esc(head[i] + ": " + ((by[k] || {}).v || "–")) + '"></span>').join("") + "</div></td></tr>"; }).join("")
       || '<tr><td colspan="10" class="empty">Nic nenalezeno.</td></tr>')
     + "</tbody></table></div>" + (ls.length > shown.length ? '<p class="more">Zobrazeno ' + shown.length + " z " + ls.length + " – upřesněte hledání.</p>" : "")
@@ -1266,6 +1270,18 @@ async function mfaGate() {
   } catch (e) { console.warn("MFA:", e); return true; }
 }
 
+// „Zobrazit jako“ (AA 22.12.2026): databáze se pro účet vedení chová jako pro roli provoz (Tereza, architektky)
+async function viewAs() {
+  const who = await rpc("app_whoami").catch(() => null); if (!who || who.role !== "vedeni") return;
+  const sw = async r => { const {error} = await sb.rpc("app_set_preview", {p_role: r}); if (error) { toast("Nepovedlo se: " + error.message); sel.value = who.preview || ""; return; }
+    history.replaceState(null, "", location.pathname + location.search); location.reload(); };
+  const sel = $("#view"); sel.innerHTML = '<option value="">Pohled: vedení</option><option value="provoz">Pohled: Tereza</option>' + (who.preview === "architekt" ? '<option value="architekt">Pohled: architekt</option>' : "");
+  sel.value = who.preview || ""; sel.hidden = false; sel.onchange = () => sw(sel.value || null);
+  if (who.preview) { const b = document.createElement("div"); b.className = "card"; b.id = "as-bar"; b.style.cssText = "background:#fff6c8;margin-bottom:10px;display:flex;gap:10px;align-items:center;flex-wrap:wrap";
+    b.innerHTML = "<span>Vidíte ARMAN jako <b>" + (who.preview === "provoz" ? "Tereza" : "architekt") + "</b>. Změny, které uděláte, se uloží doopravdy.</span>";
+    const back = document.createElement("button"); back.className = "btn dark"; back.textContent = "Zpět na vedení"; back.onclick = () => sw(null); b.appendChild(back); $("#view-root").before(b); }
+}
+
 async function start() {
   const recovery = /type=recovery/.test(location.hash + location.search);
   const {data: {session}} = await sb.auth.getSession();
@@ -1284,6 +1300,7 @@ async function start() {
   if (!(await mfaGate())) return;
   $("#app").hidden = false; $("#view-root").innerHTML = '<div class="card">Načítám…</div>';
   try { await load(); } catch (e) { $("#view-root").innerHTML = '<div class="card">Data se nepodařilo načíst: ' + esc(e.message || e) + "</div>"; return; }
+  await viewAs();
   $("#me").textContent = (S.me && (S.me.name || S.me.email) || "") + " · " + ({vedeni: "vedení", provoz: "provoz", architekt: "architekt"}[S.me && S.me.role] || "");
   const h = location.hash.slice(1); if (h.startsWith("kz:")) { S.view = "kz"; S.kz = h.slice(3); } else if (h.startsWith("zv:")) { S.view = "zv"; S.zv = h.slice(3); } else if (TITLES[h]) S.view = h;
   render();
