@@ -418,10 +418,12 @@ function viewZak() {
   const sumsTo = (from, to) => { if (!V || S.q.trim() || !to) return ""; let out = "";   // i měsíce, ze kterých filtr žádnou zakázku neukazuje
     for (let m = from; m >= to && m >= "2026-10"; m = prevM(m)) out += sumRow(m); return out; };
   // dosavadní součet roku do daného měsíce včetně – stejná čísla jako Výsledky (AA 22.12.2026)
-  if (V && S.d.sov === undefined) { S.d.sov = null; rpc("app_sales_overview").then(r => { S.d.sov = r || {}; if (S.view === "zak") render(); }).catch(() => { S.d.sov = {}; }); }
+  if (V && S.d.sov === undefined) { S.d.sov = null; Promise.all([rpc("app_sales_overview"), safe(sb.from("lago_pc6_new").select("year,month,pc6_new_czk").then(r => r.data), [])]).then(([r, pn]) => { S.d.sov = r || {}; S.d.pcNew = Object.fromEntries((pn || []).map(x => [x.year + "-" + x.month, +x.pc6_new_czk])); if (S.view === "zak") render(); }).catch(() => { S.d.sov = {}; }); }
   const ytd = mon => { const y = +mon.slice(0, 4), m = +mon.slice(5, 7), rows = ((S.d.sov || {}).months || []).filter(r => +r.year === y && +r.month <= m); if (!rows.length) return "";
-    const t = k => rows.reduce((a, r) => a + (+r[k] || 0), 0);
-    return '<span title="Součet od ledna ' + y + " do " + esc(monthLbl(mon)) + ' včetně – jako ve Výsledcích">PC6 <b>' + kc(Math.round(t("pc6_czk"))) + "</b> · NC <b>" + Math.round(t("nc_eur")).toLocaleString("cs-CZ") + " €</b> · Z <b>" + kc(Math.round(t("z_sum_czk"))) + "</b> · Z% <b>" + (t("pc6_czk") ? String(Math.round(1000 * t("z_sum_czk") / t("pc6_czk")) / 10).replace(".", ",") + " %" : "–") + "</b></span>"; };
+    // PC6 a ziskovost jen z NOVÉHO nábytku – bez výprodeje a ostatních prodejů (AA 22.12.2026); měsíce z Numbers mají PC6 nového zvlášť
+    const t = k => rows.reduce((a, r) => a + (+r[k] || 0), 0), PN = S.d.pcNew || {};
+    const pc = rows.reduce((a, r) => a + (PN[r.year + "-" + r.month] != null ? PN[r.year + "-" + r.month] : (+r.pc6_czk || 0)), 0), zn = t("z_czk");
+    return '<span title="Od ledna ' + y + " do " + esc(monthLbl(mon)) + ' včetně. PC6 = jen nový nábytek (bez výprodeje). Z = celkový zisk vč. výprodeje a ostatního. Z% = zisk z nového nábytku ' + kc(Math.round(zn)) + ' / PC6.">PC6 <b>' + kc(Math.round(pc)) + "</b> · NC <b>" + Math.round(t("nc_eur")).toLocaleString("cs-CZ") + " €</b> · Z <b>" + kc(Math.round(t("z_sum_czk"))) + "</b> · Z% <b>" + (pc ? String(Math.round(1000 * zn / pc) / 10).replace(".", ",") + " %" : "–") + "</b></span>"; };
   const sumRow = mon => { const zz = (S.d.profit || []).filter(z => String(z.date || "").slice(0, 7) === mon);   // všechny zakázky měsíce, nezávisle na filtru; měsíc jako ve Výsledcích (první žádost o fakturu)
     const sum = (a, f) => a.reduce((x, z) => x + (+f(z) || 0), 0);
     const pc6 = sum(zz.filter(isN), z => z.trzba_po), pcv = pc6 + sum(zz.filter(isV), z => z.trzba_po);
