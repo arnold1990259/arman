@@ -166,7 +166,7 @@ function steps(o) {
   else S_.push({k: "mont", n: o.no_install ? "Doprava (bez montáže)" : "Montáž", st: next ? "ok" : last ? "ok" : o.no_delivery ? "na" : "warn", v: next ? dayLbl(next.day) + (mt.length > 1 ? " · celkem " + mt.length + " dní (" + cz(mt[0].day) + " – " + cz(mt[mt.length - 1].day) + ")" : "") : last ? "proběhla " + cz(last.day) + (mt.length > 1 ? " · " + mt.length + " dní" : "") : o.no_delivery ? "bez montáže" : o.no_install ? "termín dopravy není v kalendáři" : "není v kalendáři"});
   S_.push({k: "pod", n: "Podklady", st: pod.length ? "ok" : o.needs_podklady ? "bad" : "na", v: pod.length ? pod.length + "× nahráno" : o.needs_podklady ? "chybí" : "–", files: pod});
   S_.push({k: "fa", n: "Faktura", st: fa.length ? "ok" : "na", v: fa.length ? fa.map(f => (f.kind === "zalohova" ? "ZF " : "FA ") + f.number).join(", ") : "zatím není", files: fa});
-  { const P = payPlan(o); if (P && !/^\s*expo/i.test(o.client_label || "")) {
+  { const P = payPlan(o); if (P && !o.expo) {
     const st = P.rows.every(x => x.inv && x.inv.paid) ? "ok" : P.rows.some(x => x.inv && !x.inv.paid && x.inv.due_on && x.inv.due_on < tod) ? "bad" : P.rows.some(x => x.inv) ? "warn" : "na";
     S_.push({k: "pp", n: "Platby " + P.plan + " %", st, t: "Kliknutím na „Platební plán“ změníte rozdělení plateb.",
       v: P.rows.map(x => x.name + ": " + (x.inv ? (x.inv.paid ? "uhrazeno" + (x.inv.paid_on ? " " + cz(x.inv.paid_on) : "") : "vystaveno " + cz(x.inv.issued_on) + ", neuhrazeno") : "zatím ne" + (x.est ? " (≈ " + kc(x.est) + ")" : ""))).join(" · ")}); } }
@@ -235,14 +235,14 @@ function tasks() {
     empty: "Žádný termín v příštích 14 dnech."});
   // po potvrzení z Itálie: naplánovat montáž (95 %) nebo domluvit vyzvednutí (5 %) – AA 1.12.2026
   const conf = new Set((d.topay || []).filter(r => r.order_id && (r.paid_on || /carico|spedibilit/.test(r.status_desc || ""))).map(r => r.order_id));
-  const plan = run.filter(o => conf.has(o.id) && !o.no_delivery && !/^\s*expo/i.test(o.client_label || "")).filter(o => o.pickup ? !o.pickup_on : !((d.mont || {})[o.id] || []).some(m => m.day >= t))
+  const plan = run.filter(o => conf.has(o.id) && !o.no_delivery && !o.expo).filter(o => o.pickup ? !o.pickup_on : !((d.mont || {})[o.id] || []).some(m => m.day >= t))
     .filter(o => !((d.mont || {})[o.id] || []).length || o.pickup);
   out.push({k: "plan", urgent: true, h: "Naplánovat montáž / dopravu / vyzvednutí", items: plan.map(o => ({t: o.number + " " + (o.client_label || ""),
     s: (o.pickup ? "zákazník si vyzvedne ve skladu – domluvit termín" : o.no_install ? "potvrzeno z Itálie – naplánovat termín dopravy (bez montáže)" : "potvrzeno z Itálie – naplánovat termín montáže") + (o.loading_weeks ? " · nakládka " + o.loading_weeks : ""),
     tag: o.pickup ? ["info", "vyzvednutí"] : o.no_install ? ["info", "doprava"] : ["warn", "montáž"], go: "kz:" + o.id})), empty: "Všechny potvrzené zakázky mají termín."});
   // zálohové faktury: I. ZF po objednání, II. ZF 4 týdny před montáží / dodáním (AA 3.12.2026)
   { const lim = iso(addD(today(), 28)), old = iso(addD(today(), -45)), items = [];
-    run.filter(o => !/^\s*expo/i.test(o.client_label || "") && !o.no_delivery).forEach(o => { const P = payPlan(o); if (!P || ((S.d.pp || {})[o.id] || {}).paid_manual) return;
+    run.filter(o => !o.expo && !o.no_delivery).forEach(o => { const P = payPlan(o); if (!P || ((S.d.pp || {})[o.id] || {}).paid_manual) return;
       const i = P.rows.findIndex(x => !x.inv); if (i < 0 || i === P.rows.length - 1 && P.rows.length > 1) return;   // konečnou FA řeší „Po montáži“
       const nd = nextDelivery(o), dl = (d.deliv || []).find(x => x.client_order_id === o.id), est = nd || (dl && dl.deadline_from);
       if (i === 0) { if (!(o.order_date && o.order_date >= old) && !(est && est <= lim)) return;
@@ -397,7 +397,7 @@ function viewZak() {
   // součty pro každý měsíc od 10/2026 (AA 22.12.2026), nejnovější nahoře; při vybraném měsíci jen ten
   const sumRows = () => { const ms = []; for (let m = iso(today()).slice(0, 7); m >= "2026-10"; m = iso(new Date(+m.slice(0, 4), +m.slice(5, 7) - 2, 1)).slice(0, 7)) ms.push(m);
     return (S.zm ? [S.zm] : ms).map(sumRow).join(""); };
-  const sumRow = mon => { const zz = ls.map(o => PZ[o.id]).filter(z => z && String(z.date || "").slice(0, 7) === mon);   // měsíc jako ve Výsledcích (první žádost o fakturu)
+  const sumRow = mon => { const zz = (S.d.profit || []).filter(z => String(z.date || "").slice(0, 7) === mon);   // všechny zakázky měsíce, nezávisle na filtru   // měsíc jako ve Výsledcích (první žádost o fakturu)
     const sm = f => zz.reduce((a, z) => a + (+z[f] || 0), 0), wp = zz.filter(z => nm2(z.zisk) != null && +z.trzba_po);
     const pct = wp.length ? Math.round(1000 * wp.reduce((a, z) => a + +z.zisk, 0) / wp.reduce((a, z) => a + +z.trzba_po, 0)) / 10 : null;
     const c = v => '<td class="num" style="white-space:nowrap"><b>' + v + "</b></td>";
