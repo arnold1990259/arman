@@ -44,7 +44,7 @@ const MENU = [
   ["nav", "Návrhy ke schválení", "Provoz", false, "nav"], ["dod", "Dodavatelé", "Provoz", false, "dod"],
   ["prl", "Obrat LAGO", "Obchod"], ["sold", "Co jsme prodali", "Obchod"], ["arc", "Architekti", "Obchod"], ["lea", "Rozpracované případy", "Obchod", false, "leads"], ["zap", "Zápůjčky", "Obchod", false, "loans"], ["hot", "Hotové zakázky", "Obchod", false, "real"],
   ["sho", "Showhouse – ceník", "Showhouse", false, "show"], ["vyp", "Výprodej", "Showhouse", false, "vyp"], ["vyb", "Vybavení", "Showhouse", false, "vyb"],
-  ["fak", "Vydané faktury a úhrady", "Finance", false, "fak"], ["zis", "Ziskovost a odměny", "Finance", true, "zis"], ["pro", "Výsledky", "Finance", true, "pro"], ["rea", "Kontrola realizací", "Finance", true],
+  ["fak", "Vydané faktury a úhrady", "Finance", false, "fak"], ["odm", "Odměny, provize a pohledávky", "Finance", true], ["zis", "Ziskovost a odměny", "Finance", true, "zis"], ["pro", "Výsledky", "Finance", true, "pro"], ["rea", "Kontrola realizací", "Finance", true],
   ["mkt", "Marketing LAGO", "Marketing", true], ["mko", "Marketing – plný editor", "Marketing", true, "some"],
   ["alx", "Newslettery a sociální sítě", "AIR-LUX", true, "some", "airlux"],
   ["avz", "Zájemci AV I / AV III", "AIR VILLA", true, "avz", "airvilla"],
@@ -810,6 +810,40 @@ function prlStrip() {
     + (prev ? '<div><span class="more" style="padding:0">' + MESICE[mo - 2] + '</span><br><b style="font-size:17px">' + kc(prev.czk) + "</b></div>" : "")
     + '<div><span class="more" style="padding:0">od začátku roku ' + y + '</span><br><b style="font-size:17px">' + kc(ytd) + "</b></div></div>";
 }
+/* ---------- Odměny, provize a pohledávky – jen vedení (AA 22.12.2026) ---------- */
+function viewOdm() {
+  if (!ved()) return '<div class="card empty">Jen pro vedení.</div>';
+  if (S.d.zav === undefined) { S.d.zav = null; rpc("app_zavazky").then(r => { S.d.zav = r || {err: "prázdná odpověď"}; }).catch(e => { S.d.zav = {err: e.message || String(e)}; }).finally(render); }
+  const Z = S.d.zav; if (!Z) return '<div class="card">Načítám…</div>';
+  if (Z.err) return '<div class="card">Nepodařilo se načíst: ' + esc(Z.err) + "</div>";
+  const B = Z.baseline || {}, bk = r => r.kind === "odmena" ? r.kdo : "provize";
+  const settled = r => !!r.paid_on || (B[bk(r)] && r.number <= B[bk(r)]);
+  const sum = a => a.reduce((x, r) => x + (+r.amount || 0), 0);
+  const odm = k => (Z.rewards || []).filter(r => r.kind === "odmena" && r.kdo === k), prov = (Z.rewards || []).filter(r => r.kind === "provize");
+  const openInv = (Z.invoices || []), invSum = openInv.reduce((a, i) => a + ((+i.total || 0) - (+i.paid || 0)), 0), tod = iso(today());
+  const tbl = (rows, key, withKdo) => { const base = B[key] || "", vis = rows.filter(r => !(base && r.number <= base && !r.paid_on)), hid = rows.filter(r => base && r.number <= base && !r.paid_on);
+    return '<div class="more" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0 0 8px">Vyplaceno vše až do zakázky č. <input id="bl-' + esc(key) + '" value="' + esc(base) + '" placeholder="např. 08098" style="width:7em;min-height:30px;padding:4px 8px"><button class="btn sm" data-bl="' + esc(key) + '">Uložit</button>'
+      + (hid.length ? "<span>– " + hid.length + " starších zakázek (" + kc(sum(hid)) + ") se bere jako vyplacené</span>" : "") + "</div>"
+      + '<div style="overflow:auto"><table class="t"><thead><tr><th>Zakázka</th><th>Klient</th>' + (withKdo ? "<th>Komu</th>" : "") + '<th class="num">Částka</th><th>Vyúčtováno</th><th>Vyplaceno</th></tr></thead><tbody>'
+      + (vis.map(r => '<tr' + (r.paid_on ? ' style="color:#999"' : "") + '><td><a href="#kz:' + r.id + '"><b>' + esc(r.number) + "</b></a></td><td>" + esc(r.client || "") + "</td>" + (withKdo ? "<td>" + esc(r.kdo || "–") + "</td>" : "")
+          + '<td class="num"' + (r.paid_on ? ' style="text-decoration:line-through"' : "") + ">" + kc(r.amount) + "</td><td>" + (r.claimed_on ? cz(r.claimed_on) : '<span style="color:#aaa">–</span>') + "</td><td>"
+          + (r.paid_on ? '<span class="tag ok">' + cz(r.paid_on) + '</span> <button class="btn sm" data-pout="' + r.id + '" data-k="' + r.kind + '" data-on="0">vrátit</button>' : '<button class="btn sm" data-pout="' + r.id + '" data-k="' + r.kind + '" data-on="1">Vyplaceno</button>') + "</td></tr>").join("")
+        || '<tr><td colspan="6" class="empty">Nic.</td></tr>')
+      + '<tr><td colspan="' + (withKdo ? 3 : 2) + '"><b>Nevyplaceno</b></td><td class="num"><b>' + kc(sum(vis.filter(r => !r.paid_on))) + "</b></td><td></td><td></td></tr></tbody></table></div>"; };
+  const un = a => sum(a.filter(r => !settled(r)));
+  const ord = (Z.orders || []).map(o => Object.assign({}, o, {rest: o.pc != null && +o.invoiced < +o.pc * 0.98 ? Math.round(+o.pc - +o.invoiced / 1.21) : null})).filter(o => o.rest != null || !+o.n_inv);
+  return '<div class="kpis"><div class="kpi bad"><b>' + kc(un(odm("HM"))) + '</b><span>nevyplacené odměny HM</span></div><div class="kpi bad"><b>' + kc(un(odm("VGJ"))) + '</b><span>nevyplacené odměny VGJ</span></div>'
+    + '<div class="kpi bad"><b>' + kc(un(prov)) + '</b><span>nevyplacené provize</span></div><div class="kpi warn"><b>' + kc(invSum) + '</b><span>neuhrazené faktury klientů (' + openInv.length + ")</span></div></div>"
+    + '<p class="more" style="margin-top:-6px">ARMAN zatím neví, co už bylo vyplaceno. U každé osoby zadejte číslo poslední zakázky, do které je vše vyplaceno, a další odškrtávejte tlačítkem „Vyplaceno“. Částky odměn jsou z ekonomiky zakázek.</p>'
+    + '<div class="card"><h2>Odměny HM</h2>' + tbl(odm("HM"), "HM") + '</div><div class="card"><h2>Odměny VGJ</h2>' + tbl(odm("VGJ"), "VGJ") + "</div>"
+    + '<div class="card"><h2>Provize</h2>' + tbl(prov, "provize", true) + "</div>"
+    + '<div class="card"><h2>Neuhrazené faktury klientů</h2><p class="more" style="margin:0 0 8px">Faktury vystavené od 25. 11. 2026 (starší ARMAN neeviduje).</p><div style="overflow:auto"><table class="t"><thead><tr><th>Faktura</th><th>Zakázka</th><th>Klient</th><th class="num">Částka</th><th class="num">Zbývá</th><th>Splatnost</th></tr></thead><tbody>'
+      + (openInv.map(i => "<tr><td><b>" + esc(i.number) + "</b></td><td>" + (i.order_id ? '<a href="#kz:' + i.order_id + '">' + esc(i.order) + "</a>" : '<span style="color:#b3261e">bez zakázky</span>') + "</td><td>" + esc(i.order_client || i.client || "") + '</td><td class="num">' + kc(i.total) + '</td><td class="num"><b>' + kc((+i.total || 0) - (+i.paid || 0)) + "</b></td><td" + (i.due_on && i.due_on < tod ? ' style="color:#b3261e;font-weight:700"' : "") + ">" + (i.due_on ? cz(i.due_on) + (i.due_on < tod ? " – po splatnosti" : "") : "–") + "</td></tr>").join("") || '<tr><td colspan="6" class="empty">Vše uhrazeno.</td></tr>')
+      + "</tbody></table></div></div>"
+    + '<div class="card"><h2>Rozpracované zakázky, které nejsou celé vyfakturované</h2><p class="more" style="margin:0 0 8px">Cena nábytku je bez DPH, faktury s DPH (vč. dopravy a montáže) – „zbývá“ je proto jen odhad nejméně z ceny nábytku.</p><div style="overflow:auto"><table class="t"><thead><tr><th>Zakázka</th><th>Klient</th><th class="num">Cena nábytku bez DPH</th><th class="num">Vyfakturováno s DPH</th><th class="num">Zbývá vyfakturovat ≈ bez DPH</th></tr></thead><tbody>'
+      + (ord.map(o => '<tr><td><a href="#kz:' + o.id + '"><b>' + esc(o.number) + "</b></a></td><td>" + esc(o.client || "") + '</td><td class="num">' + (o.pc == null ? "–" : kc(o.pc)) + '</td><td class="num">' + (+o.n_inv ? kc(o.invoiced) : '<span style="color:#b3261e">žádná faktura</span>') + '</td><td class="num"><b>' + (o.rest == null ? "?" : kc(o.rest)) + "</b></td></tr>").join("") || '<tr><td colspan="5" class="empty">Nic.</td></tr>')
+      + "</tbody></table></div></div>";
+}
 function viewPrl() {
   const y = S.prlY || new Date().getFullYear(), R = prlData(y);
   if (!R) return '<div class="card">Načítám prodeje…</div>';
@@ -1120,6 +1154,7 @@ function render() {
   else if (v === "arc") h = viewArc();
   else if (v === "dbi") h = viewDbi();
   else if (v === "prl") h = viewPrl();
+  else if (v === "odm") h = viewOdm();
   else if (v === "rea") h = ved() ? viewRea() : viewDen();
   else if (v === "ost") h = '<div class="card"><h2>Ostatní</h2><div class="empty">Sekce je připravená. Napište, co v ní má být (zakázky, rozpočty, dokumenty, termíny…), a doplníme ji.</div></div>';
   else if (m && m[4]) { showEmbed(m[4], secOf(m)); return; }
@@ -1186,6 +1221,8 @@ document.addEventListener("click", async e => {
   const sc = e.target.closest("[data-sec]"); if (sc) { S.sec = sc.dataset.sec; try { localStorage.setItem("arman-sec", S.sec); } catch (er) {}
     const first = MENU.find(m => secOf(m) === S.sec && (!m[3] || ved())); S.view = first ? first[0] : "den"; location.hash = S.view; render(); scrollTo(0, 0); return; }
   const pyr = e.target.closest("[data-prly]"); if (pyr) { S.prlY = +pyr.dataset.prly; S.prlM = 0; render(); return; }
+  const po = e.target.closest("[data-pout]"); if (po) { po.disabled = true; rpc("app_set_payout", {p_order: po.dataset.pout, p_kind: po.dataset.k, p_on: po.dataset.on === "1"}).then(() => { S.d.zav = undefined; render(); }).catch(x => { toast("Nepovedlo se: " + x.message); po.disabled = false; }); return; }
+  const bl = e.target.closest("[data-bl]"); if (bl) { rpc("app_set_payout_baseline", {p_kdo: bl.dataset.bl, p_upto: $("#bl-" + bl.dataset.bl).value || ""}).then(() => { toast("Uloženo."); S.d.zav = undefined; render(); }).catch(x => toast("Nepovedlo se: " + x.message)); return; }
   const pmo = e.target.closest("[data-prlm]"); if (pmo) { S.prlM = +pmo.dataset.prlm; render(); return; }
   const ry = e.target.closest("[data-reay]"); if (ry) { S.reaY = +ry.dataset.reay; render(); return; }
   const rf = e.target.closest("[data-reaf]"); if (rf) { S.reaF = rf.dataset.reaf; render(); return; }
