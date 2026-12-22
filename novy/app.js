@@ -29,7 +29,7 @@ async function checkNewVersion() {
 }
 checkNewVersion();
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") checkNewVersion(); });
-const BUILD = 78;   // zvýšit při změně původního ARMANu (obejde mezipaměť prohlížeče)
+const BUILD = 79;   // zvýšit při změně původního ARMANu (obejde mezipaměť prohlížeče)
 const S = {view: "den", q: "", zf: "bezi", d: {}, me: null};
 const ved = () => S.me && S.me.role === "vedeni";
 
@@ -392,22 +392,35 @@ function viewZak() {
   if (V && !S.d.profit && !profitLoading && (S.zakPf || 0) < 3) { profitLoading = true; S.zakPf = (S.zakPf || 0) + 1; rpc("app_profit").then(pr => { S.d.profit = Array.isArray(pr) ? pr : null; }).catch(() => { S.d.profit = null; }).finally(() => { profitLoading = false; setTimeout(render, S.d.profit ? 0 : 1500); }); }
   const PZ = {}; (S.d.profit || []).forEach(z => { PZ[z.id] = z; });
   const nm2 = v => v == null || v === "" ? null : +v;
-  const EH = [["PC6", "Prodej nábytku LAGO po slevě a skontu, Kč bez DPH"], ["NC", "Nákup od LAGO, € bez DPH"], ["Z", "Zisk, Kč"], ["Z%", "Ziskovost"], ["Odměna", "Odměna VGJ / HM"], ["P", "Provize"]].map(([t, h]) => '<th class="num" title="' + h + '">' + t + "</th>").join("");
+  const EH = [["PC6", "Konečná prodejní cena nového nábytku LAGO (po slevě a skontu), Kč bez DPH"], ["PC6+V", "PC6 + prodejní cena nábytku LAGO z výprodeje, Kč bez DPH"], ["NC", "Nákup od LAGO vč. EXPO, € bez DPH"], ["Z", "Celkový zisk = nový nábytek + výprodej + doplňky, Kč"], ["Z%", "Ziskovost"], ["Odměna", "Odměna VGJ / HM"], ["P", "Provize"]].map(([t, h]) => '<th class="num" title="' + h + '">' + t + "</th>").join("");
+  // kategorie (AA 22.12.2026): PC6 = nový nábytek LAGO s potvrzenkou; PC6+V = totéž + výprodej; zisk celkem = nábytek + výprodej + doplňky
+  const isV = z => z.source === "vyprodej", isN = z => !isV(z) && nm2(z.nakup_eur) != null;
+  const zC = z => nm2(z.zisk_celkem) != null ? +z.zisk_celkem : nm2(z.zisk);
+  // nákup EXPO (platíme, bez reklamací) patří do NC – měsíc podle data objednávky
+  S.d.prlExpo = S.d.prlExpo || {}; S.zakEx = S.zakEx || {};
+  [...new Set([tod.slice(0, 4), "2026"])].forEach(y => { if (V && S.d.prlExpo[y] === undefined && (S.zakEx[y] || 0) < 3) { S.d.prlExpo[y] = null; S.zakEx[y] = (S.zakEx[y] || 0) + 1;
+    rpc("app_obrat_expo", {p_year: +y}).then(r => { S.d.prlExpo[y] = Array.isArray(r) ? r : undefined; }).catch(() => { S.d.prlExpo[y] = undefined; }).finally(() => setTimeout(render, S.d.prlExpo[y] ? 0 : 1500)); } });
+  const EXL = Object.values(S.d.prlExpo).filter(Array.isArray).flat(), EXN = Object.fromEntries(EXL.map(e => [e.number, +e.nakup_eur]));
   // součet měsíce (od 10/2026) stojí nad první zakázkou daného měsíce (AA 22.12.2026); při hledání se neukazuje
   const prevM = m => iso(new Date(+m.slice(0, 4), +m.slice(5, 7) - 2, 1)).slice(0, 7);
   const sumsTo = (from, to) => { if (!V || S.q.trim() || !to) return ""; let out = "";   // i měsíce, ze kterých filtr žádnou zakázku neukazuje
     for (let m = from; m >= to && m >= "2026-10"; m = prevM(m)) out += sumRow(m); return out; };
-  const sumRow = mon => { const zz = (S.d.profit || []).filter(z => String(z.date || "").slice(0, 7) === mon);   // všechny zakázky měsíce, nezávisle na filtru   // měsíc jako ve Výsledcích (první žádost o fakturu)
-    const sm = f => zz.reduce((a, z) => a + (+z[f] || 0), 0), wp = zz.filter(z => nm2(z.zisk) != null && +z.trzba_po);
-    const pct = wp.length ? Math.round(1000 * wp.reduce((a, z) => a + +z.zisk, 0) / wp.reduce((a, z) => a + +z.trzba_po, 0)) / 10 : null;
-    const c = v => '<td class="num" style="white-space:nowrap"><b>' + v + "</b></td>";
-    return '<tr class="mstart" style="background:#f1f1ee;border-bottom:1px solid #8a8a85" title="Měsíc se počítá jako ve Výsledcích – podle první žádosti o fakturu"><td colspan="3"><b>Součet – ' + esc(monthLbl(mon)) + "</b> (" + zz.length + " zakázek s čísly)</td>"
-      + c(kc(sm("trzba_po"))) + c(Math.round(sm("nakup_eur")).toLocaleString("cs-CZ") + " €") + c(kc(sm("zisk"))) + c(pct == null ? "–" : String(pct).replace(".", ",") + " %") + c(kc(sm("odmena"))) + c(kc(sm("provize"))) + "<td></td></tr>"; };
+  const sumRow = mon => { const zz = (S.d.profit || []).filter(z => String(z.date || "").slice(0, 7) === mon);   // všechny zakázky měsíce, nezávisle na filtru; měsíc jako ve Výsledcích (první žádost o fakturu)
+    const sum = (a, f) => a.reduce((x, z) => x + (+f(z) || 0), 0);
+    const pc6 = sum(zz.filter(isN), z => z.trzba_po), pcv = pc6 + sum(zz.filter(isV), z => z.trzba_po);
+    const zis = sum(zz.filter(z => isN(z) || isV(z) || nm2(z.zisk_doplnky) != null), zC), dop = sum(zz, z => z.zisk_doplnky), zv = sum(zz.filter(isV), z => z.zisk);
+    const nc = sum(zz, z => z.nakup_eur) + EXL.filter(e => String(e.date || "").slice(0, 7) === mon).reduce((a, e) => a + (+e.nakup_eur || 0), 0);
+    const c = (v, t) => '<td class="num" style="white-space:nowrap"' + (t ? ' title="' + esc(t) + '"' : "") + "><b>" + v + "</b></td>";
+    return '<tr class="mstart" style="background:#f1f1ee;border-bottom:1px solid #8a8a85" title="Měsíc se počítá jako ve Výsledcích – podle první žádosti o fakturu"><td colspan="3"><b>Součet – ' + esc(monthLbl(mon)) + "</b></td>"
+      + c(kc(pc6)) + c(kc(pcv)) + c(Math.round(nc).toLocaleString("cs-CZ") + " €") + c(kc(zis), "nový nábytek " + kc(zis - zv - dop) + " + výprodej " + kc(zv) + " + doplňky " + kc(dop))
+      + c(pcv ? String(Math.round(1000 * zis / pcv) / 10).replace(".", ",") + " %" : "–", "celkový zisk / PC6+V") + c(kc(sum(zz, z => z.odmena))) + c(kc(sum(zz, z => z.provize))) + "<td></td></tr>"; };
   const ecell = o => { const z = PZ[o.id], td = (v, t) => '<td class="num" style="white-space:nowrap"' + (t ? ' title="' + esc(t) + '"' : "") + ">" + (v == null ? '<span style="color:#aaa">–</span>' : v) + "</td>";
-    if (!z) return td(null) + td(null) + td(null) + td(null) + td(null) + td(null);
-    const it = z.nakup_prov ? x => "<i>" + x + "</i>" : x => x;
-    return td(nm2(z.trzba_po) == null ? null : kc(z.trzba_po)) + td(nm2(z.nakup_eur) == null ? null : Math.round(z.nakup_eur).toLocaleString("cs-CZ") + " €", z.nakup_prov ? "předběžně – z proformy" : "")
-      + td(nm2(z.zisk) == null ? null : it("<b>" + kc(z.zisk) + "</b>"), z.nakup_prov ? "předběžně – z proformy" : "") + td(nm2(z.pct) == null ? null : z.pct + " %")
+    if (!z) return td(null) + td(null) + td(EXN[o.number] != null ? Math.round(EXN[o.number]).toLocaleString("cs-CZ") + " €" : null, "nákup EXPO") + td(null) + td(null) + td(null) + td(null);
+    const it = z.nakup_prov ? x => "<i>" + x + "</i>" : x => x, t = nm2(z.trzba_po), v = isV(z), nw = isN(z), dop = nm2(z.zisk_doplnky), zc = zC(z);
+    return td(t == null || v ? null : nw ? kc(t) : '<span style="color:#999">' + kc(t) + "</span>", nw ? "" : v ? "" : "do PC6 se nepočítá (návrh interiéru nebo zatím bez potvrzenky LAGO)")
+      + td(t == null || !(nw || v) ? null : kc(t), v ? "výprodej" : "")
+      + td(nm2(z.nakup_eur) == null ? null : Math.round(z.nakup_eur).toLocaleString("cs-CZ") + " €", z.nakup_prov ? "předběžně – z proformy" : "")
+      + td(zc == null ? null : it("<b>" + kc(zc) + "</b>"), dop ? "nábytek " + kc(z.zisk || 0) + " + doplňky " + kc(dop) : z.nakup_prov ? "předběžně – z proformy" : "") + td(nm2(z.pct) == null ? null : z.pct + " %", "ziskovost nábytku")
       + td(nm2(z.odmena) ? kc(z.odmena) + (z.odmena_kdo ? " " + esc(z.odmena_kdo) : "") : null) + td(nm2(z.provize) ? kc(z.provize) + (z.provize_kdo ? " " + esc(z.provize_kdo) : "") : null); };
   const head = ["Objednávka", "Potvrzenka", "Ceny", "Sklad", "Montáž", "Faktura", "Úhrada"];
   return '<div class="filters">' + F.map(([k, n]) => '<button class="chipf' + (S.zf === k ? " on" : "") + '" data-zf="' + k + '">' + n + "</button>").join("")
@@ -431,7 +444,7 @@ function viewZak() {
           ? '<div class="s" style="font-size:11px;color:#777;white-space:nowrap" title="V součtu a ve Výsledcích je v měsíci první žádosti o fakturu">počítá se: ' + esc(monthLbl(zm0)) + "</div>" : "";
         return sums + '<tr class="click' + ms + '" data-go="kz:' + o.id + '"' + rowBg + '><td><b>' + esc(o.number) + "</b>" + (o.order_date ? '<div class="s" style="font-size:12px;color:#777;white-space:nowrap">' + esc(odLbl(o)) + "</div>" : "") + jinde + termLine(o) + "</td><td style=\"max-width:150px;white-space:normal;overflow-wrap:anywhere\" title=\"" + esc(o.client_label || "") + "\">" + esc(clientDisp(o)) + (o.arch ? '<div class="s" style="font-size:12px;color:#777">' + esc(o.arch) + "</div>" : "") + '</td><td style="font-size:13px;color:#444;max-width:260px">' + esc(o.spec || "") + "</td>" + (V ? ecell(o) : "")
           + '<td><div class="steps">' + keys.map((k, i) => '<span class="dot ' + ((by[k] || {}).st || "na") + '" title="' + esc(head[i] + ": " + ((by[k] || {}).v || "–")) + '"></span>').join("") + "</div></td></tr>"; }).join("")
-      || '<tr><td colspan="10" class="empty">Nic nenalezeno.</td></tr>')
+      || '<tr><td colspan="11" class="empty">Nic nenalezeno.</td></tr>')
     + "</tbody></table></div>" + (ls.length > shown.length ? '<p class="more">Zobrazeno ' + shown.length + " z " + ls.length + " – upřesněte hledání.</p>" : "")
     + '<p class="more">Průběh: ' + head.map((h, i) => (i + 1) + " " + h).join(" · ") + ' – <span class="dot ok" style="display:inline-block"></span> hotovo <span class="dot warn" style="display:inline-block"></span> čeká <span class="dot bad" style="display:inline-block"></span> chybí / problém</p>';
 }
@@ -466,7 +479,9 @@ function ekoKarta(o) {
     n(z.ostatni) ? ["Ostatní náklady", K(z.ostatni)] : null,
     (z.chybi || []).length ? ["Chybí", z.chybi.join(", ")] : null].filter(Boolean);
   return '<div class="card"><h2>Ekonomika zakázky <span class="tag mut" title="Vidí jen vedení">jen vedení</span></h2><dl class="kv">'
-    + rows.map(([k, v]) => "<dt>" + esc(k) + "</dt><dd>" + (/<b>/.test(v) ? v : esc(v)) + "</dd>").join("") + "</dl></div>";
+    + rows.map(([k, v]) => "<dt>" + esc(k) + "</dt><dd>" + (/<b>/.test(v) ? v : esc(v)) + "</dd>").join("")
+    + '<dt>Zisk z doplňků</dt><dd style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><input id="dopl-' + esc(o.id) + '" inputmode="decimal" value="' + (n(z.zisk_doplnky) === null ? "" : String(n(z.zisk_doplnky))) + '" placeholder="Kč (spotřebiče, doplňky)" style="width:12em;min-height:30px;padding:4px 8px"><button class="btn sm" data-dopl="' + esc(o.id) + '">Uložit</button></dd>'
+    + "<dt>Zisk celkem</dt><dd><b>" + K(n(z.zisk_celkem) !== null ? z.zisk_celkem : z.zisk) + "</b> (zboží + doplňky)</dd></dl></div>";
 }
 // ruční zadání platby klienta (AA 22.12.2026) – jen vedení; platby z „ZAPLACENO“ od Martiny zůstávají, ručně zadané jdou smazat
 function platbyKarta(o) {
@@ -1180,6 +1195,9 @@ document.addEventListener("click", async e => {
   const fu = e.target.closest("[data-fup]"); if (fu) { uploadOrderFile(fu.dataset.fup, fu.dataset.kind); return; }
   const dy = e.target.closest("[data-dbiy]"); if (dy) { S.dbiYear = dy.dataset.dbiy; render(); return; }
   const rk = e.target.closest("[data-rekl]"); if (rk) { setRekl(rk.dataset.rekl, rk.dataset.on === "1"); return; }
+  const dpl = e.target.closest("[data-dopl]"); if (dpl) { const raw = ($("#dopl-" + dpl.dataset.dopl).value || "").replace(/\s/g, "").replace(",", "."); const val = raw === "" ? null : +raw;
+    if (raw !== "" && !isFinite(val)) { toast("Neplatná částka."); return; }
+    dpl.disabled = true; rpc("app_set_doplnky", {p_order: dpl.dataset.dopl, p_zisk: val}).then(() => { toast("Zisk z doplňků uložen."); S.d.profit = undefined; render(); }).catch(x => { toast("Nepovedlo se: " + x.message); dpl.disabled = false; }); return; }
   const pa = e.target.closest("[data-payadd]"); if (pa) { const iid = pa.dataset.payadd, raw = ($("#pa-" + iid).value || "").replace(/\s/g, "").replace(",", ".");
     const amt = raw === "" ? null : +raw; if (raw !== "" && !(amt > 0)) { toast("Neplatná částka."); return; }
     pa.disabled = true; rpc("app_manual_payment", {p_inv: iid, p_amount: amt, p_paid_on: $("#pd-" + iid).value || null}).then(() => { toast("Platba zapsána."); delete S.d.oinv[pa.dataset.o]; return load(); }).catch(x => { toast("Nepovedlo se: " + x.message); pa.disabled = false; }); return; }
