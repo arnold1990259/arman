@@ -670,8 +670,14 @@ function buildMail() {
   // na jednom řádku za sebou – čte je automat (lago_platby.py: „2026-SO-0xxxxx … 1.234,56 EUR“).
   open.sort((a, b) => (a.number || "~") < (b.number || "~") ? -1 : (a.number || "~") > (b.number || "~") ? 1 : (+a.oc || 0) - (+b.oc || 0));
   const cl = r => String(r.client || r.reference || "").replace(/\s+/g, " ").trim();
+  // Čistý text, který se vloží rovnou do e-mailu: sloupce s pevnou šířkou napřed (zakázka, potvrzenka, částka), klient poslední –
+  // jen tak jsou v proporcionálním písmu částky pod sebou. Zarovnání číslicovou mezerou (U+2007) a mezerou šířky tečky (U+2008).
+  const FS = "\u2007", PS = "\u2008", GAP = FS + FS + FS;
+  const ocN = r => String(r.name || "").replace(/-0+(?=\d)/g, "-"), ocW = Math.max(0, ...open.map(r => ocN(r).length));
+  const amts = open.map(r => eurCz(r.eur)), pat = amts.reduce((a, b) => b.length > a.length ? b : a, "");
+  const padAmt = a => [...pat.slice(0, pat.length - a.length)].map(ch => /\d/.test(ch) ? FS : PS).join("") + a;
   const body = "Dobrý den, Martino,\n\n" + intro + "\n\n"
-    + open.map(r => (r.number || "bez zakázky") + " · " + cl(r) + " · " + r.name + " · " + eurCz(r.eur) + " EUR").join("\n")
+    + open.map((r, i) => (r.number || "–" + FS.repeat(4)) + GAP + ocN(r) + FS.repeat(ocW - ocN(r).length) + GAP + padAmt(amts[i]) + " EUR" + GAP + cl(r)).join("\n")
     + "\n\nCelkem: " + eurCz(sum) + " EUR\n(" + kc + ")\n\nDěkuji Vám a s pozdravem";
   // formátovaná verze: tabulka zakázka | klient | potvrzenka | částka; Helvetica 12
   const F = "font-family:Helvetica,Arial,sans-serif;font-size:12pt;color:#000", TD = "padding:2px 18px 2px 0;";
