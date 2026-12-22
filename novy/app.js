@@ -373,6 +373,7 @@ function termLine(o) {
   // vždy jen 3 možnosti: montáž / jen doprava / vyzvedne si zákazník – když není naplánováno, viditelně upozornit (AA 22.12.2026)
   const pk = o.pickup && o.pickup_on ? new Date(o.pickup_on + "T12:00:00") : null;
   if (pk) out.push('<span title="Zákazník si vyzvedne sám" style="color:#b3261e;font-weight:700">V ' + pk.getDate() + "." + (pk.getMonth() + 1) + ". (" + isoWk(pk).w + ")</span>");
+  else if (o.pickup) out.push('<span title="Zákazník si vyzvedne sám – termín zatím není zadaný" style="color:#b3261e;font-weight:700">V</span>');
   else if (!md.length && o.status !== "hotovo") out.push('<span title="U zakázky není naplánováno ' + (o.pickup ? "vyzvednutí zákazníkem (chybí termín)" : o.no_install ? "doprava (bez montáže)" : "montáž – nebo na kartě zakázky zvolte Jen doprava / Vyzvedne si zákazník") + '" style="display:inline-block;background:#b3261e;color:#fff;font-weight:700;border-radius:4px;padding:0 5px;margin:1px 0">⚠ ' + (o.pickup ? "vyzvednutí bez termínu" : o.no_install ? "doprava nenaplánována" : "montáž nenaplánována") + "</span>");
   if (lim) out.push('<span title="Mezní termín pro nás: zaplacení + 10 až 15 týdnů (kalendářní týdny) – do kdy nejpozději má být montáž">max KT ' + wkRange(lim[0], lim[1]) + "</span>");
   return out.length ? '<div class="s" style="font-size:11px;color:#888;white-space:nowrap;line-height:1.35">' + out.join("<br>") + "</div>" : "";
@@ -526,7 +527,7 @@ function viewKarta(id) {
   const mt = ((d.mont || {})[id] || []).slice().sort((a, b) => a.day < b.day ? -1 : 1), sup = (d.sup || {})[id] || [], fl = (d.files || {})[id] || [];
   const fileLink = (bucket, f, label) => '<a href="#" data-open="' + esc(bucket + "|" + f.path) + '">' + esc(label || f.name || f.number || "PDF") + "</a>";
   return '<div class="card"><div class="kz-head"><div><h2>' + esc(o.number) + " · " + esc(clientDisp(o)) + (o.reklamace ? ' <span class="tag warn">reklamace</span>' : "") + '</h2><div class="sub">' + esc(o.spec || "") + (o.arch ? " · architekt " + esc(o.arch) : "") + "</div></div>"
-    + '<div style="display:flex;gap:6px;flex-wrap:wrap">' + (o.status === "hotovo" ? '<button class="btn" data-done="' + id + '" data-on="0">Vrátit mezi běžící</button>' : '<button class="btn dark" data-done="' + id + '" data-on="1">✓ Dokončeno – do hotových</button>') + (o.pickup || o.no_install ? '<button class="btn" data-mode="' + id + '" data-m="montaz">Změnit na montáž</button>' : "") + (o.no_install ? "" : '<button class="btn" data-mode="' + id + '" data-m="doprava">Jen doprava (bez montáže)</button>') + (o.pickup ? "" : '<button class="btn" data-pickup="' + id + '" data-on="1">Vyzvedne si zákazník</button>') + (o.pickup ? '<button class="btn" data-pickup="' + id + '" data-on="1">Termín vyzvednutí</button>' : "") + '<button class="btn" data-pplan="' + id + '">Platební plán</button><button class="btn" data-go="v:costs:' + id + '">Dodání náklady + příjmy navíc</button><button class="btn" data-go="v:proto:' + id + '">Předávací protokol</button><button class="btn" data-go="v:zakold:' + id + '">Upravit zakázku</button><button class="btn" data-delord="' + id + '" style="color:#b3261e">Smazat zakázku</button><button class="btn" data-go="v:zak">← Zakázky</button></div></div>'
+    + '<div style="display:flex;gap:6px;flex-wrap:wrap">' + (o.status === "hotovo" ? '<button class="btn" data-done="' + id + '" data-on="0">Vrátit mezi běžící</button>' : '<button class="btn dark" data-done="' + id + '" data-on="1">✓ Dokončeno – do hotových</button>') + '<select class="btn" data-dmode="' + id + '" title="Způsob dodání – vždy jen jedna možnost" aria-label="Způsob dodání">' + [["montaz", "Dodání: montáž"], ["doprava", "Dodání: jen doprava"], ["pickup", "Dodání: vyzvedne zákazník"]].map(([k, n]) => '<option value="' + k + '"' + ((o.pickup ? "pickup" : o.no_install ? "doprava" : "montaz") === k ? " selected" : "") + ">" + n + "</option>").join("") + "</select>" + (o.pickup ? '<button class="btn" data-pickup="' + id + '" data-on="1">Termín vyzvednutí' + (o.pickup_on ? ": " + cz(o.pickup_on) : "") + "</button>" : "") + '<button class="btn" data-pplan="' + id + '">Platební plán</button><button class="btn" data-go="v:costs:' + id + '">Dodání náklady + příjmy navíc</button><button class="btn" data-go="v:proto:' + id + '">Předávací protokol</button><button class="btn" data-go="v:zakold:' + id + '">Upravit zakázku</button><button class="btn" data-delord="' + id + '" style="color:#b3261e">Smazat zakázku</button><button class="btn" data-go="v:zak">← Zakázky</button></div></div>'
     + '<div class="flow">' + st.map(s => '<div class="st ' + s.st + '"' + (s.t ? ' title="' + esc(s.t) + '"' : "") + '><div class="n">' + esc(s.n) + '</div><div class="v">' + esc(s.v) + "</div>"
       + (s.files && s.files.length ? '<div class="d files">' + s.files.map(f => fileLink(s.k === "fa" || f.bucket === "doklady" ? "doklady" : "zakazky", f, s.k === "fa" ? ((f.kind === "zalohova" ? "ZF " : "FA ") + f.number) : f.name)).join("") + "</div>" : "") + "</div>").join("") + "</div></div>"
     + (ved() && !o.reklamace ? ekoKarta(o) : "")   // u reklamací ekonomika nemá smysl (AA 18.12.2026)
@@ -711,6 +712,11 @@ async function setRekl(id, on) {
 }
 async function setMode(id, m) {
   try { await rpc("app_set_mode", {p_id: id, p_mode: m, p_on: null}); toast(m === "doprava" ? "Zakázka: jen doprava, bez montáže." : "Zakázka: montáž u klienta."); refresh(); } catch (e) { toast("Nepovedlo se: " + e.message); }
+}
+// způsob dodání – vždy jen jedna ze tří možností (AA 22.12.2026)
+async function setDMode(id, m) { const o = ORD(id);
+  try { await rpc("app_set_mode", {p_id: id, p_mode: m === "pickup" ? "vyzvednuti" : m, p_on: m === "pickup" ? (o.pickup_on || null) : null});
+    toast(m === "pickup" ? "Zakázka: vyzvedne si zákazník." : m === "doprava" ? "Zakázka: jen doprava, bez montáže." : "Zakázka: montáž u klienta."); refresh(); } catch (e) { toast("Nepovedlo se: " + e.message); refresh(); }
 }
 async function setPickup(id, on) {
   const o = ORD(id); let d = null;
@@ -1292,7 +1298,8 @@ document.addEventListener("click", async e => {
 });
 document.addEventListener("input", e => { if (e.target.id === "pla-day") S.plaDay = e.target.value;
   if (e.target.id === "sold-q") { S.sf = Object.assign(S.sf || {}, {q: e.target.value}); const y = e.target.selectionStart; render(); const i = $("#sold-q"); if (i) { i.focus(); i.setSelectionRange(y, y); } } });
-document.addEventListener("change", e => { const t = e.target.closest("[data-soldsel]"); if (t) { S.sf = Object.assign(S.sf || {}, {[t.dataset.soldsel]: t.value}); render(); } });
+document.addEventListener("change", e => { const dm = e.target.closest("[data-dmode]"); if (dm) { dm.disabled = true; setDMode(dm.dataset.dmode, dm.value); return; }
+  const t = e.target.closest("[data-soldsel]"); if (t) { S.sf = Object.assign(S.sf || {}, {[t.dataset.soldsel]: t.value}); render(); } });
 $("#q").oninput = e => { S.q = e.target.value; if (S.view === "den" && S.q) S.view = "zak"; if (S.view === "kz") S.view = "zak"; render(); };
 $("#burger").onclick = () => $("#side").classList.toggle("open");
 $("#run-m").onclick = () => { $("#side").classList.remove("open"); $("#run").click(); };
