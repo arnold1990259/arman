@@ -107,3 +107,6 @@ form.ed h2{font-weight:500}
   .kal-mi.km-nepritomnost{border-color:#8a4fd1;background:#f3ecfc}.kal-mi.km-nepritomnost small{color:#7340b5!important}
   .kal-mi.km-poznamka{border-color:#9a9a94;background:#f3f3f1}.kal-mi.km-poznamka small{color:#666!important}
 }
+
+/* dovolená Terezy žlutě (AA 22.12.2026) */
+.kal tr td.kal-dov,.kal tr.kal-odd td.kal-dov,.kal tr.kal-now td.kal-dov,.kal tr.kal-hcz td.kal-dov,.kal tr.kal-hit td.kal-dov{background:#fbefa8!important}
