@@ -363,13 +363,14 @@ function termLine(o) {
   if (paid) { const w = isoWk(paid), a = isoWk(addD(paid, 70)), b = isoWk(addD(paid, 105)); if (!o.vyprodej) maxW = wkN(b);
     out.push('<span title="První úhrada klienta">zapl. ' + paid.getDate() + "." + (paid.getMonth() + 1) + ". (" + w.w + ")</span>");
     if (!o.vyprodej) out.push('<span title="Mezní termín pro nás: dodací lhůta 10–15 týdnů od první úhrady klienta (kalendářní týdny)" style="color:#d9730d;font-weight:700">KT ' + wkRange(wkN(a), wkN(b)) + "</span>"); }   // oranžově (AA 22.12.2026)
-  if (t.oc_from) { const late = maxW && t.oc_to > maxW;
-    out.push('<span title="Rozmezí kalendářních týdnů dodání na ' + (t.oc_count > 1 ? "všech " + t.oc_count + " potvrzenkách" : "potvrzence") + ' LAGO' + (late ? " – POZDĚJI než max. termín dodání" : "") + '"' + (late ? ' style="color:#b3261e;font-weight:600"' : "") + ">LAGO KT " + wkRange(t.oc_from, t.oc_to) + "</span>"); }
+  // pořadí (AA 22.12.2026): zapl. → KT 10–15 týdnů (oranžově) → montáž (červeně) → KT z potvrzenek LAGO (šedě, bez slova LAGO)
   // naplánovaná montáž (kalendář ARMAN) – AA 15.12.2026; červeně, když je dřív než poslední týden dodání LAGO
   const md = [...new Set(((S.d.mont || {})[o.id] || []).map(m => m.day))].sort();
   if (md.length) { const tod = iso(today()), nx = md.find(x => x >= tod) || md[md.length - 1], d = new Date(nx + "T12:00:00"), w = isoWk(d);
     const early = t.oc_to && wkN(w) <= t.oc_to;
     out.push('<span title="Naplánovaná montáž' + (md.length > 1 ? " (všechny termíny: " + md.map(x => +x.slice(8, 10) + "." + +x.slice(5, 7) + ".").join(", ") + ")" : "") + (early ? " – NEJPOZDĚJŠÍ DODÁNÍ LAGO JE AŽ V TÝDNU MONTÁŽE NEBO PO NÍ" : "") + '" style="color:#b3261e;font-weight:700">' + (early ? "⚠ " : "") + "M " + d.getDate() + "." + (d.getMonth() + 1) + ". (" + w.w + ")" + (md.length > 1 ? " +" + (md.length - 1) : "") + "</span>"); }
+  if (t.oc_from) { const late = maxW && t.oc_to > maxW;
+    out.push('<span title="Rozmezí kalendářních týdnů dodání na ' + (t.oc_count > 1 ? "všech " + t.oc_count + " potvrzenkách" : "potvrzence") + ' LAGO' + (late ? " – POZDĚJI než max. termín dodání" : "") + '">KT ' + wkRange(t.oc_from, t.oc_to) + "</span>"); }
   return out.length ? '<div class="s" style="font-size:11px;color:#888;white-space:nowrap;line-height:1.35">' + out.join("<br>") + "</div>" : "";
 }
 function viewZak() {
