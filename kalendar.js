@@ -131,11 +131,16 @@
     $("#ed").innerHTML = "<h2>" + (r.id ? "Upravit záznam" : "Nový záznam v kalendáři") + "</h2>"
       + fld("Den" + (r.id ? "" : " (od)"), inp("k-day", r.day, "date")) + fld("Sloupec", '<select id="k-kind">' + opt([...KINDS, ["rezervace", "Rezervace JJ (bez zakázky)"]], r.kind) + "</select>")
       + (r.id ? "" : fld("Do (víc dní najednou – nepovinné)", inp("k-to", "", "date")) + fld("Víkendy", '<label><input type="checkbox" id="k-we" checked> bez sobot a nedělí</label>'))
+      // zakázka z rolovacího výběru; text záznamu se z ní vyplní sám (AA 22.12.2026)
+      + fld("Zakázka (u montáže – vyberte, text se vyplní sám)", '<select id="k-ord"><option value="">– bez zakázky –</option>' + (state.orders || []).filter(o => o.status !== "hotovo" || o.number === r.order_no).map(o => '<option value="' + esc(o.number) + '"' + (o.number === r.order_no ? " selected" : "") + ">" + esc(o.number + " · " + (o.client_label || "")) + "</option>").join("") + "</select>", true)
       + fld("Text", '<textarea id="k-text" rows="3">' + esc(r.text || "") + "</textarea>", true)
-      + fld("Zakázka (u montáže – propojí termín se zakázkou)", '<input id="k-ord" list="k-ords" placeholder="např. 08113" value="' + esc(r.order_no || "") + '"><datalist id="k-ords">' + (state.orders || []).filter(o => o.status !== "hotovo").map(o => '<option value="' + esc(o.number) + '">' + esc(o.client_label || "") + "</option>").join("") + "</datalist>")
       + (r.id && r.by ? '<p class="sub">Naposledy: ' + esc(r.by) + ", " + esc(new Date(r.at).toLocaleString("cs-CZ")) + "</p>" : "")
       + '<div class="acts">' + (r.id ? '<button type="button" class="btn" id="k-del">Smazat</button>' : "") + (sib > 1 ? '<button type="button" class="btn" id="k-up" title="Posunout v tomto dni výš">↑ Dřív</button><button type="button" class="btn" id="k-dn" title="Posunout v tomto dni níž">↓ Později</button>' : "") + (zo ? '<button type="button" class="btn" id="k-card">Karta zakázky ' + esc(zo.number) + "</button>" : "") + '<button type="button" class="btn" id="x">Zavřít</button><button type="button" class="btn dark" id="save">Uložit</button></div>';
     $("#x").onclick = () => $("#dlg").close();
+    { const lbl = n => { const o = (state.orders || []).find(x => x.number === n); return o ? (o.client_label || o.number) : ""; }; let auto = lbl(r.order_no || "");
+      $("#k-ord").onchange = () => { const t = $("#k-text"), nw = lbl($("#k-ord").value), cur = t.value.trim();
+        if (nw && (!cur || cur === auto)) t.value = nw; else if (nw && cur !== nw && auto && cur.includes(auto)) t.value = cur.replace(auto, nw);
+        if (nw && $("#k-kind").value !== "montaz" && !r.id) $("#k-kind").value = "montaz"; auto = nw || auto; }; }
     // z montáže v kalendáři rovnou na kartu zakázky (AA 22.12.2026)
     if (sib > 1) [["#k-up", -1], ["#k-dn", 1]].forEach(([sel, dir]) => $(sel).onclick = async () => {
       try { await rpc("app_cal_move", {p_id: r.id, p_dir: dir}); $("#dlg").close(); msg("Pořadí změněno."); k.jump = r.day.slice(0, 7); fetchRange(); } catch (e) { msg("Nepovedlo se: " + (e.message || e)); } });
