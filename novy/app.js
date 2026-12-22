@@ -394,8 +394,8 @@ function viewZak() {
     + (shown.map((o, i) => { const st = steps(o), by = Object.fromEntries(st.map(s => [s.k, s])), nm = ((S.d.mont || {})[o.id] || []).map(m => m.day).filter(x => x >= tod).sort()[0];
         const bad = st.filter(s => s.st === "bad");
         // barvy řádků (AA 22.12.2026): běžné lehce zelené, EXPO lehce modré, reklamace lehce žluté, výprodej lehce šedý, speciální případy lehce červené
-        const isExpo = /^\s*(expo|1np expo|2np|3np)/i.test(o.client_label || "");
-        const rowBg = ' style="background:' + (o.reklamace || o.highlight === "zluta" ? "#fff6c8" : o.vyprodej ? "#e6e6e2" : o.highlight === "oranzova" || o.status === "problém" ? "#fde4e4" : isExpo ? "#e3eefb" : "#e6f4e4") + '"';
+        const isExpo = !!o.expo;   // příznak v DB (08122 = prodej, ne EXPO)
+        const rowBg = ' style="background:' + (o.reklamace || o.highlight === "zluta" ? "#fff6c8" : o.vyprodej ? "#e6e6e2" : o.highlight === "oranzova" || o.status === "problém" ? "#fde4e4" : isExpo ? "#c9dcf5" : "#e6f4e4") + '"';
         // tenká linka mezi měsíci (AA 22.12.2026) – měsíc podle data objednávky
         // řazeno podle čísla zakázky: linka, když začne starší měsíc (výjimky s jiným datem linku nedělají)
         const om = (o.order_date || "").slice(0, 7);
@@ -442,6 +442,24 @@ function ekoKarta(o) {
   return '<div class="card"><h2>Ekonomika zakázky <span class="tag mut" title="Vidí jen vedení">jen vedení</span></h2><dl class="kv">'
     + rows.map(([k, v]) => "<dt>" + esc(k) + "</dt><dd>" + (/<b>/.test(v) ? v : esc(v)) + "</dd>").join("") + "</dl></div>";
 }
+// ruční zadání platby klienta (AA 22.12.2026) – jen vedení; platby z „ZAPLACENO“ od Martiny zůstávají, ručně zadané jdou smazat
+function platbyKarta(o) {
+  S.d.oinv = S.d.oinv || {};
+  const X = S.d.oinv[o.id];
+  if (X === undefined) { S.d.oinv[o.id] = null;
+    Promise.all([rpc("app_order_invoices", {p_order: o.id}), sb.from("client_orders").select("payment_note").eq("id", o.id).single()])
+      .then(([inv, pn]) => { S.d.oinv[o.id] = {inv: inv || [], paid: ((pn && pn.data) || {}).payment_note === "zaplaceno"}; })
+      .catch(e => { S.d.oinv[o.id] = {err: e.message || String(e), inv: []}; }).finally(render); }
+  if (!X) return '<div class="card"><h2>Platby klienta</h2><div class="empty">Načítám…</div></div>';
+  const st = {uhrazeno: ["ok", "uhrazeno"], castecne: ["warn", "částečně"], neuhrazeno: ["bad", "neuhrazeno"], storno: ["mut", "storno"]};
+  const rows = X.inv.map(i => { const [c, t] = st[i.status] || ["mut", i.status || ""];
+    return '<div class="item"><div class="t"><span class="tag ' + c + '">' + esc(t) + "</span>" + (i.kind === "zalohova" ? "ZF " : "FA ") + esc(i.number) + " · " + kc(i.total_czk) + (i.due_on ? ' <span class="s">splatnost ' + cz(i.due_on) + "</span>" : "") + "</div>"
+      + '<div class="s">' + (i.payments.length ? i.payments.map(p => (p.amount_czk == null ? "celá částka" : kc(p.amount_czk)) + " " + cz(p.paid_on) + (p.manual ? ' (ručně) <button class="btn sm" data-paydel="' + esc(p.id) + '" data-o="' + esc(o.id) + '" style="padding:0 6px;min-height:22px">×</button>' : " (z e-mailu)")).join(" · ") : "zatím bez platby") + "</div>"
+      + (i.status !== "uhrazeno" && i.status !== "storno" ? '<div class="a" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:4px"><input type="date" id="pd-' + esc(i.id) + '" value="' + iso(today()) + '" style="min-height:30px"><input id="pa-' + esc(i.id) + '" inputmode="decimal" placeholder="' + esc(String(Math.round((+i.total_czk || 0) - (+i.paid_czk || 0)))) + ' Kč" style="width:9em;min-height:30px;padding:4px 8px"><button class="btn sm dark" data-payadd="' + esc(i.id) + '" data-o="' + esc(o.id) + '">Zaplaceno</button></div>' : "") + "</div>"; }).join("");
+  return '<div class="card"><h2>Platby klienta <span class="tag mut" title="Vidí jen vedení">jen vedení</span></h2>' + (X.err ? '<div class="empty">Nepodařilo se načíst: ' + esc(X.err) + "</div>" : "")
+    + (rows || '<div class="empty">K zakázce není v ARMANu vystavená faktura.</div>')
+    + '<div class="more" style="margin-top:8px">Prázdná částka = zaplaceno vše, co zbývá. ' + (X.paid ? '<b>Zakázka je ručně označená jako zaplacená.</b> <button class="btn sm" data-paidall="' + esc(o.id) + '" data-on="0">Zrušit</button>' : '<button class="btn sm" data-paidall="' + esc(o.id) + '" data-on="1">Označit celou zakázku jako zaplacenou</button>') + "</div></div>";
+}
 function viewKarta(id) {
   // odkaz může nést i číslo zakázky (Prodeje, Kontrola realizací, Co jsme prodali) – převést na id (AA 11.12.2026)
   if (!ORD(id) && /^\d{5}/.test(id || "")) { const x = (S.d.orders || []).find(z => z.number === id); if (x) { id = x.id; S.kz = id; } }
@@ -454,6 +472,7 @@ function viewKarta(id) {
     + '<div class="flow">' + st.map(s => '<div class="st ' + s.st + '"' + (s.t ? ' title="' + esc(s.t) + '"' : "") + '><div class="n">' + esc(s.n) + '</div><div class="v">' + esc(s.v) + "</div>"
       + (s.files && s.files.length ? '<div class="d files">' + s.files.map(f => fileLink(s.k === "fa" || f.bucket === "doklady" ? "doklady" : "zakazky", f, s.k === "fa" ? ((f.kind === "zalohova" ? "ZF " : "FA ") + f.number) : f.name)).join("") + "</div>" : "") + "</div>").join("") + "</div></div>"
     + (ved() && !o.reklamace ? ekoKarta(o) : "")   // u reklamací ekonomika nemá smysl (AA 18.12.2026)
+    + (ved() ? platbyKarta(o) : "")
     + '<div class="grid"><div class="card"><h2>Údaje</h2><dl class="kv">'
     + [["Objednáno", o.order_date ? odLbl(o) + (o.order_date_src === "odhad" ? " (odhad podle čísla zakázky)" : "") : null], ["Kontakt", o.client_contact], ["Poznámka", o.notes], ["Nakládka", o.loading_weeks], ["Balení", o.packages_note], ["Potvrzenky LAGO", null], ["Období", o.sheet_period]]
       .filter(([, v]) => v).map(([k, v]) => "<dt>" + esc(k) + "</dt><dd>" + (k === "Kontakt" ? linkify(v) : esc(v)) + "</dd>").join("")
@@ -1135,6 +1154,12 @@ document.addEventListener("click", async e => {
   const fu = e.target.closest("[data-fup]"); if (fu) { uploadOrderFile(fu.dataset.fup, fu.dataset.kind); return; }
   const dy = e.target.closest("[data-dbiy]"); if (dy) { S.dbiYear = dy.dataset.dbiy; render(); return; }
   const rk = e.target.closest("[data-rekl]"); if (rk) { setRekl(rk.dataset.rekl, rk.dataset.on === "1"); return; }
+  const pa = e.target.closest("[data-payadd]"); if (pa) { const iid = pa.dataset.payadd, raw = ($("#pa-" + iid).value || "").replace(/\s/g, "").replace(",", ".");
+    const amt = raw === "" ? null : +raw; if (raw !== "" && !(amt > 0)) { toast("Neplatná částka."); return; }
+    pa.disabled = true; rpc("app_manual_payment", {p_inv: iid, p_amount: amt, p_paid_on: $("#pd-" + iid).value || null}).then(() => { toast("Platba zapsána."); delete S.d.oinv[pa.dataset.o]; return load(); }).catch(x => { toast("Nepovedlo se: " + x.message); pa.disabled = false; }); return; }
+  const pdl = e.target.closest("[data-paydel]"); if (pdl) { if (pdl.dataset.ok !== "1") { pdl.dataset.ok = "1"; pdl.textContent = "Smazat?"; return; }
+    rpc("app_delete_manual_payment", {p_id: pdl.dataset.paydel}).then(() => { toast("Platba smazána."); delete S.d.oinv[pdl.dataset.o]; return load(); }).catch(x => toast("Nepovedlo se: " + x.message)); return; }
+  const pal = e.target.closest("[data-paidall]"); if (pal) { rpc("app_set_order_paid", {p_order: pal.dataset.paidall, p_on: pal.dataset.on === "1"}).then(() => { delete S.d.oinv[pal.dataset.paidall]; return load(); }).catch(x => toast("Nepovedlo se: " + x.message)); return; }
   const od = e.target.closest("[data-ocdel]"); if (od) { if (od.dataset.ok !== "1") { od.dataset.ok = "1"; od.textContent = "Odebrat?"; return; } ocEdit(od.dataset.ocdel, od.dataset.oc, false); return; }
   const oa = e.target.closest("[data-ocadd]"); if (oa) { const v = (($("#oc-add-in") || {}).value || "").trim(); if (!v) { toast("Napište číslo potvrzenky."); return; } ocEdit(oa.dataset.ocadd, v, true); return; }
   const mo = e.target.closest("[data-mode]"); if (mo) { setMode(mo.dataset.mode, mo.dataset.m); return; }
