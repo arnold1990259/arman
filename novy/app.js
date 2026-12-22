@@ -29,7 +29,7 @@ async function checkNewVersion() {
 }
 checkNewVersion();
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") checkNewVersion(); });
-const BUILD = 80;   // zvýšit při změně původního ARMANu (obejde mezipaměť prohlížeče)
+const BUILD = 81;   // zvýšit při změně původního ARMANu (obejde mezipaměť prohlížeče)
 const S = {view: "den", q: "", zf: "bezi", d: {}, me: null};
 const ved = () => S.me && S.me.role === "vedeni";
 
@@ -418,7 +418,7 @@ function viewZak() {
   const sumsTo = (from, to) => { if (!V || S.q.trim() || !to) return ""; let out = "";   // i měsíce, ze kterých filtr žádnou zakázku neukazuje
     for (let m = from; m >= to && m >= "2026-10"; m = prevM(m)) out += sumRow(m); return out; };
   // dosavadní součet roku do daného měsíce včetně – stejná čísla jako Výsledky (AA 22.12.2026)
-  if (V && S.d.sov === undefined) { S.d.sov = null; Promise.all([rpc("app_sales_overview"), safe(sb.from("lago_pc6_new").select("year,month,pc6_new_czk").then(r => r.data), [])]).then(([r, pn]) => { S.d.sov = r || {}; S.d.pcNew = Object.fromEntries((pn || []).map(x => [x.year + "-" + x.month, +x.pc6_new_czk])); if (S.view === "zak") render(); }).catch(() => { S.d.sov = {}; }); }
+  if (V && S.d.sov === undefined) { S.d.sov = null; Promise.all([rpc("app_sales_overview"), safe(sb.from("lago_pc6_new").select("year,month,pc6_new_czk").then(r => r.data), [])]).then(([r, pn]) => { if (!r || !(r.months || []).length) throw new Error("prázdné"); S.d.sov = r; S.d.pcNew = Object.fromEntries((pn || []).map(x => [x.year + "-" + x.month, +x.pc6_new_czk])); if (S.view === "zak") render(); }).catch(() => { viewZak.sovTry = (viewZak.sovTry || 0) + 1; S.d.sov = viewZak.sovTry < 3 ? undefined : {}; if (viewZak.sovTry < 3) setTimeout(() => { if (S.view === "zak") render(); }, 4000); }); }
   const ytd = mon => { const y = +mon.slice(0, 4), m = +mon.slice(5, 7), rows = ((S.d.sov || {}).months || []).filter(r => +r.year === y && +r.month <= m); if (!rows.length) return "";
     // PC6 a ziskovost jen z NOVÉHO nábytku – bez výprodeje a ostatních prodejů (AA 22.12.2026); měsíce z Numbers mají PC6 nového zvlášť
     const t = k => rows.reduce((a, r) => a + (+r[k] || 0), 0), PN = S.d.pcNew || {};
