@@ -394,11 +394,14 @@ function viewZak() {
   const nm2 = v => v == null || v === "" ? null : +v;
   const EH = [["PC6", "Prodej nábytku LAGO po slevě a skontu, Kč bez DPH"], ["NC", "Nákup od LAGO, € bez DPH"], ["Z", "Zisk, Kč"], ["Z%", "Ziskovost"], ["Odměna", "Odměna VGJ / HM"], ["P", "Provize"]].map(([t, h]) => '<th class="num" title="' + h + '">' + t + "</th>").join("");
   // horní řádek = součet za měsíc (AA 22.12.2026): vybraný měsíc, jinak aktuální měsíc
-  const sumRow = () => { const mon = S.zm || iso(today()).slice(0, 7), zz = ls.map(o => PZ[o.id]).filter(z => z && String(z.date || "").slice(0, 7) === mon);   // měsíc jako ve Výsledcích (první žádost o fakturu)
+  // součty pro každý měsíc od 10/2026 (AA 22.12.2026), nejnovější nahoře; při vybraném měsíci jen ten
+  const sumRows = () => { const ms = []; for (let m = iso(today()).slice(0, 7); m >= "2026-10"; m = iso(new Date(+m.slice(0, 4), +m.slice(5, 7) - 2, 1)).slice(0, 7)) ms.push(m);
+    return (S.zm ? [S.zm] : ms).map(sumRow).join(""); };
+  const sumRow = mon => { const zz = ls.map(o => PZ[o.id]).filter(z => z && String(z.date || "").slice(0, 7) === mon);   // měsíc jako ve Výsledcích (první žádost o fakturu)
     const sm = f => zz.reduce((a, z) => a + (+z[f] || 0), 0), wp = zz.filter(z => nm2(z.zisk) != null && +z.trzba_po);
     const pct = wp.length ? Math.round(1000 * wp.reduce((a, z) => a + +z.zisk, 0) / wp.reduce((a, z) => a + +z.trzba_po, 0)) / 10 : null;
     const c = v => '<td class="num" style="white-space:nowrap"><b>' + v + "</b></td>";
-    return '<tr style="background:#f1f1ee;border-bottom:2px solid #8a8a85"><td colspan="3"><b>Součet – ' + esc(monthLbl(mon)) + "</b> (" + zz.length + " zakázek s čísly)</td>"
+    return '<tr style="background:#f1f1ee;border-bottom:1px solid #8a8a85"><td colspan="3"><b>Součet – ' + esc(monthLbl(mon)) + "</b> (" + zz.length + " zakázek s čísly)</td>"
       + c(kc(sm("trzba_po"))) + c(Math.round(sm("nakup_eur")).toLocaleString("cs-CZ") + " €") + c(kc(sm("zisk"))) + c(pct == null ? "–" : String(pct).replace(".", ",") + " %") + c(kc(sm("odmena"))) + c(kc(sm("provize"))) + "<td></td></tr>"; };
   const ecell = o => { const z = PZ[o.id], td = (v, t) => '<td class="num" style="white-space:nowrap"' + (t ? ' title="' + esc(t) + '"' : "") + ">" + (v == null ? '<span style="color:#aaa">–</span>' : v) + "</td>";
     if (!z) return td(null) + td(null) + td(null) + td(null) + td(null) + td(null);
@@ -410,7 +413,7 @@ function viewZak() {
   return '<div class="filters">' + F.map(([k, n]) => '<button class="chipf' + (S.zf === k ? " on" : "") + '" data-zf="' + k + '">' + n + "</button>").join("")
     + '<select id="zm" class="btn" aria-label="Měsíc"><option value="">všechny měsíce</option>' + months.map(m => '<option value="' + m + '"' + (S.zm === m ? " selected" : "") + ">" + esc(monthLbl(m)) + "</option>").join("") + "</select>"
     + '<span style="margin-left:auto"></span><button class="btn" data-go="v:new">Nová zakázka</button></div>' + msum
-    + '<div class="card" style="padding:0;overflow:auto"><table class="t"><thead><tr><th>Zakázka</th><th>Klient</th><th>Co</th>' + (V ? EH : "") + '<th title="' + head.join(" · ") + '">Průběh</th></tr></thead><tbody>' + (V ? sumRow() : "")
+    + '<div class="card" style="padding:0;overflow:auto"><table class="t"><thead><tr><th>Zakázka</th><th>Klient</th><th>Co</th>' + (V ? EH : "") + '<th title="' + head.join(" · ") + '">Průběh</th></tr></thead><tbody>' + (V ? sumRows() : "")
     + (shown.map((o, i) => { const st = steps(o), by = Object.fromEntries(st.map(s => [s.k, s])), nm = ((S.d.mont || {})[o.id] || []).map(m => m.day).filter(x => x >= tod).sort()[0];
         const bad = st.filter(s => s.st === "bad");
         // barvy řádků (AA 22.12.2026): běžné lehce zelené, EXPO lehce modré, reklamace lehce žluté, výprodej lehce šedý, speciální případy lehce červené
