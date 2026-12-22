@@ -542,18 +542,24 @@ function viewPla() {
   const byNew = (a, b) => (b.acquired_on || "") < (a.acquired_on || "") ? -1 : (b.acquired_on || "") > (a.acquired_on || "") ? 1 : (+b.oc || 0) - (+a.oc || 0);   // nahoře nejnovější (AA 11.12.2026)
   const all = S.d.topay || [], open = all.filter(r => !r.paid_on && r.status !== "Processed").sort(byNew), wait = all.filter(r => !r.paid_on && r.status === "Processed").sort(byNew),
         paid = all.filter(r => r.paid_on).sort((a, b) => a.paid_on < b.paid_on ? 1 : -1);
-  const sum = open.reduce((a, r) => a + (+r.eur || 0), 0), unk = open.filter(r => r.eur == null || r.eur_src === "potvrzenka").length;
+  const sum = open.reduce((a, r) => a + (+r.eur || 0), 0), unk = open.filter(r => r.eur == null).length;
   const fx = S.d.fx, rate = fx ? +fx.czk : 25, rateLbl = fx ? "kurz ČNB " + String(rate).replace(".", ",") + " Kč/EUR k " + cz(fx.day) : "25 Kč/EUR (kurz ČNB zatím nenačten)";
   S.sel = S.sel || new Set(); [...S.sel].forEach(x => { if (!open.some(r => r.oc === x)) S.sel.delete(x); });
   const selRows = open.filter(r => S.sel.has(r.oc)), selSum = selRows.reduce((a, r) => a + (+r.eur || 0), 0);
-  const row = (r, p) => '<tr' + (p ? ' style="color:#999"' : "") + ">" + (p ? "<td></td>" : '<td><input type="checkbox" data-sel="' + esc(r.oc) + '"' + (S.sel.has(r.oc) ? " checked" : "") + ' aria-label="Vybrat ' + esc(r.oc) + '"></td>') + '<td' + (p ? ' style="text-decoration:line-through"' : "") + '><b>' + esc(r.oc) + "</b></td><td>" + (r.order_id ? '<a href="#kz:' + r.order_id + '">' + esc(r.number) + "</a> " + esc(r.client || "") : '<span style="color:#999">' + esc(r.reference || "") + "</span>")
-    + '</td><td style="font-size:12px;color:#777">' + esc(r.reference || "") + "</td><td>" + esc(STD[r.status_desc] || r.status_desc || "") + "</td><td>" + cz(r.acquired_on) + '</td><td class="num" style="white-space:nowrap' + (p ? ';text-decoration:line-through' : "") + '">' + eur(r.eur)
-    + '</td><td style="width:64px">' + (r.eur_src === "potvrzenka" && !p ? '<span class="tag warn" title="V portálu chybí částka – vzato z potvrzenky, ověřit">ověřit</span>' : "") + "</td><td>"
+  // první sloupec = zakázka (jedno číslo), pod ní řádek za každou potvrzenku (AA 22.12.2026)
+  const row = (r, p, g, first) => '<tr' + (first ? ' class="mstart"' : "") + (p ? ' style="color:#999"' : "") + ">"
+    + (first ? '<td rowspan="' + g.length + '" style="vertical-align:top;border-right:1px solid #e4e4e0;background:#fafaf8">' + (r.order_id ? '<a href="#kz:' + r.order_id + '"><b>' + esc(r.number) + "</b></a><div style=\"font-size:13px\">" + esc(r.client || "") + "</div>" : '<span style="color:#999">bez zakázky</span>')
+        + (g.length > 1 ? '<div class="s" style="font-size:12px;color:#777;margin-top:4px;white-space:nowrap">' + g.length + " potvrzenky · " + eur(g.reduce((a, x) => a + (+x.eur || 0), 0)) + "</div>" : "") + "</td>" : "")
+    + (p ? "<td></td>" : '<td><input type="checkbox" data-sel="' + esc(r.oc) + '"' + (S.sel.has(r.oc) ? " checked" : "") + ' aria-label="Vybrat ' + esc(r.oc) + '"></td>') + '<td' + (p ? ' style="text-decoration:line-through"' : "") + '><b>' + esc(r.oc) + "</b></td>"
+    + '<td style="font-size:12px;color:#777">' + esc(r.reference || "") + "</td><td>" + esc(STD[r.status_desc] || (/z e-mailu/.test(r.status_desc || "") ? "potvrzeno" : r.status_desc) || "") + "</td><td>" + cz(r.acquired_on) + '</td><td class="num" style="white-space:nowrap' + (p ? ';text-decoration:line-through' : "") + '">' + eur(r.eur)
+    + '</td><td style="width:64px">' + (r.eur == null && !p ? '<span class="tag warn" title="U potvrzenky chybí částka">ověřit</span>' : "") + "</td><td>"
     + (p ? '<span class="tag ok">zaplaceno ' + cz(r.paid_on) + "</span>" + (r.paid_source === "email" ? '<span class="tag mut">dle e-mailu Terezy</span>' : "") + ' <button class="btn sm" data-unpay="' + esc(r.oc) + '">vrátit</button>'
        : '<button class="btn sm" data-pay="' + esc(r.oc) + '">Vezeme / zaplaceno</button>') + "</td></tr>";
-  const tbl = (rows, p) => '<div class="card" style="padding:0;overflow:auto"><table class="t"><thead><tr><th></th><th>OC</th><th>Zakázka</th><th>Reference LAGO</th><th>Stav v LAGO</th><th>Potvrzeno</th><th class="num">Částka</th><th></th><th></th></tr></thead><tbody>' + rows.map(r => row(r, p)).join("") + "</tbody></table></div>";
+  const groups = rows => { const m = new Map(); rows.forEach(r => { const k = r.order_id || "oc:" + r.oc; if (!m.has(k)) m.set(k, []); m.get(k).push(r); }); return [...m.values()]; };   // pořadí podle nejnovější potvrzenky zakázky
+  const tbl = (rows, p) => '<div class="card" style="padding:0;overflow:auto"><table class="t"><thead><tr><th>Zakázka</th><th></th><th>Potvrzenka</th><th>Reference LAGO</th><th>Stav</th><th>Potvrzeno</th><th class="num">Částka</th><th></th><th></th></tr></thead><tbody>'
+    + groups(rows).map(g => g.map((r, i) => row(r, p, g, i === 0)).join("")).join("") + "</tbody></table></div>";
   return '<div class="kpis"><div class="kpi bad"><b>' + eur(sum) + '</b><span>potvrzenky v evidenci, které ještě zaplatíme do Itálie (' + open.length + ' ks)</span></div><div class="kpi"><b>' + Math.round(sum * rate).toLocaleString("cs-CZ") + ' Kč</b><span>orientačně – ' + esc(rateLbl) + '</span></div>'
-    + (unk ? '<div class="kpi warn"><b>' + unk + "</b><span>potvrzenek bez částky v portálu – ověřit</span></div>" : "") + "</div>"
+    + (unk ? '<div class="kpi warn"><b>' + unk + "</b><span>potvrzenek bez částky – ověřit</span></div>" : "") + "</div>"
     + '<p class="more" style="margin-top:-6px">Zaškrtněte potvrzenky, které vezeme, a připravte e-mail Martině. Platba do Itálie = den, kdy Tereza napíše Martině, co vezeme. Pak potvrzenka z přehledu sama zmizí (najdete ji dole pod „Zobrazit zaplacené“).</p>'
     + '<div class="card" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:12px 16px"><b>Vybráno ' + selRows.length + " · " + eur(selSum) + "</b>"
     + '<span class="more" style="padding:0">≈ ' + Math.round(selSum * rate).toLocaleString("cs-CZ") + ' Kč</span><span style="flex:1"></span>'
