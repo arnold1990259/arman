@@ -86,7 +86,7 @@ async function load() {
   const t = today();
   // všechny dotazy najednou (dřív se část čekala jeden po druhém → pomalé načítání; AA 2.12.2026)
   const V = ved();
-  const [base, more, vd, topay, pp, , fxr, pk, terms, log, ddone, pouts, pbase] = await Promise.all([
+  const [base, more, vd, topay, pp, , fxr, pk, terms, log, ddone, occ, pouts, pbase] = await Promise.all([
     Promise.all([safe(rpc("app_suggestions"), []), safe(rpc("app_delivery"), []),
       safe(rpc("app_calendar", {p_from: iso(addD(t, -1)), p_to: iso(addD(t, 21))}), []),
       safe(rpc("app_order_pay"), {}), safe(rpc("app_order_montaze"), {}), safe(rpc("app_order_supplies"), {}),
@@ -102,7 +102,7 @@ async function load() {
     safe(sb.from("client_orders").select("id,pickup,pickup_on,no_install,reklamace,next_step").or("pickup.eq.true,no_install.eq.true,reklamace.eq.true,next_step.not.is.null").then(r => r.data), []),
     safe(rpc("app_order_terms"), []),
     safe(sb.from("automat_log").select("step,at,error").like("step", "krok_%").gte("at", new Date(Date.now() - 3 * 864e5).toISOString()).order("at", {ascending: false}).limit(300).then(r => r.data), []),
-    safe(rpc("app_dodani_done"), {}),
+    safe(rpc("app_dodani_done"), {}), safe(rpc("app_oc_checks"), {}),
     V ? safe(sb.from("reward_payouts").select("client_order_id,kind,paid_on").then(r => r.data), []) : Promise.resolve([]),
     V ? safe(sb.from("payout_baseline").select("kdo,upto").then(r => r.data), []) : Promise.resolve([])]);
   const [sugg, deliv, cal, pay, mont, sup, ocSt, fa, files, pc, paidOn, ocMap] = base;
@@ -114,6 +114,7 @@ async function load() {
   const pm = Object.fromEntries((pk || []).map(r => [r.id, r])); S.d.orders.forEach(o => { o.pickup = !!(pm[o.id] && pm[o.id].pickup); o.no_install = !!(pm[o.id] && pm[o.id].no_install); o.pickup_on = pm[o.id] ? pm[o.id].pickup_on : null; o.reklamace = !!(pm[o.id] && pm[o.id].reklamace); o.next_step = pm[o.id] ? pm[o.id].next_step || "" : ""; });
   S.d.log = log;
   S.d.terms = Object.fromEntries((terms || []).map(r => [r.id, r]));
+  S.d.occ = occ || {}; S.d.occFull = {};   // kontrola potvrzenky proti objednávce (AA 22.12.2026)
   S.d.ddone = ddone || {};   // dodání dokončeno + bilance nákladů a příjmů na dodání (AA 22.12.2026)
   S.d.pouts = Object.fromEntries((pouts || []).map(r => [r.client_order_id + "|" + r.kind, r.paid_on])); S.d.pbase = Object.fromEntries((pbase || []).map(r => [r.kdo, r.upto]));
   S.loadedAt = new Date();
@@ -379,6 +380,51 @@ function termLine(o) {
   if (lim) out.push('<span title="Mezní termín pro nás: zaplacení + 10 až 15 týdnů (kalendářní týdny) – do kdy nejpozději má být montáž">max KT ' + wkRange(lim[0], lim[1]) + "</span>");
   return out.length ? '<div class="s" style="font-size:11px;color:#888;white-space:nowrap;line-height:1.35">' + out.join("<br>") + "</div>" : "";
 }
+/* ---------- kontrola potvrzenky LAGO proti objednávce (AA 22.12.2026) – upozornění k posouzení, rozhoduje člověk ---------- */
+function occTag(o) { const c = (S.d.occ || {})[o.id]; if (!c) return ""; const a = +c.open_chyba || 0, b = +c.open_overit || 0;
+  if (c.status === "chyba") return ""; if (!a && !b) return "";
+  return '<div style="margin-top:3px"><span style="display:inline-block;background:' + (a ? "#b3261e" : "#d9730d") + ';color:#fff;font-weight:700;font-size:11.5px;border-radius:4px;padding:1px 5px;line-height:1.3" title="Kontrola potvrzenky LAGO proti objednávce – podrobnosti na kartě zakázky">⚠ potvrzenka: ' + [a ? a + "× chyba" : "", b ? b + "× ověřit" : ""].filter(Boolean).join(", ") + "</span></div>"; }
+function occKarta(o) {
+  const brief = (S.d.occ || {})[o.id];
+  if (!brief) return o.reklamace || o.vyprodej || o.status === "hotovo" ? "" : '<div class="card"><h2>Kontrola potvrzenky proti objednávce</h2><div class="empty">Zatím neproběhla – spustí se sama, jakmile k zakázce dorazí potvrzenka nebo proforma LAGO.</div></div>';
+  const F = S.d.occFull || (S.d.occFull = {});
+  if (F[o.id] === undefined) { F[o.id] = null; rpc("app_oc_check", {p_order: o.id}).then(r => { F[o.id] = r || {err: "nenalezeno"}; render(); }).catch(e => { F[o.id] = {err: e.message || String(e)}; render(); }); }
+  const c = F[o.id]; if (!c) return '<div class="card"><h2>Kontrola potvrzenky proti objednávce</h2><div class="empty">Načítám…</div></div>';
+  if (c.err) return '<div class="card"><h2>Kontrola potvrzenky proti objednávce</h2><div class="empty">Nepodařilo se načíst: ' + esc(c.err) + "</div></div>";
+  const R = c.result || {}, N = R.nalezy || [], M = c.marks || {}, tod = iso(today());
+  const openN = N.filter((n, i) => !M[i] && (n.zavaznost === "chyba" || n.zavaznost === "overit"));
+  const nCh = openN.filter(n => n.zavaznost === "chyba").length, nOv = openN.length - nCh;
+  const head = c.status === "chyba" ? '<span class="tag warn">kontrola se technicky nepovedla – zkusí se znovu</span>'
+    : openN.length ? '<span class="tag" style="background:#b3261e;color:#fff">' + [nCh ? nCh + "× chyba" : "", nOv ? nOv + "× ověřit" : ""].filter(Boolean).join(", ") + "</span>"
+    : N.some(n => n.zavaznost !== "info") ? '<span class="tag ok">vše vyřešeno</span>' : '<span class="tag ok">✓ potvrzenka sedí s podklady</span>';
+  const dl = R.zmeny_do, dlTxt = dl ? (dl >= tod ? '<b style="color:#b3261e">Změny u LAGO jsou možné do ' + cz(dl) + "</b>" : '<span style="color:#777">Termín pro změny u LAGO uplynul ' + cz(dl) + "</span>") : "";
+  const SEV = {chyba: ["CHYBA", "#b3261e"], overit: ["OVĚŘIT", "#d9730d"], info: ["info", "#777"]};
+  const fileA = (bucket, path, name) => path ? '<a href="#" data-open="' + esc(bucket + "|" + path) + '">' + esc(name) + "</a>" : esc(name);
+  const item = (n, i) => { const m = M[i], sv = SEV[n.zavaznost] || SEV.info, act = n.zavaznost !== "info";
+    return '<div class="item" style="align-items:flex-start;gap:10px' + (m ? ";opacity:.55" : "") + '"><div style="min-width:64px"><span style="display:inline-block;background:' + sv[1] + ';color:#fff;font-weight:700;font-size:11.5px;border-radius:4px;padding:1px 6px">' + sv[0] + '</span></div>'
+      + '<div style="flex:1;min-width:0"><div class="t" style="white-space:normal' + (m ? ";text-decoration:line-through" : "") + '">' + esc(n.co || "") + (n.typ ? ' <span class="s" style="color:#777;font-weight:400">· ' + esc(n.typ) + "</span>" : "") + "</div>"
+      + (n.objednavka ? '<div class="s" style="white-space:normal;color:#444;margin-top:2px"><b>Objednávka:</b> ' + esc(n.objednavka) + "</div>" : "")
+      + (n.potvrzenka ? '<div class="s" style="white-space:normal;color:#444"><b>Potvrzenka:</b> ' + esc(n.potvrzenka) + "</div>" : "")
+      + (n.doporuceni ? '<div class="s" style="white-space:normal;color:#777">→ ' + esc(n.doporuceni) + "</div>" : "")
+      + (m ? '<div class="s" style="color:#1a7f37;white-space:normal">' + (m.state === "vyreseno" ? "vyřešeno" : "není chyba") + " – " + esc(m.by || "") + ", " + cz(String(m.at || "").slice(0, 10)) + (m.note ? " · " + esc(m.note) : "") + "</div>" : "") + "</div>"
+      + (act ? '<div style="display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end">' + (m ? '<button class="btn sm" data-occm="' + c.id + '" data-i="' + i + '" data-o="' + o.id + '">vrátit</button>'
+          : '<button class="btn sm dark" data-occm="' + c.id + '" data-i="' + i + '" data-o="' + o.id + '" data-s="vyreseno" title="Opraveno / dořešeno s LAGO">Vyřešeno</button><button class="btn sm" data-occm="' + c.id + '" data-i="' + i + '" data-o="' + o.id + '" data-s="neni_chyba" title="Je to v pořádku, není to chyba">Není chyba</button>') + "</div>" : "") + "</div>"; };
+  const pol = R.polozky || [];
+  return '<div class="card" id="c-occ"><h2>Kontrola potvrzenky proti objednávce ' + head + "</h2>"
+    + '<div class="s" style="white-space:normal;color:#555;margin:-4px 0 8px">Upozornění k posouzení – rozhoduje člověk. Kontrola z ' + cz(String(c.created_at).slice(0, 10)) + ". " + dlTxt
+      + (c.weak ? ' <span class="tag warn">slabá kontrola – k zakázce není nahraná objednávka, porovnáno jen s popisem</span>' : "") + "</div>"
+    + '<div class="s" style="white-space:normal;color:#555;margin-bottom:8px"><b>Porovnáno:</b> ' + ((c.files || []).map(f => fileA("zakazky", f.path, f.filename)).join(", ") || "popis zakázky") + " <b>×</b> " + (c.docs || []).map(d => fileA("doklady", d.path, (d.kind === "proforma" ? "proforma " : "") + d.number)).join(", ") + "</div>"
+    + (c.status === "chyba" ? '<div class="empty">' + esc(c.error || "") + "</div>" : "")
+    + (R.shrnuti ? '<div style="margin-bottom:8px">' + esc(R.shrnuti) + (R.jistota ? ' <span class="s" style="color:#777">(jistota kontroly: ' + esc(R.jistota) + ")</span>" : "") + "</div>" : "")
+    + N.map(item).join("")
+    + ((R.co_nezkontrolovano || []).length ? '<div class="s" style="white-space:normal;color:#8a5a00;margin-top:8px"><b>Co nešlo zkontrolovat:</b> ' + R.co_nezkontrolovano.map(esc).join(" · ") + "</div>" : "")
+    + (pol.length ? '<details style="margin-top:10px"><summary style="cursor:pointer;font-size:13px;color:#555">Objednané položky a jejich řádky v potvrzence (' + pol.length + ")</summary>"
+        + '<div style="overflow:auto;margin-top:6px"><table class="t"><thead><tr><th>#</th><th>Objednáno</th><th>Počet</th><th>Rozměry / provedení</th><th>V potvrzence</th><th>Řádky</th></tr></thead><tbody>'
+        + pol.map(p => { const v = String(p.v_potvrzence || ""), bad = /^(ne|část|nelze)/i.test(v) && !/netýká/i.test(v); return "<tr><td>" + esc(p.c == null ? "" : p.c) + '</td><td style="white-space:normal">' + esc(p.co || "") + '<div class="s" style="color:#777;white-space:normal">' + esc(p.zdroj || "") + "</div></td><td>" + esc(p.pocet || "") + '</td><td style="white-space:normal;font-size:12px">' + esc([p.rozmery, p.provedeni].filter(Boolean).join(" · ")) + '</td><td style="' + (bad ? "color:#b3261e;font-weight:700" : "") + '">' + esc(v) + '</td><td style="font-size:12px">' + esc((p.radky_oc || []).join(", ")) + "</td></tr>"; }).join("")
+        + "</tbody></table></div>"
+        + ((R.navic_v_potvrzence || []).length ? '<div class="s" style="white-space:normal;color:#555;margin-top:6px"><b>V potvrzence navíc:</b> ' + R.navic_v_potvrzence.map(n => esc((n.radek || "") + " " + (n.popis || "") + (n.proc ? " – " + n.proc : ""))).join(" · ") + "</div>" : "") + "</details>" : "")
+    + "</div>";
+}
 function viewZak() {
   const F = [["bezi", "Běžící"], ["problem", "Něco chybí"], ["montaz", "Montáž do 3 týdnů"], ["hotovo", "Hotové"], ["vse", "Vše"]];
   let ls = S.d.orders.filter(hit);
@@ -469,6 +515,7 @@ function viewZak() {
         const zm0 = V && PZ[o.id] ? String(PZ[o.id].date || "").slice(0, 7) : "", jinde = zm0 && om && zm0 !== om && (zm0 >= "2026-10" || om >= "2026-10")
           ? '<div class="s" style="font-size:11px;color:#777;white-space:nowrap" title="V součtu a ve Výsledcích je v měsíci první žádosti o fakturu">počítá se: ' + esc(monthLbl(zm0)) + "</div>" : "";
         return sums + '<tr class="click' + ms + '" data-go="kz:' + o.id + '"' + rowBg + '><td><b>' + esc(o.number) + "</b>" + (o.order_date ? '<div class="s" style="font-size:12px;color:#777;white-space:nowrap">' + esc(odLbl(o)) + "</div>" : "") + jinde + termLine(o) + "</td><td style=\"max-width:150px;white-space:normal;overflow-wrap:anywhere\" title=\"" + esc(o.client_label || "") + "\">" + esc(clientDisp(o)) + (o.arch ? '<div class="s" style="font-size:12px;color:#777">' + esc(o.arch) + "</div>" : "")
+          + occTag(o)
           + (o.next_step ? '<div style="margin-top:3px;display:flex;gap:4px;align-items:flex-start"><span style="background:#ffd24a;color:#111;font-weight:700;font-size:11.5px;border-radius:4px;padding:1px 5px;line-height:1.3" title="Další krok u zakázky">➜ ' + esc(o.next_step) + '</span><button class="btn sm" style="padding:0 5px;min-width:0;height:18px;line-height:16px;font-size:11px" data-nstep="' + o.id + '" data-on="0" title="Hotovo – odškrtnout krok">✓</button></div>' : "") + '</td><td style="font-size:13px;color:#444;max-width:260px">' + esc(o.spec || "") + "</td>" + (V ? ecell(o) : "") + dcell(o)
           + '<td><div class="steps">' + keys.map((k, i) => '<span class="dot ' + ((by[k] || {}).st || "na") + '" title="' + esc(head[i] + ": " + ((by[k] || {}).v || "–")) + '"></span>').join("") + "</div></td></tr>"; }).join("")
       || '<tr><td colspan="12" class="empty">Nic nenalezeno.</td></tr>')
@@ -552,6 +599,7 @@ function viewKarta(id) {
           return '<span style="white-space:nowrap">' + (m ? fileLink("doklady", {path: m.path}, (m.kind === "proforma" ? "proforma " : "OC ") + r) : '<span title="PDF potvrzenky v ARMANu chybí" style="color:#999">' + esc(r) + "</span>")
             + ' <button class="btn sm" data-ocdel="' + esc(o.id) + '" data-oc="' + esc(r) + '" title="Odebrat potvrzenku ze zakázky" style="padding:0 6px;min-height:22px">×</button></span>'; }).join(" ")
       + '<div style="display:flex;gap:6px;margin-top:6px"><input id="oc-add-in" inputmode="numeric" placeholder="č. potvrzenky" style="width:9em;min-height:30px;padding:4px 8px"><button class="btn sm" data-ocadd="' + esc(o.id) + '">Přidat</button></div></dd></dl></div>'
+    + occKarta(o)
     + '<div class="card"><h2>Montáže v kalendáři <span class="cnt">' + mt.length + "</span></h2>" + (mt.map(m => '<div class="item"><div class="t">' + esc(dayLbl(m.day)) + '</div><div class="s">' + esc(m.text || "") + "</div></div>").join("") || '<div class="empty">Zatím žádná.</div>') + '<div style="margin-top:8px"><button class="btn dark sm" data-go="v:mont:' + esc(o.id) + '">' + (mt.length ? "Změnit termín montáže" : "Naplánovat montáž") + "</button></div></div>"
     + '<div class="card"><h2>Dodávky do skladu <span class="cnt">' + sup.length + "</span></h2>" + (sup.map(s => '<div class="item"><div class="t"><span class="tag ' + (s.delivered ? "ok" : "bad") + '">' + (s.delivered ? "dodáno" : "chybí") + "</span>" + esc(supLbl(s)) + '</div><div class="s">' + esc((s.note || "") + (s.delivered_on ? " · " + cz(s.delivered_on) : "")) + "</div>"
       + (s.source === "zbytek" && !s.delivered ? '<div class="a"><button class="btn sm" data-zbok="' + esc(s.id) + '">Dorazilo</button></div>' : "") + "</div>").join("") || '<div class="empty">Bez dodávek.</div>')
@@ -1264,6 +1312,11 @@ document.addEventListener("click", async e => {
   const mlk = e.target.closest("[data-mlink]"); if (mlk) { e.stopPropagation(); mlk.disabled = true;
     sb.from("calendar_entry_orders").insert({entry_id: mlk.dataset.mlink, client_order_id: mlk.dataset.o || null, source: "rucne"}).then(({error}) => {
       if (error) { toast("Nepovedlo se: " + error.message); mlk.disabled = false; return; } toast(mlk.dataset.o ? "Montáž propojena se zakázkou." : "Označeno – není zakázka."); refresh(); }); return; }
+  const om = e.target.closest("[data-occm]"); if (om) { e.stopPropagation(); const st = om.dataset.s || null; let note = null;
+    if (st) { note = prompt(st === "vyreseno" ? "Poznámka – jak se to vyřešilo (nepovinné):" : "Poznámka – proč to není chyba (nepovinné):", ""); if (note === null) return; }
+    om.disabled = true;
+    rpc("app_oc_check_mark", {p_check: om.dataset.occm, p_idx: +om.dataset.i, p_state: st, p_note: note}).then(() => Promise.all([rpc("app_oc_checks"), rpc("app_oc_check", {p_order: om.dataset.o})]))
+      .then(([a, b]) => { S.d.occ = a || {}; S.d.occFull[om.dataset.o] = b; toast(st ? "Uloženo." : "Vráceno mezi otevřené."); render(); }).catch(x => { toast("Nepovedlo se: " + x.message); om.disabled = false; }); return; }
   const ns = e.target.closest("[data-nstep]"); if (ns) { e.stopPropagation(); const oid = ns.dataset.nstep, inp = $("#nstep-" + oid), txt = ns.dataset.on === "1" ? ((inp && inp.value) || "").trim() : ""; ns.disabled = true;
     rpc("app_set_next_step", {p_id: oid, p_text: txt}).then(() => { const o = ORD(oid); if (o) o.next_step = txt; toast(txt ? "Další krok uložen – je vidět v Zakázkách." : "Krok odškrtnut."); render(); }).catch(x => { toast("Nepovedlo se: " + x.message); ns.disabled = false; }); return; }
   const zp = e.target.closest("[data-zpout]"); if (zp) { e.stopPropagation(); zp.disabled = true; const on = zp.dataset.on === "1";
