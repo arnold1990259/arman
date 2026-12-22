@@ -538,6 +538,14 @@ function viewKarta(id) {
 const STD = {"Controllato e confermato": "potvrzeno", "Confermato nel piano di carico": "v plánu nakládky", "Confermato nel piano di spedibilita": "v plánu expedice",
   "Esploso ed impegnato il magazzino, in attesa di essere pianificato per il montaggio finale": "ve výrobě", "Controllato in attesa di conferma": "čeká na potvrzení LAGO"};
 const eur = v => v == null || v === "" ? "?" : (+v).toLocaleString("cs-CZ", {minimumFractionDigits: 2, maximumFractionDigits: 2}) + " EUR";
+// termín expedice z potvrzenky LAGO: „Week NR. 6/2027 - 7/2027“ → „expedice týden 6–7/2027“; po termínu červeně (AA 22.12.2026)
+function expTerm(dl) {
+  const m = [...String(dl || "").matchAll(/(\d{1,2})\s*\/\s*(20\d\d)/g)]; if (!m.length) return "";
+  const a = m[0], b = m[m.length - 1], lbl = a[2] === b[2] ? (a[1] === b[1] ? a[1] : a[1] + "–" + b[1]) + "/" + b[2] : a[1] + "/" + a[2] + "–" + b[1] + "/" + b[2];
+  const jan4 = new Date(+b[2], 0, 4), end = new Date(jan4); end.setDate(jan4.getDate() - ((jan4.getDay() + 6) % 7) + (+b[1] - 1) * 7 + 6);   // neděle posledního týdne
+  const late = end < today();
+  return '<div style="font-size:12px;white-space:nowrap;' + (late ? "color:#b3261e;font-weight:700" : "color:#555") + '"' + (late ? ' title="Termín expedice podle potvrzenky už uplynul"' : "") + ">expedice týden " + lbl + (late ? " – po termínu" : "") + "</div>";
+}
 function viewPla() {
   const byNew = (a, b) => (b.acquired_on || "") < (a.acquired_on || "") ? -1 : (b.acquired_on || "") > (a.acquired_on || "") ? 1 : (+b.oc || 0) - (+a.oc || 0);   // nahoře nejnovější (AA 11.12.2026)
   const all = S.d.topay || [], open = all.filter(r => !r.paid_on && r.status !== "Processed").sort(byNew), wait = all.filter(r => !r.paid_on && r.status === "Processed").sort(byNew),
@@ -551,7 +559,7 @@ function viewPla() {
     + (first ? '<td rowspan="' + g.length + '" style="vertical-align:top;border-right:1px solid #e4e4e0;background:#fafaf8">' + (r.order_id ? '<a href="#kz:' + r.order_id + '"><b>' + esc(r.number) + "</b></a><div style=\"font-size:13px\">" + esc(r.client || "") + "</div>" : '<span style="color:#999">bez zakázky</span>')
         + (g.length > 1 ? '<div class="s" style="font-size:12px;color:#777;margin-top:4px;white-space:nowrap">' + g.length + " potvrzenky · " + eur(g.reduce((a, x) => a + (+x.eur || 0), 0)) + "</div>" : "") + "</td>" : "")
     + (p ? "<td></td>" : '<td><input type="checkbox" data-sel="' + esc(r.oc) + '"' + (S.sel.has(r.oc) ? " checked" : "") + ' aria-label="Vybrat ' + esc(r.oc) + '"></td>') + '<td' + (p ? ' style="text-decoration:line-through"' : "") + '>' + (r.doc_path ? '<a href="#" data-open="' + esc("doklady|" + r.doc_path) + '" title="Otevřít potvrzenku (PDF)"><b>' + esc(r.oc) + "</b></a>" : "<b>" + esc(r.oc) + '</b> <span style="font-size:11px;color:#999" title="PDF potvrzenky v ARMANu není">bez PDF</span>') + "</td>"   // PDF je uložené jednou v dokladech, odsud jen odkaz (AA 22.12.2026)
-    + '<td style="font-size:12px;color:#777">' + esc(r.reference || "") + "</td><td>" + esc(STD[r.status_desc] || (/z e-mailu/.test(r.status_desc || "") ? "potvrzeno" : r.status_desc) || "") + "</td><td>" + cz(r.acquired_on) + '</td><td class="num" style="white-space:nowrap' + (p ? ';text-decoration:line-through' : "") + '">' + eur(r.eur)
+    + '<td style="font-size:12px;color:#777">' + esc(r.reference || "") + "</td><td>" + esc(STD[r.status_desc] || (/z e-mailu/.test(r.status_desc || "") ? "potvrzeno" : r.status_desc) || "") + (p ? "" : expTerm(r.delivery)) + "</td><td>" + cz(r.acquired_on) + '</td><td class="num" style="white-space:nowrap' + (p ? ';text-decoration:line-through' : "") + '">' + eur(r.eur)
     + '</td><td style="width:64px">' + (r.eur == null && !p ? '<span class="tag warn" title="U potvrzenky chybí částka">ověřit</span>' : "") + "</td><td>"
     + (p ? '<span class="tag ok">zaplaceno ' + cz(r.paid_on) + "</span>" + (r.paid_source === "email" ? '<span class="tag mut">dle e-mailu Terezy</span>' : "") + ' <button class="btn sm" data-unpay="' + esc(r.oc) + '">vrátit</button>'
        : '<button class="btn sm" data-pay="' + esc(r.oc) + '">Vezeme / zaplaceno</button>') + "</td></tr>";
