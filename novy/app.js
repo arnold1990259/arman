@@ -417,13 +417,18 @@ function viewZak() {
   const prevM = m => iso(new Date(+m.slice(0, 4), +m.slice(5, 7) - 2, 1)).slice(0, 7);
   const sumsTo = (from, to) => { if (!V || S.q.trim() || !to) return ""; let out = "";   // i měsíce, ze kterých filtr žádnou zakázku neukazuje
     for (let m = from; m >= to && m >= "2026-10"; m = prevM(m)) out += sumRow(m); return out; };
+  // dosavadní součet roku do daného měsíce včetně – stejná čísla jako Výsledky (AA 22.12.2026)
+  if (V && S.d.sov === undefined) { S.d.sov = null; rpc("app_sales_overview").then(r => { S.d.sov = r || {}; if (S.view === "zak") render(); }).catch(() => { S.d.sov = {}; }); }
+  const ytd = mon => { const y = +mon.slice(0, 4), m = +mon.slice(5, 7), rows = ((S.d.sov || {}).months || []).filter(r => +r.year === y && +r.month <= m); if (!rows.length) return "";
+    const t = k => rows.reduce((a, r) => a + (+r[k] || 0), 0);
+    return '<span title="Součet od ledna ' + y + " do " + esc(monthLbl(mon)) + ' včetně – jako ve Výsledcích">rok ' + y + " dosud: PC6 <b>" + kc(Math.round(t("pc6_czk"))) + "</b> · NC <b>" + Math.round(t("nc_eur")).toLocaleString("cs-CZ") + " €</b> · Z <b>" + kc(Math.round(t("z_sum_czk"))) + "</b></span>"; };
   const sumRow = mon => { const zz = (S.d.profit || []).filter(z => String(z.date || "").slice(0, 7) === mon);   // všechny zakázky měsíce, nezávisle na filtru; měsíc jako ve Výsledcích (první žádost o fakturu)
     const sum = (a, f) => a.reduce((x, z) => x + (+f(z) || 0), 0);
     const pc6 = sum(zz.filter(isN), z => z.trzba_po), pcv = pc6 + sum(zz.filter(isV), z => z.trzba_po);
     const zis = sum(zz.filter(z => isN(z) || isV(z) || nm2(z.zisk_doplnky) != null), zC), dop = sum(zz, z => z.zisk_doplnky), zv = sum(zz.filter(isV), z => z.zisk);
     const nc = sum(zz, z => z.nakup_eur) + EXL.filter(e => String(e.date || "").slice(0, 7) === mon).reduce((a, e) => a + (+e.nakup_eur || 0), 0);
     const c = (v, t) => '<td class="num" style="white-space:nowrap"' + (t ? ' title="' + esc(t) + '"' : "") + "><b>" + v + "</b></td>";
-    return '<tr class="mstart" style="background:#f1f1ee" title="Měsíc se počítá jako ve Výsledcích – podle první žádosti o fakturu"><td colspan="3"><b>Součet – ' + esc(monthLbl(mon)) + "</b></td>"
+    return '<tr class="mstart" style="background:#f1f1ee" title="Měsíc se počítá jako ve Výsledcích – podle první žádosti o fakturu"><td style="white-space:nowrap"><b>Součet – ' + esc(monthLbl(mon)) + '</b></td><td colspan="2" style="font-size:12px;color:#444;line-height:1.35">' + ytd(mon) + "</td>"
       + c(kc(pc6)) + c(kc(pcv)) + c(Math.round(nc).toLocaleString("cs-CZ") + " €") + c(kc(zis), "nový nábytek " + kc(zis - zv - dop) + " + výprodej " + kc(zv) + " + doplňky " + kc(dop))
       + c(pcv ? String(Math.round(1000 * zis / pcv) / 10).replace(".", ",") + " %" : "–", "celkový zisk / PC6+V") + c(kc(sum(zz, z => z.odmena))) + c(kc(sum(zz, z => z.provize))) + "<td></td><td></td></tr>"
       + '<tr style="background:#f1f1ee;border-bottom:1px solid #8a8a85" title="Zisk z prodeje doplňků (spotřebiče, matrace apod.) – zadává vedení na kartě zakázky; je součástí zisku Z"><td colspan="6" style="font-size:12px;color:#555;padding-top:2px;padding-bottom:4px">z toho zisk z doplňků (spotřebiče, matrace apod.)</td><td class="num" style="white-space:nowrap;font-size:12px;padding-top:2px;padding-bottom:4px">' + kc(dop) + '</td><td colspan="5"></td></tr>'; };
