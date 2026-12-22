@@ -193,7 +193,8 @@ function steps(o) {
       t: r.has_fa && r.odmena != null ? pct(r.sazba_lago_pct) + " z LAGO " + kc(r.zaklad_lago) + ((+r.dopl || 0) ? " + " + pct(r.sazba_dopl_pct) + " z ostatního sortimentu " + kc(r.dopl) : "") + " (prodejní cena po slevě, skontu" + (prov ? " a provizi" : "") + ")" : ""});
     if (prov) S_.push({k: "prov", n: "Provize " + r.provize_kdo, st: "ok", v: kc(prov), t: "provize " + (r.sazba_prov_pct != null ? pct(r.sazba_prov_pct) + " " : "") + "z ceníkové ceny za přivedení klienta – vede se zvlášť od odměny"});
   }
-  return S_;
+   // reklamace: žádná objednávka, nákupní ceny, faktura, platby ani úhrada (AA 22.12.2026)
+   return o.reklamace ? S_.filter(x => !["obj", "ceny", "fa", "pp", "pay"].includes(x.k)) : S_;
 }
 
 /* ---------- Můj den ---------- */
