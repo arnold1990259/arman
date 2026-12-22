@@ -416,9 +416,10 @@ function viewZak() {
     const zis = sum(zz.filter(z => isN(z) || isV(z) || nm2(z.zisk_doplnky) != null), zC), dop = sum(zz, z => z.zisk_doplnky), zv = sum(zz.filter(isV), z => z.zisk);
     const nc = sum(zz, z => z.nakup_eur) + EXL.filter(e => String(e.date || "").slice(0, 7) === mon).reduce((a, e) => a + (+e.nakup_eur || 0), 0);
     const c = (v, t) => '<td class="num" style="white-space:nowrap"' + (t ? ' title="' + esc(t) + '"' : "") + "><b>" + v + "</b></td>";
-    return '<tr class="mstart" style="background:#f1f1ee;border-bottom:1px solid #8a8a85" title="Měsíc se počítá jako ve Výsledcích – podle první žádosti o fakturu"><td colspan="3"><b>Součet – ' + esc(monthLbl(mon)) + "</b></td>"
+    return '<tr class="mstart" style="background:#f1f1ee" title="Měsíc se počítá jako ve Výsledcích – podle první žádosti o fakturu"><td colspan="3"><b>Součet – ' + esc(monthLbl(mon)) + "</b></td>"
       + c(kc(pc6)) + c(kc(pcv)) + c(Math.round(nc).toLocaleString("cs-CZ") + " €") + c(kc(zis), "nový nábytek " + kc(zis - zv - dop) + " + výprodej " + kc(zv) + " + doplňky " + kc(dop))
-      + c(pcv ? String(Math.round(1000 * zis / pcv) / 10).replace(".", ",") + " %" : "–", "celkový zisk / PC6+V") + c(kc(sum(zz, z => z.odmena))) + c(kc(sum(zz, z => z.provize))) + "<td></td><td></td></tr>"; };
+      + c(pcv ? String(Math.round(1000 * zis / pcv) / 10).replace(".", ",") + " %" : "–", "celkový zisk / PC6+V") + c(kc(sum(zz, z => z.odmena))) + c(kc(sum(zz, z => z.provize))) + "<td></td><td></td></tr>"
+      + '<tr style="background:#f1f1ee;border-bottom:1px solid #8a8a85" title="Zisk z prodeje doplňků (spotřebiče, matrace apod.) – zadává vedení na kartě zakázky; je součástí zisku Z"><td colspan="6" style="font-size:12px;color:#555;padding-top:2px;padding-bottom:4px">z toho zisk z doplňků (spotřebiče, matrace apod.)</td><td class="num" style="white-space:nowrap;font-size:12px;padding-top:2px;padding-bottom:4px">' + kc(dop) + '</td><td colspan="5"></td></tr>'; };
   // odškrtnutí vyplacené odměny / provize přímo v Zakázkách (AA 22.12.2026) – stejná data jako stránka Odměny
   const tick = (o, kind, kdo) => { const base = S.d.pbase[kind === "odmena" ? kdo : "provize"], on = S.d.pouts[o.id + "|" + kind];
     if (!on && base && o.number <= base) return ' <span title="vyplaceno (vše do zakázky ' + esc(base) + ')" style="color:#1a7f37;font-weight:700">✓</span>';
@@ -429,9 +430,9 @@ function viewZak() {
     if (!z) return td(null) + td(null) + td(EXN[o.number] != null ? Math.round(EXN[o.number]).toLocaleString("cs-CZ") + " €" : null, "nákup EXPO") + td(null) + td(null) + td(null) + td(null);
     const it = z.nakup_prov ? x => "<i>" + x + "</i>" : x => x, t = nm2(z.trzba_po), v = isV(z), nw = isN(z), dop = nm2(z.zisk_doplnky), zc = zC(z);
     return td(t == null || v ? null : nw ? kc(t) : '<span style="color:#999">' + kc(t) + "</span>", nw ? "" : v ? "" : "do PC6 se nepočítá (návrh interiéru nebo zatím bez potvrzenky LAGO)")
-      + td(t == null || !(nw || v) ? null : kc(t), v ? "výprodej" : "")
+      + td(t == null || !v ? null : kc(t), v ? "výprodej" : "")
       + td(nm2(z.nakup_eur) == null ? null : Math.round(z.nakup_eur).toLocaleString("cs-CZ") + " €", z.nakup_prov ? "předběžně – z proformy" : "")
-      + td(zc == null ? null : it("<b>" + kc(zc) + "</b>"), dop ? "nábytek " + kc(z.zisk || 0) + " + doplňky " + kc(dop) : z.nakup_prov ? "předběžně – z proformy" : "") + td(nm2(z.pct) == null ? null : z.pct + " %", "ziskovost nábytku")
+      + td(zc == null ? null : it("<b>" + kc(zc) + "</b>") + (dop ? '<div class="s" style="font-size:11px;color:#777;font-weight:400">doplňky ' + kc(dop) + "</div>" : ""), dop ? "nábytek " + kc(z.zisk || 0) + " + doplňky " + kc(dop) : z.nakup_prov ? "předběžně – z proformy" : "") + td(nm2(z.pct) == null ? null : z.pct + " %", "ziskovost nábytku")
       + td(nm2(z.odmena) ? kc(z.odmena) + (z.odmena_kdo ? " " + esc(z.odmena_kdo) : "") + tick(o, "odmena", z.odmena_kdo) : null) + td(nm2(z.provize) ? kc(z.provize) + (z.provize_kdo ? " " + esc(z.provize_kdo) : "") + tick(o, "provize", z.provize_kdo) : null); };
   const head = ["Objednávka", "Potvrzenka", "Ceny", "Sklad", "Montáž", "Faktura", "Úhrada"];
   return '<div class="filters">' + F.map(([k, n]) => '<button class="chipf' + (S.zf === k ? " on" : "") + '" data-zf="' + k + '">' + n + "</button>").join("")
@@ -491,7 +492,7 @@ function ekoKarta(o) {
     (z.chybi || []).length ? ["Chybí", z.chybi.join(", ")] : null].filter(Boolean);
   return '<div class="card"><h2>Ekonomika zakázky <span class="tag mut" title="Vidí jen vedení">jen vedení</span></h2><dl class="kv">'
     + rows.map(([k, v]) => "<dt>" + esc(k) + "</dt><dd>" + (/<b>/.test(v) ? v : esc(v)) + "</dd>").join("")
-    + '<dt>Zisk z doplňků</dt><dd style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><input id="dopl-' + esc(o.id) + '" inputmode="decimal" value="' + (n(z.zisk_doplnky) === null ? "" : String(n(z.zisk_doplnky))) + '" placeholder="Kč (spotřebiče, doplňky)" style="width:12em;min-height:30px;padding:4px 8px"><button class="btn sm" data-dopl="' + esc(o.id) + '">Uložit</button></dd>'
+    + '<dt>Zisk z doplňků <span class="s" style="font-weight:400;color:#777">(spotřebiče, matrace apod.)</span></dt><dd style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><input id="dopl-' + esc(o.id) + '" inputmode="decimal" value="' + (n(z.zisk_doplnky) === null ? "" : String(n(z.zisk_doplnky))) + '" placeholder="Kč (spotřebiče, doplňky)" style="width:12em;min-height:30px;padding:4px 8px"><button class="btn sm" data-dopl="' + esc(o.id) + '">Uložit</button></dd>'
     + "<dt>Zisk celkem</dt><dd><b>" + K(n(z.zisk_celkem) !== null ? z.zisk_celkem : z.zisk) + "</b> (zboží + doplňky)</dd></dl></div>";
 }
 // ruční zadání platby klienta (AA 22.12.2026) – jen vedení; platby z „ZAPLACENO“ od Martiny zůstávají, ručně zadané jdou smazat
