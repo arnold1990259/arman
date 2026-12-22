@@ -357,20 +357,20 @@ const wkN = x => x.y * 100 + x.w;
 const wkRange = (a, b) => { const cy = new Date().getFullYear(), ya = Math.floor(a / 100), yb = Math.floor(b / 100), wa = a % 100, wb = b % 100;
   return (ya === yb ? (wa === wb ? wa : wa + "–" + wb) + (yb !== cy ? "/" + String(yb).slice(2) : "") : wa + "/" + String(ya).slice(2) + "–" + wb + "/" + String(yb).slice(2)); };
 function termLine(o) {
-  const t = (S.d.terms || {})[o.id] || {}; const out = []; let maxW = null;
+  // pořadí a barvy (AA 22.12.2026): zapl. → Itálie KT (z potvrzenky, oranžově) → M (montáž, červeně) → KT (zaplacení + 10 až 15 týdnů, šedě)
+  const t = (S.d.terms || {})[o.id] || {}; const out = [];
   // první úhrada klienta; když přišla až po objednání u LAGO, záloha je z doby před ARMANem → datum nevíme, neukazujeme
   const paid = t.paid_on && !(t.oc_first && t.paid_on > t.oc_first) ? new Date(t.paid_on + "T12:00:00") : null;
-  if (paid) { const w = isoWk(paid), a = isoWk(addD(paid, 70)), b = isoWk(addD(paid, 105)); if (!o.vyprodej) maxW = wkN(b);
-    out.push('<span title="První úhrada klienta">zapl. ' + paid.getDate() + "." + (paid.getMonth() + 1) + ". (" + w.w + ")</span>");
-    if (!o.vyprodej) out.push('<span title="Mezní termín pro nás: dodací lhůta 10–15 týdnů od první úhrady klienta (kalendářní týdny)" style="color:#d9730d;font-weight:700">KT ' + wkRange(wkN(a), wkN(b)) + "</span>"); }   // oranžově (AA 22.12.2026)
-  // pořadí (AA 22.12.2026): zapl. → KT 10–15 týdnů (oranžově) → montáž (červeně) → KT z potvrzenek LAGO (šedě, bez slova LAGO)
-  // naplánovaná montáž (kalendář ARMAN) – AA 15.12.2026; červeně, když je dřív než poslední týden dodání LAGO
+  const lim = paid && !o.vyprodej ? [wkN(isoWk(addD(paid, 70))), wkN(isoWk(addD(paid, 105)))] : null;
+  if (paid) out.push('<span title="První úhrada klienta">zapl. ' + paid.getDate() + "." + (paid.getMonth() + 1) + ". (" + isoWk(paid).w + ")</span>");
+  if (t.oc_from) { const late = lim && t.oc_to > lim[1];
+    out.push('<span title="Týdny dodání z ' + (t.oc_count > 1 ? "všech " + t.oc_count + " potvrzenek" : "potvrzenky") + ' LAGO' + (late ? " – POZDĚJI než KT (zaplacení + 15 týdnů)" : "") + '" style="color:#d9730d;font-weight:700">Itálie KT ' + wkRange(t.oc_from, t.oc_to) + (late ? " ⚠" : "") + "</span>"); }
+  // naplánovaná montáž (kalendář ARMAN) – přiřazuje se ručně
   const md = [...new Set(((S.d.mont || {})[o.id] || []).map(m => m.day))].sort();
   if (md.length) { const tod = iso(today()), nx = md.find(x => x >= tod) || md[md.length - 1], d = new Date(nx + "T12:00:00"), w = isoWk(d);
     const early = t.oc_to && wkN(w) <= t.oc_to;
     out.push('<span title="Naplánovaná montáž' + (md.length > 1 ? " (všechny termíny: " + md.map(x => +x.slice(8, 10) + "." + +x.slice(5, 7) + ".").join(", ") + ")" : "") + (early ? " – NEJPOZDĚJŠÍ DODÁNÍ LAGO JE AŽ V TÝDNU MONTÁŽE NEBO PO NÍ" : "") + '" style="color:#b3261e;font-weight:700">' + (early ? "⚠ " : "") + "M " + d.getDate() + "." + (d.getMonth() + 1) + ". (" + w.w + ")" + (md.length > 1 ? " +" + (md.length - 1) : "") + "</span>"); }
-  if (t.oc_from) { const late = maxW && t.oc_to > maxW;
-    out.push('<span title="Rozmezí kalendářních týdnů dodání na ' + (t.oc_count > 1 ? "všech " + t.oc_count + " potvrzenkách" : "potvrzence") + ' LAGO' + (late ? " – POZDĚJI než max. termín dodání" : "") + '">KT ' + wkRange(t.oc_from, t.oc_to) + "</span>"); }
+  if (lim) out.push('<span title="Mezní termín pro nás: zaplacení + 10 až 15 týdnů (kalendářní týdny)">KT ' + wkRange(lim[0], lim[1]) + "</span>");
   return out.length ? '<div class="s" style="font-size:11px;color:#888;white-space:nowrap;line-height:1.35">' + out.join("<br>") + "</div>" : "";
 }
 function viewZak() {
