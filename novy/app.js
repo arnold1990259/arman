@@ -738,11 +738,13 @@ function viewPrl() {
   const sel = S.prlM || 0;
   // nákup z Itálie v EUR po zakázkách a měsících – jen vedení (AA 22.12.2026)
   const V = ved();
-  if (V && S.d.profit === undefined && !profitLoading) { profitLoading = true; rpc("app_profit").then(pr => { S.d.profit = Array.isArray(pr) ? pr : null; }).catch(() => { S.d.profit = null; }).finally(() => { profitLoading = false; render(); }); }
+  // při chybě (např. ještě nepřihlášeno) zkusit znovu, max. 3× (AA 22.12.2026)
+  S.prlTry = S.prlTry || {p: 0, e: {}};
+  if (V && !S.d.profit && !profitLoading && S.prlTry.p < 3) { profitLoading = true; S.prlTry.p++; rpc("app_profit").then(pr => { S.d.profit = Array.isArray(pr) ? pr : null; }).catch(() => { S.d.profit = null; }).finally(() => { profitLoading = false; setTimeout(render, S.d.profit ? 0 : 1500); }); }
   const PF = {}; (S.d.profit || []).forEach(z => { PF[z.number] = z; });
   // EXPO nákupy na showhouse (bez reklamací) patří do nákupu z Itálie (AA 22.12.2026, 08132)
   S.d.prlExpo = S.d.prlExpo || {};
-  if (V && S.d.prlExpo[y] === undefined) { S.d.prlExpo[y] = null; rpc("app_obrat_expo", {p_year: y}).then(r => { S.d.prlExpo[y] = Array.isArray(r) ? r : []; }).catch(() => { S.d.prlExpo[y] = []; }).finally(render); }
+  if (V && S.d.prlExpo[y] === undefined && (S.prlTry.e[y] || 0) < 3) { S.d.prlExpo[y] = null; S.prlTry.e[y] = (S.prlTry.e[y] || 0) + 1; rpc("app_obrat_expo", {p_year: y}).then(r => { S.d.prlExpo[y] = Array.isArray(r) ? r : undefined; }).catch(() => { S.d.prlExpo[y] = undefined; }).finally(() => setTimeout(render, S.d.prlExpo[y] ? 0 : 1500)); }
   const EX = V ? (S.d.prlExpo[y] || []).map(e => Object.assign({}, e, {expo: true})) : [];
   const eurO = o => { if (o.expo) return o.nakup_eur == null ? null : +o.nakup_eur; const z = PF[o.number]; return z && z.nakup_eur != null ? +z.nakup_eur : null; };
   const ziskO = o => { if (o.expo) return null; const z = PF[o.number]; return z && z.zisk != null ? +z.zisk : null; };
