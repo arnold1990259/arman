@@ -370,7 +370,7 @@ function termLine(o) {
   if (md.length) { const tod = iso(today()), nx = md.find(x => x >= tod) || md[md.length - 1], d = new Date(nx + "T12:00:00"), w = isoWk(d);
     const early = t.oc_to && wkN(w) <= t.oc_to;
     out.push('<span title="Naplánovaná montáž' + (md.length > 1 ? " (všechny termíny: " + md.map(x => +x.slice(8, 10) + "." + +x.slice(5, 7) + ".").join(", ") + ")" : "") + (early ? " – NEJPOZDĚJŠÍ DODÁNÍ LAGO JE AŽ V TÝDNU MONTÁŽE NEBO PO NÍ" : "") + '" style="color:#b3261e;font-weight:700">' + (early ? "⚠ " : "") + "M " + d.getDate() + "." + (d.getMonth() + 1) + ". (" + w.w + ")" + (md.length > 1 ? " +" + (md.length - 1) : "") + "</span>"); }
-  if (lim) out.push('<span title="Mezní termín pro nás: zaplacení + 10 až 15 týdnů (kalendářní týdny)">KT ' + wkRange(lim[0], lim[1]) + "</span>");
+  if (lim) out.push('<span title="Mezní termín pro nás: zaplacení + 10 až 15 týdnů (kalendářní týdny) – do kdy nejpozději má být montáž">max KT ' + wkRange(lim[0], lim[1]) + "</span>");
   return out.length ? '<div class="s" style="font-size:11px;color:#888;white-space:nowrap;line-height:1.35">' + out.join("<br>") + "</div>" : "";
 }
 function viewZak() {
