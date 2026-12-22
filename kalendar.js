@@ -55,6 +55,8 @@
     const rzs = Object.keys(rz).sort().map(m => MN(m) + ": " + rz[m] + (rz[m] === 1 ? " den" : rz[m] < 5 ? " dny" : " dní")).join(" · ");
     const rzBar = rzs ? '<p class="kal-rzs"><span class="kal-e k-montaz k-rez">Rezervace JJ</span> volné, bez zakázky – ' + esc(rzs) + "</p>" : "";
     const by = {}; k.all.forEach(r => { const c = r.kind === "rezervace" ? "montaz" : r.kind; ((by[r.day] = by[r.day] || {})[c] = by[r.day][c] || []).push(r); });   // rezervace JJ ve sloupci montáží
+    // pořadí v rámci dne (AA 22.12.2026): ručně nastavené pořadí, jinak abecedně
+    Object.values(by).forEach(dd => Object.values(dd).forEach(a => a.sort((x, y) => (x.pos ?? 1e9) - (y.pos ?? 1e9) || String(x.text).localeCompare(String(y.text), "cs"))));
     const today = iso(new Date()), cols = KINDS.length + 1;
     let body = "", mob = "";
     // chronologicky: starší nahoře, rolování dolů do budoucna (pondělí nahoře, neděle dole); týden se nedělí podle měsíců
@@ -123,16 +125,20 @@
   function MN(m) { return ["leden","únor","březen","duben","květen","červen","červenec","srpen","září","říjen","listopad","prosinec"][+m.slice(5, 7) - 1] + " " + m.slice(2, 4); }
   function editKal(id, day, kind) {
     const k = K(); const r = (k.all || []).find(x => x.id === id) || {day: day || iso(new Date()), kind: kind || "schuzka", text: ""};
-    const zo = r.id ? (state.orders || []).find(o => (r.client_order_id && o.id === r.client_order_id) || (r.order_no && o.number === r.order_no)) : null;
+    const zo = r.id ? (state.orders || []).find(o => (r.order_id && o.id === r.order_id) || (r.order_no && o.number === r.order_no)) : null;
+    const grp = x => x === "rezervace" ? "montaz" : x;
+    const sib = r.id ? (k.all || []).filter(x => x.day === r.day && grp(x.kind) === grp(r.kind)).length : 0;
     $("#ed").innerHTML = "<h2>" + (r.id ? "Upravit záznam" : "Nový záznam v kalendáři") + "</h2>"
       + fld("Den" + (r.id ? "" : " (od)"), inp("k-day", r.day, "date")) + fld("Sloupec", '<select id="k-kind">' + opt([...KINDS, ["rezervace", "Rezervace JJ (bez zakázky)"]], r.kind) + "</select>")
       + (r.id ? "" : fld("Do (víc dní najednou – nepovinné)", inp("k-to", "", "date")) + fld("Víkendy", '<label><input type="checkbox" id="k-we" checked> bez sobot a nedělí</label>'))
       + fld("Text", '<textarea id="k-text" rows="3">' + esc(r.text || "") + "</textarea>", true)
       + fld("Zakázka (u montáže – propojí termín se zakázkou)", '<input id="k-ord" list="k-ords" placeholder="např. 08113" value="' + esc(r.order_no || "") + '"><datalist id="k-ords">' + (state.orders || []).filter(o => o.status !== "hotovo").map(o => '<option value="' + esc(o.number) + '">' + esc(o.client_label || "") + "</option>").join("") + "</datalist>")
       + (r.id && r.by ? '<p class="sub">Naposledy: ' + esc(r.by) + ", " + esc(new Date(r.at).toLocaleString("cs-CZ")) + "</p>" : "")
-      + '<div class="acts">' + (r.id ? '<button type="button" class="btn" id="k-del">Smazat</button>' : "") + (zo ? '<button type="button" class="btn" id="k-card">Karta zakázky ' + esc(zo.number) + "</button>" : "") + '<button type="button" class="btn" id="x">Zavřít</button><button type="button" class="btn dark" id="save">Uložit</button></div>';
+      + '<div class="acts">' + (r.id ? '<button type="button" class="btn" id="k-del">Smazat</button>' : "") + (sib > 1 ? '<button type="button" class="btn" id="k-up" title="Posunout v tomto dni výš">↑ Dřív</button><button type="button" class="btn" id="k-dn" title="Posunout v tomto dni níž">↓ Později</button>' : "") + (zo ? '<button type="button" class="btn" id="k-card">Karta zakázky ' + esc(zo.number) + "</button>" : "") + '<button type="button" class="btn" id="x">Zavřít</button><button type="button" class="btn dark" id="save">Uložit</button></div>';
     $("#x").onclick = () => $("#dlg").close();
     // z montáže v kalendáři rovnou na kartu zakázky (AA 22.12.2026)
+    if (sib > 1) [["#k-up", -1], ["#k-dn", 1]].forEach(([sel, dir]) => $(sel).onclick = async () => {
+      try { await rpc("app_cal_move", {p_id: r.id, p_dir: dir}); $("#dlg").close(); msg("Pořadí změněno."); k.jump = r.day.slice(0, 7); fetchRange(); } catch (e) { msg("Nepovedlo se: " + (e.message || e)); } });
     if (zo) $("#k-card").onclick = () => { $("#dlg").close(); try { if (window.top !== window) { window.top.location.hash = "kz:" + zo.id; return; } } catch (e) {} location.href = "novy/#kz:" + zo.id; };
     if (r.id) $("#k-del").onclick = async () => {
       try { await rpc("app_delete_cal_entry", {p_id: r.id}); $("#dlg").close(); msg("Smazáno."); k.jump = null; fetchRange(); } catch (e) { msg("Nepovedlo se: " + (e.message || e)); }
