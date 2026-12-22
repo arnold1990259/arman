@@ -393,7 +393,9 @@ function viewZak() {
     + '<div class="card" style="padding:0;overflow:auto"><table class="t"><thead><tr><th>Zakázka</th><th>Klient</th><th>Co</th><th title="' + head.join(" · ") + '">Průběh</th><th>Další montáž</th><th>Stav</th></tr></thead><tbody>'
     + (shown.map((o, i) => { const st = steps(o), by = Object.fromEntries(st.map(s => [s.k, s])), nm = ((S.d.mont || {})[o.id] || []).map(m => m.day).filter(x => x >= tod).sort()[0];
         const bad = st.filter(s => s.st === "bad");
-        const rowBg = o.vyprodej ? ' style="background:#c9c9c4"' : o.highlight === "zluta" ? ' style="background:#fff4bf"' : o.highlight === "oranzova" ? ' style="background:#ffe0b8"' : o.status === "problém" ? ' style="background:#fde3e3"' : "";   // barvy jako v tabulce zakázek (AA 11.12.2026)
+        // barvy řádků (AA 22.12.2026): běžné lehce zelené, EXPO lehce modré, reklamace lehce žluté, výprodej lehce šedý, speciální případy lehce červené
+        const isExpo = /^\s*(expo|1np expo|2np|3np)/i.test(o.client_label || "");
+        const rowBg = ' style="background:' + (o.reklamace || o.highlight === "zluta" ? "#fff6c8" : o.vyprodej ? "#e6e6e2" : o.highlight === "oranzova" || o.status === "problém" ? "#fde4e4" : isExpo ? "#e3eefb" : "#e6f4e4") + '"';
         // tenká linka mezi měsíci (AA 22.12.2026) – měsíc podle data objednávky
         const ms = i > 0 && (o.order_date || "").slice(0, 7) !== (shown[i - 1].order_date || "").slice(0, 7) ? " mstart" : "";
         return '<tr class="click' + ms + '" data-go="kz:' + o.id + '"' + rowBg + '><td><b>' + esc(o.number) + "</b>" + (o.order_date ? '<div class="s" style="font-size:12px;color:#777;white-space:nowrap">' + esc(odLbl(o)) + "</div>" : "") + termLine(o) + "</td><td title=\"" + esc(o.client_label || "") + "\">" + esc(clientDisp(o)) + (o.arch ? '<div class="s" style="font-size:12px;color:#777">' + esc(o.arch) + "</div>" : "") + '</td><td style="font-size:13px;color:#444;max-width:260px">' + esc(o.spec || "") + "</td>"
