@@ -819,21 +819,28 @@ function viewOdm() {
   const B = Z.baseline || {}, bk = r => r.kind === "odmena" ? r.kdo : "provize";
   const settled = r => !!r.paid_on || (B[bk(r)] && r.number <= B[bk(r)]);
   const sum = a => a.reduce((x, r) => x + (+r.amount || 0), 0);
-  const odm = k => (Z.rewards || []).filter(r => r.kind === "odmena" && r.kdo === k), prov = (Z.rewards || []).filter(r => r.kind === "provize");
+  // filtr: všechny / jen rozpracované zakázky / jen hotové (AA 22.12.2026)
+  const F = S.odmF || "vse", run = r => r.status !== "hotovo", fit = r => F === "vse" || (F === "bezi") === run(r);
+  const RW = (Z.rewards || []).filter(fit);
+  const odm = k => RW.filter(r => r.kind === "odmena" && r.kdo === k), prov = RW.filter(r => r.kind === "provize");
+  const unAll = (k, f) => sum((Z.rewards || []).filter(r => f(r) && !settled(r) && run(r)));
   const openInv = (Z.invoices || []), invSum = openInv.reduce((a, i) => a + ((+i.total || 0) - (+i.paid || 0)), 0), tod = iso(today());
   const tbl = (rows, key, withKdo) => { const base = B[key] || "", vis = rows.filter(r => !(base && r.number <= base && !r.paid_on)), hid = rows.filter(r => base && r.number <= base && !r.paid_on);
     return '<div class="more" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0 0 8px">Vyplaceno vše až do zakázky č. <input id="bl-' + esc(key) + '" value="' + esc(base) + '" placeholder="např. 08098" style="width:7em;min-height:30px;padding:4px 8px"><button class="btn sm" data-bl="' + esc(key) + '">Uložit</button>'
       + (hid.length ? "<span>– " + hid.length + " starších zakázek (" + kc(sum(hid)) + ") se bere jako vyplacené</span>" : "") + "</div>"
-      + '<div style="overflow:auto"><table class="t"><thead><tr><th>Zakázka</th><th>Klient</th>' + (withKdo ? "<th>Komu</th>" : "") + '<th class="num">Částka</th><th>Vyúčtováno</th><th>Vyplaceno</th></tr></thead><tbody>'
+      + '<div style="overflow:auto"><table class="t"><thead><tr><th>Zakázka</th><th>Klient</th>' + (withKdo ? "<th>Komu</th>" : "") + '<th>Zakázka je</th><th class="num">Částka</th><th>Vyúčtováno</th><th>Vyplaceno</th></tr></thead><tbody>'
       + (vis.map(r => '<tr' + (r.paid_on ? ' style="color:#999"' : "") + '><td><a href="#kz:' + r.id + '"><b>' + esc(r.number) + "</b></a></td><td>" + esc(r.client || "") + "</td>" + (withKdo ? "<td>" + esc(r.kdo || "–") + "</td>" : "")
+          + "<td>" + (run(r) ? '<span class="tag warn">rozpracovaná</span>' : '<span class="tag ok">hotová</span>') + "</td>"
           + '<td class="num"' + (r.paid_on ? ' style="text-decoration:line-through"' : "") + ">" + kc(r.amount) + "</td><td>" + (r.claimed_on ? cz(r.claimed_on) : '<span style="color:#aaa">–</span>') + "</td><td>"
           + (r.paid_on ? '<span class="tag ok">' + cz(r.paid_on) + '</span> <button class="btn sm" data-pout="' + r.id + '" data-k="' + r.kind + '" data-on="0">vrátit</button>' : '<button class="btn sm" data-pout="' + r.id + '" data-k="' + r.kind + '" data-on="1">Vyplaceno</button>') + "</td></tr>").join("")
-        || '<tr><td colspan="6" class="empty">Nic.</td></tr>')
-      + '<tr><td colspan="' + (withKdo ? 3 : 2) + '"><b>Nevyplaceno</b></td><td class="num"><b>' + kc(sum(vis.filter(r => !r.paid_on))) + "</b></td><td></td><td></td></tr></tbody></table></div>"; };
+        || '<tr><td colspan="7" class="empty">Nic.</td></tr>')
+      + '<tr><td colspan="' + (withKdo ? 4 : 3) + '"><b>Nevyplaceno</b>' + (F === "vse" ? ' <span class="s" style="color:#777">(z toho rozpracované zakázky ' + kc(sum(vis.filter(r => !r.paid_on && run(r)))) + ")</span>" : "") + '</td><td class="num"><b>' + kc(sum(vis.filter(r => !r.paid_on))) + "</b></td><td></td><td></td></tr></tbody></table></div>"; };
   const un = a => sum(a.filter(r => !settled(r)));
   const ord = (Z.orders || []).map(o => Object.assign({}, o, {rest: o.pc != null && +o.invoiced < +o.pc * 0.98 ? Math.round(+o.pc - +o.invoiced / 1.21) : null})).filter(o => o.rest != null || !+o.n_inv);
-  return '<div class="kpis"><div class="kpi bad"><b>' + kc(un(odm("HM"))) + '</b><span>nevyplacené odměny HM</span></div><div class="kpi bad"><b>' + kc(un(odm("VGJ"))) + '</b><span>nevyplacené odměny VGJ</span></div>'
-    + '<div class="kpi bad"><b>' + kc(un(prov)) + '</b><span>nevyplacené provize</span></div><div class="kpi warn"><b>' + kc(invSum) + '</b><span>neuhrazené faktury klientů (' + openInv.length + ")</span></div></div>"
+  const lbl = F === "bezi" ? " – rozpracované zakázky" : F === "hotovo" ? " – hotové zakázky" : "", sub = (k, f) => F === "vse" ? '<br><span>z toho rozpracované ' + kc(unAll(k, f)) + "</span>" : "";
+  return '<div class="filters">' + [["vse", "Všechny zakázky"], ["bezi", "Jen rozpracované"], ["hotovo", "Jen hotové"]].map(([k, n]) => '<button class="chipf' + (F === k ? " on" : "") + '" data-odmf="' + k + '">' + n + "</button>").join("") + "</div>"
+    + '<div class="kpis"><div class="kpi bad"><b>' + kc(un(odm("HM"))) + '</b><span>nevyplacené odměny HM' + lbl + "</span>" + sub("HM", r => r.kind === "odmena" && r.kdo === "HM") + '</div><div class="kpi bad"><b>' + kc(un(odm("VGJ"))) + '</b><span>nevyplacené odměny VGJ' + lbl + "</span>" + sub("VGJ", r => r.kind === "odmena" && r.kdo === "VGJ") + "</div>"
+    + '<div class="kpi bad"><b>' + kc(un(prov)) + '</b><span>nevyplacené provize' + lbl + "</span>" + sub("p", r => r.kind === "provize") + '</div><div class="kpi warn"><b>' + kc(invSum) + '</b><span>neuhrazené faktury klientů (' + openInv.length + ")</span></div></div>"
     + '<p class="more" style="margin-top:-6px">ARMAN zatím neví, co už bylo vyplaceno. U každé osoby zadejte číslo poslední zakázky, do které je vše vyplaceno, a další odškrtávejte tlačítkem „Vyplaceno“. Částky odměn jsou z ekonomiky zakázek.</p>'
     + '<div class="card"><h2>Odměny HM</h2>' + tbl(odm("HM"), "HM") + '</div><div class="card"><h2>Odměny VGJ</h2>' + tbl(odm("VGJ"), "VGJ") + "</div>"
     + '<div class="card"><h2>Provize</h2>' + tbl(prov, "provize", true) + "</div>"
@@ -1221,6 +1228,7 @@ document.addEventListener("click", async e => {
   const sc = e.target.closest("[data-sec]"); if (sc) { S.sec = sc.dataset.sec; try { localStorage.setItem("arman-sec", S.sec); } catch (er) {}
     const first = MENU.find(m => secOf(m) === S.sec && (!m[3] || ved())); S.view = first ? first[0] : "den"; location.hash = S.view; render(); scrollTo(0, 0); return; }
   const pyr = e.target.closest("[data-prly]"); if (pyr) { S.prlY = +pyr.dataset.prly; S.prlM = 0; render(); return; }
+  const of = e.target.closest("[data-odmf]"); if (of) { S.odmF = of.dataset.odmf; render(); return; }
   const po = e.target.closest("[data-pout]"); if (po) { po.disabled = true; rpc("app_set_payout", {p_order: po.dataset.pout, p_kind: po.dataset.k, p_on: po.dataset.on === "1"}).then(() => { S.d.zav = undefined; render(); }).catch(x => { toast("Nepovedlo se: " + x.message); po.disabled = false; }); return; }
   const bl = e.target.closest("[data-bl]"); if (bl) { rpc("app_set_payout_baseline", {p_kdo: bl.dataset.bl, p_upto: $("#bl-" + bl.dataset.bl).value || ""}).then(() => { toast("Uloženo."); S.d.zav = undefined; render(); }).catch(x => toast("Nepovedlo se: " + x.message)); return; }
   const pmo = e.target.closest("[data-prlm]"); if (pmo) { S.prlM = +pmo.dataset.prlm; render(); return; }
