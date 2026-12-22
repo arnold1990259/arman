@@ -156,7 +156,8 @@ function steps(o) {
            v: o.vyprodej && noOc ? "výprodej – bez potvrzenky" : noOc ? (pfRefs.length ? "zatím jen proforma " + pfRefs.join(", ") : small ? "bez LAGO" : "zatím není")
              : (oc.missing || []).length ? (oc.missing.every(r => ((d.ocMap || {})[r] || {}).kind === "proforma") ? "zatím jen proforma " + oc.missing.join(", ") : "chybí PDF " + oc.missing.join(", "))
              : "OC " + oc.expected.join(", ")});
-  if (!checked(o)) S_.push({k: "ceny", n: "Nákupní ceny", st: "na", v: "nekontroluje se (zakázka do 08124)"});
+  if (o.reklamace) S_.push({k: "ceny", n: "Nákupní ceny", st: "na", v: "reklamace – neplatíme, neřeší se"});   // AA 22.12.2026 (08131)
+  else if (!checked(o)) S_.push({k: "ceny", n: "Nákupní ceny", st: "na", v: "nekontroluje se (zakázka do 08124)"});
   else S_.push({k: "ceny", n: "Nákupní ceny", st: !pc ? "na" : pc.ok ? "ok" : "bad", v: !pc ? "–" : pc.ok ? "sedí (" + pc.actual_pct + " %)" : pc.actual_pct + " % místo " + pc.expected_pct + " %"});
   S_.push({k: "nak", n: "Nakládka", st: o.loading_weeks ? "ok" : "na", v: o.loading_weeks ? "týden " + o.loading_weeks : "–"});
   S_.push({k: "sklad", n: "Sklad", st: !sup.length ? "na" : missSup.length ? (next && daysTo(next.day) <= 14 ? "bad" : "warn") : "ok",
