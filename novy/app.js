@@ -86,7 +86,7 @@ async function load() {
   const t = today();
   // všechny dotazy najednou (dřív se část čekala jeden po druhém → pomalé načítání; AA 2.12.2026)
   const V = ved();
-  const [base, more, vd, topay, pp, , fxr, pk, terms, log] = await Promise.all([
+  const [base, more, vd, topay, pp, , fxr, pk, terms, log, ddone, pouts, pbase] = await Promise.all([
     Promise.all([safe(rpc("app_suggestions"), []), safe(rpc("app_delivery"), []),
       safe(rpc("app_calendar", {p_from: iso(addD(t, -1)), p_to: iso(addD(t, 21))}), []),
       safe(rpc("app_order_pay"), {}), safe(rpc("app_order_montaze"), {}), safe(rpc("app_order_supplies"), {}),
@@ -101,7 +101,10 @@ async function load() {
     safe(sb.from("fx_rates").select("day,czk").eq("currency", "EUR").order("day", {ascending: false}).limit(1).then(r => r.data), []),
     safe(sb.from("client_orders").select("id,pickup,pickup_on,no_install,reklamace").or("pickup.eq.true,no_install.eq.true,reklamace.eq.true").then(r => r.data), []),
     safe(rpc("app_order_terms"), []),
-    safe(sb.from("automat_log").select("step,at,error").like("step", "krok_%").gte("at", new Date(Date.now() - 3 * 864e5).toISOString()).order("at", {ascending: false}).limit(300).then(r => r.data), [])]);
+    safe(sb.from("automat_log").select("step,at,error").like("step", "krok_%").gte("at", new Date(Date.now() - 3 * 864e5).toISOString()).order("at", {ascending: false}).limit(300).then(r => r.data), []),
+    safe(rpc("app_dodani_done"), {}),
+    V ? safe(sb.from("reward_payouts").select("client_order_id,kind,paid_on").then(r => r.data), []) : Promise.resolve([]),
+    V ? safe(sb.from("payout_baseline").select("kdo,upto").then(r => r.data), []) : Promise.resolve([])]);
   const [sugg, deliv, cal, pay, mont, sup, ocSt, fa, files, pc, paidOn, ocMap] = base;
   Object.assign(S.d, {sugg, deliv, cal, pay, mont, sup, ocSt, fa, files, pc, paidOn, ocMap});
   [S.d.mlink, S.d.odr, S.d.am, S.d.logi, S.d.dm] = more;   // doprava a montáž u zakázky vidí všichni (AA 11.12.2026)
@@ -111,6 +114,8 @@ async function load() {
   const pm = Object.fromEntries((pk || []).map(r => [r.id, r])); S.d.orders.forEach(o => { o.pickup = !!(pm[o.id] && pm[o.id].pickup); o.no_install = !!(pm[o.id] && pm[o.id].no_install); o.pickup_on = pm[o.id] ? pm[o.id].pickup_on : null; o.reklamace = !!(pm[o.id] && pm[o.id].reklamace); });
   S.d.log = log;
   S.d.terms = Object.fromEntries((terms || []).map(r => [r.id, r]));
+  S.d.ddone = ddone || {};   // dodání dokončeno + bilance nákladů a příjmů na dodání (AA 22.12.2026)
+  S.d.pouts = Object.fromEntries((pouts || []).map(r => [r.client_order_id + "|" + r.kind, r.paid_on])); S.d.pbase = Object.fromEntries((pbase || []).map(r => [r.kdo, r.upto]));
   S.loadedAt = new Date();
 }
 
@@ -413,7 +418,13 @@ function viewZak() {
     const c = (v, t) => '<td class="num" style="white-space:nowrap"' + (t ? ' title="' + esc(t) + '"' : "") + "><b>" + v + "</b></td>";
     return '<tr class="mstart" style="background:#f1f1ee;border-bottom:1px solid #8a8a85" title="Měsíc se počítá jako ve Výsledcích – podle první žádosti o fakturu"><td colspan="3"><b>Součet – ' + esc(monthLbl(mon)) + "</b></td>"
       + c(kc(pc6)) + c(kc(pcv)) + c(Math.round(nc).toLocaleString("cs-CZ") + " €") + c(kc(zis), "nový nábytek " + kc(zis - zv - dop) + " + výprodej " + kc(zv) + " + doplňky " + kc(dop))
-      + c(pcv ? String(Math.round(1000 * zis / pcv) / 10).replace(".", ",") + " %" : "–", "celkový zisk / PC6+V") + c(kc(sum(zz, z => z.odmena))) + c(kc(sum(zz, z => z.provize))) + "<td></td></tr>"; };
+      + c(pcv ? String(Math.round(1000 * zis / pcv) / 10).replace(".", ",") + " %" : "–", "celkový zisk / PC6+V") + c(kc(sum(zz, z => z.odmena))) + c(kc(sum(zz, z => z.provize))) + "<td></td><td></td></tr>"; };
+  // odškrtnutí vyplacené odměny / provize přímo v Zakázkách (AA 22.12.2026) – stejná data jako stránka Odměny
+  const tick = (o, kind, kdo) => { const base = S.d.pbase[kind === "odmena" ? kdo : "provize"], on = S.d.pouts[o.id + "|" + kind];
+    if (!on && base && o.number <= base) return ' <span title="vyplaceno (vše do zakázky ' + esc(base) + ')" style="color:#1a7f37;font-weight:700">✓</span>';
+    return ' <button class="btn sm" style="padding:0 6px;min-width:0;' + (on ? "color:#1a7f37;font-weight:700" : "color:#999") + '" data-zpout="' + o.id + '" data-k="' + kind + '" data-on="' + (on ? 0 : 1) + '" title="' + (on ? "vyplaceno " + cz(on) + " – kliknutím vrátit" : "označit jako vyplaceno") + '">' + (on ? "✓" : "☐") + "</button>"; };
+  const dcell = o => { const d = S.d.ddone[o.id]; if (!d) return '<td></td>'; const b = +d.bal || 0;
+    return '<td class="num" style="white-space:nowrap;font-weight:700;color:' + (b < 0 ? "#b3261e" : b > 0 ? "#1a7f37" : "#777") + '" title="Bilance dodání (příjmy − náklady), dokončeno ' + cz(d.on) + '">' + kc(b) + "</td>"; };
   const ecell = o => { const z = PZ[o.id], td = (v, t) => '<td class="num" style="white-space:nowrap"' + (t ? ' title="' + esc(t) + '"' : "") + ">" + (v == null ? '<span style="color:#aaa">–</span>' : v) + "</td>";
     if (!z) return td(null) + td(null) + td(EXN[o.number] != null ? Math.round(EXN[o.number]).toLocaleString("cs-CZ") + " €" : null, "nákup EXPO") + td(null) + td(null) + td(null) + td(null);
     const it = z.nakup_prov ? x => "<i>" + x + "</i>" : x => x, t = nm2(z.trzba_po), v = isV(z), nw = isN(z), dop = nm2(z.zisk_doplnky), zc = zC(z);
@@ -421,12 +432,12 @@ function viewZak() {
       + td(t == null || !(nw || v) ? null : kc(t), v ? "výprodej" : "")
       + td(nm2(z.nakup_eur) == null ? null : Math.round(z.nakup_eur).toLocaleString("cs-CZ") + " €", z.nakup_prov ? "předběžně – z proformy" : "")
       + td(zc == null ? null : it("<b>" + kc(zc) + "</b>"), dop ? "nábytek " + kc(z.zisk || 0) + " + doplňky " + kc(dop) : z.nakup_prov ? "předběžně – z proformy" : "") + td(nm2(z.pct) == null ? null : z.pct + " %", "ziskovost nábytku")
-      + td(nm2(z.odmena) ? kc(z.odmena) + (z.odmena_kdo ? " " + esc(z.odmena_kdo) : "") : null) + td(nm2(z.provize) ? kc(z.provize) + (z.provize_kdo ? " " + esc(z.provize_kdo) : "") : null); };
+      + td(nm2(z.odmena) ? kc(z.odmena) + (z.odmena_kdo ? " " + esc(z.odmena_kdo) : "") + tick(o, "odmena", z.odmena_kdo) : null) + td(nm2(z.provize) ? kc(z.provize) + (z.provize_kdo ? " " + esc(z.provize_kdo) : "") + tick(o, "provize", z.provize_kdo) : null); };
   const head = ["Objednávka", "Potvrzenka", "Ceny", "Sklad", "Montáž", "Faktura", "Úhrada"];
   return '<div class="filters">' + F.map(([k, n]) => '<button class="chipf' + (S.zf === k ? " on" : "") + '" data-zf="' + k + '">' + n + "</button>").join("")
     + '<select id="zm" class="btn" aria-label="Měsíc"><option value="">všechny měsíce</option>' + months.map(m => '<option value="' + m + '"' + (S.zm === m ? " selected" : "") + ">" + esc(monthLbl(m)) + "</option>").join("") + "</select>"
     + '<span style="margin-left:auto"></span><button class="btn" data-go="v:new">Nová zakázka</button></div>' + msum
-    + '<div class="card" style="padding:0;overflow:auto"><table class="t"><thead><tr><th>Zakázka</th><th>Klient</th><th>Co</th>' + (V ? EH : "") + '<th title="' + head.join(" · ") + '">Průběh</th></tr></thead><tbody>'
+    + '<div class="card" style="padding:0;overflow:auto"><table class="t"><thead><tr><th>Zakázka</th><th>Klient</th><th>Co</th>' + (V ? EH : "") + '<th class="num" title="Bilance dodání: příjmy za dopravu, montáž a vícepráce minus náklady na dodání. Ukáže se, až je na kartě zakázky „Dodání dokončeno“.">Dodání</th><th title="' + head.join(" · ") + '">Průběh</th></tr></thead><tbody>'
     + (shown.map((o, i) => { const st = steps(o), by = Object.fromEntries(st.map(s => [s.k, s])), nm = ((S.d.mont || {})[o.id] || []).map(m => m.day).filter(x => x >= tod).sort()[0];
         const bad = st.filter(s => s.st === "bad");
         // barvy řádků (AA 22.12.2026): běžné lehce zelené, EXPO lehce modré, reklamace lehce žluté, výprodej lehce šedý, speciální případy lehce červené
@@ -442,9 +453,9 @@ function viewZak() {
         if (om && (!viewZak.minM || om < viewZak.minM)) viewZak.minM = om;
         const zm0 = V && PZ[o.id] ? String(PZ[o.id].date || "").slice(0, 7) : "", jinde = zm0 && om && zm0 !== om && (zm0 >= "2026-10" || om >= "2026-10")
           ? '<div class="s" style="font-size:11px;color:#777;white-space:nowrap" title="V součtu a ve Výsledcích je v měsíci první žádosti o fakturu">počítá se: ' + esc(monthLbl(zm0)) + "</div>" : "";
-        return sums + '<tr class="click' + ms + '" data-go="kz:' + o.id + '"' + rowBg + '><td><b>' + esc(o.number) + "</b>" + (o.order_date ? '<div class="s" style="font-size:12px;color:#777;white-space:nowrap">' + esc(odLbl(o)) + "</div>" : "") + jinde + termLine(o) + "</td><td style=\"max-width:150px;white-space:normal;overflow-wrap:anywhere\" title=\"" + esc(o.client_label || "") + "\">" + esc(clientDisp(o)) + (o.arch ? '<div class="s" style="font-size:12px;color:#777">' + esc(o.arch) + "</div>" : "") + '</td><td style="font-size:13px;color:#444;max-width:260px">' + esc(o.spec || "") + "</td>" + (V ? ecell(o) : "")
+        return sums + '<tr class="click' + ms + '" data-go="kz:' + o.id + '"' + rowBg + '><td><b>' + esc(o.number) + "</b>" + (o.order_date ? '<div class="s" style="font-size:12px;color:#777;white-space:nowrap">' + esc(odLbl(o)) + "</div>" : "") + jinde + termLine(o) + "</td><td style=\"max-width:150px;white-space:normal;overflow-wrap:anywhere\" title=\"" + esc(o.client_label || "") + "\">" + esc(clientDisp(o)) + (o.arch ? '<div class="s" style="font-size:12px;color:#777">' + esc(o.arch) + "</div>" : "") + '</td><td style="font-size:13px;color:#444;max-width:260px">' + esc(o.spec || "") + "</td>" + (V ? ecell(o) : "") + dcell(o)
           + '<td><div class="steps">' + keys.map((k, i) => '<span class="dot ' + ((by[k] || {}).st || "na") + '" title="' + esc(head[i] + ": " + ((by[k] || {}).v || "–")) + '"></span>').join("") + "</div></td></tr>"; }).join("")
-      || '<tr><td colspan="11" class="empty">Nic nenalezeno.</td></tr>')
+      || '<tr><td colspan="12" class="empty">Nic nenalezeno.</td></tr>')
     + "</tbody></table></div>" + (ls.length > shown.length ? '<p class="more">Zobrazeno ' + shown.length + " z " + ls.length + " – upřesněte hledání.</p>" : "")
     + '<p class="more">Průběh: ' + head.map((h, i) => (i + 1) + " " + h).join(" · ") + ' – <span class="dot ok" style="display:inline-block"></span> hotovo <span class="dot warn" style="display:inline-block"></span> čeká <span class="dot bad" style="display:inline-block"></span> chybí / problém</p>';
 }
@@ -509,7 +520,7 @@ function viewKarta(id) {
   const mt = ((d.mont || {})[id] || []).slice().sort((a, b) => a.day < b.day ? -1 : 1), sup = (d.sup || {})[id] || [], fl = (d.files || {})[id] || [];
   const fileLink = (bucket, f, label) => '<a href="#" data-open="' + esc(bucket + "|" + f.path) + '">' + esc(label || f.name || f.number || "PDF") + "</a>";
   return '<div class="card"><div class="kz-head"><div><h2>' + esc(o.number) + " · " + esc(clientDisp(o)) + (o.reklamace ? ' <span class="tag warn">reklamace</span>' : "") + '</h2><div class="sub">' + esc(o.spec || "") + (o.arch ? " · architekt " + esc(o.arch) : "") + "</div></div>"
-    + '<div style="display:flex;gap:6px;flex-wrap:wrap">' + (o.status === "hotovo" ? '<button class="btn" data-done="' + id + '" data-on="0">Vrátit mezi běžící</button>' : '<button class="btn dark" data-done="' + id + '" data-on="1">✓ Dokončeno – do hotových</button>') + (o.pickup || o.no_install ? '<button class="btn" data-mode="' + id + '" data-m="montaz">Změnit na montáž</button>' : "") + (o.no_install ? "" : '<button class="btn" data-mode="' + id + '" data-m="doprava">Jen doprava (bez montáže)</button>') + (o.pickup ? "" : '<button class="btn" data-pickup="' + id + '" data-on="1">Vyzvedne si zákazník</button>') + (o.pickup ? '<button class="btn" data-pickup="' + id + '" data-on="1">Termín vyzvednutí</button>' : "") + '<button class="btn" data-pplan="' + id + '">Platební plán</button><button class="btn" data-go="v:costs:' + id + '">Dodání náklady + příjmy navíc</button><button class="btn" data-go="v:proto:' + id + '">Předávací protokol</button><button class="btn" data-go="v:zakold:' + id + '">Upravit zakázku</button><button class="btn" data-delord="' + id + '" style="color:#b3261e">Smazat zakázku</button><button class="btn" data-go="v:zak">← Zakázky</button></div></div>'
+    + '<div style="display:flex;gap:6px;flex-wrap:wrap">' + (o.status === "hotovo" ? '<button class="btn" data-done="' + id + '" data-on="0">Vrátit mezi běžící</button>' : '<button class="btn dark" data-done="' + id + '" data-on="1">✓ Dokončeno – do hotových</button>') + (o.pickup || o.no_install ? '<button class="btn" data-mode="' + id + '" data-m="montaz">Změnit na montáž</button>' : "") + (o.no_install ? "" : '<button class="btn" data-mode="' + id + '" data-m="doprava">Jen doprava (bez montáže)</button>') + (o.pickup ? "" : '<button class="btn" data-pickup="' + id + '" data-on="1">Vyzvedne si zákazník</button>') + (o.pickup ? '<button class="btn" data-pickup="' + id + '" data-on="1">Termín vyzvednutí</button>' : "") + '<button class="btn" data-pplan="' + id + '">Platební plán</button><button class="btn" data-go="v:costs:' + id + '">Dodání náklady + příjmy navíc</button>' + (S.me && ["vedeni", "provoz"].includes(S.me.role) ? ((S.d.ddone || {})[id] ? '<button class="btn" data-ddone="' + id + '" data-on="0" title="Bilance dodání ' + kc(+S.d.ddone[id].bal || 0) + ' – kliknutím vrátit mezi nedokončené">✓ Dodání dokončeno ' + cz(S.d.ddone[id].on) + ' <b style="color:' + ((+S.d.ddone[id].bal || 0) < 0 ? "#b3261e" : "#1a7f37") + '">' + kc(+S.d.ddone[id].bal || 0) + '</b></button>' : '<button class="btn" data-ddone="' + id + '" data-on="1" title="Náklady a příjmy na dodání jsou kompletní – bilance se ukáže v Zakázkách">Dodání dokončeno</button>') : "") + '<button class="btn" data-go="v:proto:' + id + '">Předávací protokol</button><button class="btn" data-go="v:zakold:' + id + '">Upravit zakázku</button><button class="btn" data-delord="' + id + '" style="color:#b3261e">Smazat zakázku</button><button class="btn" data-go="v:zak">← Zakázky</button></div></div>'
     + '<div class="flow">' + st.map(s => '<div class="st ' + s.st + '"' + (s.t ? ' title="' + esc(s.t) + '"' : "") + '><div class="n">' + esc(s.n) + '</div><div class="v">' + esc(s.v) + "</div>"
       + (s.files && s.files.length ? '<div class="d files">' + s.files.map(f => fileLink(s.k === "fa" || f.bucket === "doklady" ? "doklady" : "zakazky", f, s.k === "fa" ? ((f.kind === "zalohova" ? "ZF " : "FA ") + f.number) : f.name)).join("") + "</div>" : "") + "</div>").join("") + "</div></div>"
     + (ved() && !o.reklamace ? ekoKarta(o) : "")   // u reklamací ekonomika nemá smysl (AA 18.12.2026)
@@ -1223,6 +1234,10 @@ document.addEventListener("click", async e => {
   const mlk = e.target.closest("[data-mlink]"); if (mlk) { e.stopPropagation(); mlk.disabled = true;
     sb.from("calendar_entry_orders").insert({entry_id: mlk.dataset.mlink, client_order_id: mlk.dataset.o || null, source: "rucne"}).then(({error}) => {
       if (error) { toast("Nepovedlo se: " + error.message); mlk.disabled = false; return; } toast(mlk.dataset.o ? "Montáž propojena se zakázkou." : "Označeno – není zakázka."); refresh(); }); return; }
+  const zp = e.target.closest("[data-zpout]"); if (zp) { e.stopPropagation(); zp.disabled = true; const on = zp.dataset.on === "1";
+    rpc("app_set_payout", {p_order: zp.dataset.zpout, p_kind: zp.dataset.k, p_on: on}).then(() => { const k = zp.dataset.zpout + "|" + zp.dataset.k; if (on) S.d.pouts[k] = iso(today()); else delete S.d.pouts[k]; S.d.odmz = undefined; toast(on ? "Označeno jako vyplaceno." : "Vráceno mezi nevyplacené."); render(); }).catch(x => { toast("Nepovedlo se: " + x.message); zp.disabled = false; }); return; }
+  const ddn = e.target.closest("[data-ddone]"); if (ddn) { e.stopPropagation(); ddn.disabled = true;
+    rpc("app_set_dodani_done", {p_order: ddn.dataset.ddone, p_on: ddn.dataset.on === "1"}).then(() => rpc("app_dodani_done")).then(r => { S.d.ddone = r || {}; toast(ddn.dataset.on === "1" ? "Dodání dokončeno – bilance je vidět v Zakázkách." : "Vráceno – bilance se v Zakázkách neukazuje."); render(); }).catch(x => { toast("Nepovedlo se: " + x.message); ddn.disabled = false; }); return; }
   const g = e.target.closest("[data-go]"); if (g) { e.stopPropagation(); go(g.dataset.go); return; }
   const j = e.target.closest("[data-jump]"); if (j) { const c = $("#c-" + j.dataset.jump); if (c) c.scrollIntoView({behavior: "smooth", block: "start"}); return; }
   const sc = e.target.closest("[data-sec]"); if (sc) { S.sec = sc.dataset.sec; try { localStorage.setItem("arman-sec", S.sec); } catch (er) {}
