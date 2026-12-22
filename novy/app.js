@@ -734,13 +734,21 @@ function viewPrl() {
   const ms = R.months || [], od = R.orders || [], tot = ms.reduce((a, x) => a + (+x.czk || 0), 0), tn = ms.reduce((a, x) => a + (+x.orders || 0), 0);
   const yb = [y - 1, y, y + 1].filter(v => v >= 2023 && v <= new Date().getFullYear()).map(v => '<button class="chipf' + (v === y ? " on" : "") + '" data-prly="' + v + '">' + v + "</button>").join(" ");
   const sel = S.prlM || 0;
-  const mt = '<table class="t"><thead><tr><th>Měsíc</th><th class="num">Prodáno (Kč bez DPH)</th><th class="num">Zakázek</th><th class="num">Čeká na potvrzenku LAGO</th></tr></thead><tbody>'
+  // nákup z Itálie v EUR po zakázkách a měsících – jen vedení (AA 22.12.2026)
+  const V = ved();
+  if (V && S.d.profit === undefined && !profitLoading) { profitLoading = true; rpc("app_profit").then(pr => { S.d.profit = Array.isArray(pr) ? pr : null; }).catch(() => { S.d.profit = null; }).finally(() => { profitLoading = false; render(); }); }
+  const PF = {}; (S.d.profit || []).forEach(z => { PF[z.number] = z; });
+  const eurO = o => { const z = PF[o.number]; return z && z.nakup_eur != null ? +z.nakup_eur : null; };
+  const eurM = m => od.filter(o => o.month === m).reduce((a, o) => a + (eurO(o) || 0), 0);
+  const EUR = v => v == null ? "–" : Math.round(v).toLocaleString("cs-CZ") + " €";
+  const mt = '<table class="t"><thead><tr><th>Měsíc</th><th class="num">Prodáno (Kč bez DPH)</th><th class="num">Zakázek</th><th class="num">Čeká na potvrzenku LAGO</th>' + (V ? '<th class="num">Nákup z Itálie (€)</th>' : "") + "</tr></thead><tbody>"
     + Array.from({length: 12}, (_, i) => i + 1).filter(m => y < new Date().getFullYear() || m <= new Date().getMonth() + 1).map(m => { const x = ms.find(z => z.mo === m) || {czk: 0, orders: 0, czk_wait: 0, orders_wait: 0};
-      return '<tr class="click' + (sel === m ? " on" : "") + '" data-prlm="' + m + '"><td>' + MESICE[m - 1] + '</td><td class="num"><b>' + kc(x.czk) + '</b></td><td class="num">' + x.orders + '</td><td class="num">' + (+x.orders_wait ? kc(x.czk_wait) + " (" + x.orders_wait + ")" : "–") + "</td></tr>"; }).join("")
-    + '<tr><td><b>Celkem ' + y + '</b></td><td class="num"><b>' + kc(tot) + '</b></td><td class="num"><b>' + tn + "</b></td><td></td></tr></tbody></table>";
+      return '<tr class="click' + (sel === m ? " on" : "") + '" data-prlm="' + m + '"><td>' + MESICE[m - 1] + '</td><td class="num"><b>' + kc(x.czk) + '</b></td><td class="num">' + x.orders + '</td><td class="num">' + (+x.orders_wait ? kc(x.czk_wait) + " (" + x.orders_wait + ")" : "–") + "</td>" + (V ? '<td class="num">' + EUR(eurM(m)) + "</td>" : "") + "</tr>"; }).join("")
+    + '<tr><td><b>Celkem ' + y + '</b></td><td class="num"><b>' + kc(tot) + '</b></td><td class="num"><b>' + tn + "</b></td><td></td>" + (V ? '<td class="num"><b>' + EUR(od.reduce((a, o) => a + (eurO(o) || 0), 0)) + "</b></td>" : "") + "</tr></tbody></table>";
   const list = od.filter(o => !sel || o.month === sel);
-  const ot = '<table class="t"><thead><tr><th>Objednáno</th><th>Zakázka</th><th>Co</th><th class="num">Kč bez DPH</th></tr></thead><tbody>'
-    + list.map(o => '<tr class="click" data-go="kz:' + esc(o.number) + '"><td>' + pd(o.date).toLocaleDateString("cs-CZ") + "</td><td><b>" + esc(o.number) + "</b> " + esc(o.client || "") + "</td><td>" + esc((o.spec || "").slice(0, 90)) + '</td><td class="num">' + kc(o.czk) + (o.closed ? "" : ' <span class="tag warn">čeká na potvrzenku</span>') + "</td></tr>").join("") + "</tbody></table>";
+  const ot = '<table class="t"><thead><tr><th>Objednáno</th><th>Zakázka</th><th>Co</th><th class="num">Kč bez DPH</th>' + (V ? '<th class="num">Nákup (€)</th>' : "") + "</tr></thead><tbody>"
+    + list.map(o => '<tr class="click" data-go="kz:' + esc(o.number) + '"><td>' + pd(o.date).toLocaleDateString("cs-CZ") + "</td><td><b>" + esc(o.number) + "</b> " + esc(o.client || "") + "</td><td>" + esc((o.spec || "").slice(0, 90)) + '</td><td class="num">' + kc(o.czk) + (o.closed ? "" : ' <span class="tag warn">čeká na potvrzenku</span>') + "</td>" + (V ? '<td class="num">' + EUR(eurO(o)) + "</td>" : "") + "</tr>").join("")
+    + (V ? '<tr><td colspan="3"><b>Celkem</b></td><td class="num"><b>' + kc(list.reduce((a, o) => a + (+o.czk || 0), 0)) + '</b></td><td class="num"><b>' + EUR(list.reduce((a, o) => a + (eurO(o) || 0), 0)) + "</b></td></tr>" : "") + "</tbody></table>";
   // po letech (AA 11.12.2026): součty let vedle sebe
   const cy = new Date().getFullYear(), yrs = [cy - 3, cy - 2, cy - 1, cy].filter(v => v >= 2023);
   // průměr za měsíc (AA 11.12.2026): uzavřené roky /12, letošek jen za ukončené měsíce (běžící měsíc se nepočítá)
