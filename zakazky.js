@@ -203,7 +203,7 @@
       + fld("Nové dny – od", inp("m-day", rez.length ? "" : today, "date")) + fld("do (víc dní – nepovinné)", inp("m-to", "", "date"))
       + fld("Víkendy", '<label><input type="checkbox" id="m-we" checked> bez sobot a nedělí</label>')
       + '<div class="full" id="m-days"></div>'
-      + fld("Text v kalendáři", inp("m-text", "JJ " + (o.client_label || o.number)), true)
+      + fld("Text v kalendáři", inp("m-text", o.client_label || o.number), true)
       + '<div class="acts">' + (fromCard ? '<button type="button" class="btn" id="m-back">Zpět na zakázku</button>' : "") + '<button type="button" class="btn" id="x">Zavřít</button><button type="button" class="btn dark" id="save">Zapsat do kalendáře</button></div>';
     const again = async () => { if (state.kal) state.kal.all = null; mont = null; ocMap = null; await loadExtra(); addMontaz(orderId, fromCard); };
     if (fromCard) $("#m-back").onclick = () => editZak(orderId);
