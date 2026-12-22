@@ -626,7 +626,12 @@ function expTerm(dl) {
 }
 function viewPla() {
   const byNew = (a, b) => (b.acquired_on || "") < (a.acquired_on || "") ? -1 : (b.acquired_on || "") > (a.acquired_on || "") ? 1 : (+b.oc || 0) - (+a.oc || 0);   // nahoře nejnovější (AA 11.12.2026)
-  const all = S.d.topay || [], open = all.filter(r => !r.paid_on && r.status !== "Processed").sort(byNew), wait = all.filter(r => !r.paid_on && r.status === "Processed").sort(byNew),
+  // řazení (AA 22.12.2026): nahoře potvrzenky s nejpozdější expedicí, dole ty, které jsou k vyzvednutí nejdřív;
+  // zakázka drží pohromadě a řadí se podle své nejpozdější potvrzenky; bez termínu úplně nahoře
+  const dkey = r => { const m = [...String(r.delivery || "").matchAll(/(\d{1,2})\s*\/\s*(20\d\d)/g)]; if (!m.length) return 999999; const b = m[m.length - 1]; return +b[2] * 100 + +b[1]; };
+  const byExp = rows => { const g = {}; rows.forEach(r => { const k = r.order_id || "oc:" + r.oc; g[k] = Math.max(g[k] || 0, dkey(r)); });
+    return rows.sort((a, b) => { const ka = a.order_id || "oc:" + a.oc, kb = b.order_id || "oc:" + b.oc; return g[kb] - g[ka] || (ka < kb ? -1 : ka > kb ? 1 : 0) || dkey(b) - dkey(a) || (+b.oc || 0) - (+a.oc || 0); }); };
+  const all = S.d.topay || [], open = byExp(all.filter(r => !r.paid_on && r.status !== "Processed")), wait = all.filter(r => !r.paid_on && r.status === "Processed").sort(byNew),
         paid = all.filter(r => r.paid_on).sort((a, b) => a.paid_on < b.paid_on ? 1 : -1);
   const sum = open.reduce((a, r) => a + (+r.eur || 0), 0), unk = open.filter(r => r.eur == null).length;
   const fx = S.d.fx, rate = fx ? +fx.czk : 25, rateLbl = fx ? "kurz ČNB " + String(rate).replace(".", ",") + " Kč/EUR k " + cz(fx.day) : "25 Kč/EUR (kurz ČNB zatím nenačten)";
