@@ -391,10 +391,12 @@ function viewZak() {
     + '<select id="zm" class="btn" aria-label="Měsíc"><option value="">všechny měsíce</option>' + months.map(m => '<option value="' + m + '"' + (S.zm === m ? " selected" : "") + ">" + esc(monthLbl(m)) + "</option>").join("") + "</select>"
     + '<span style="margin-left:auto"></span><button class="btn" data-go="v:new">Nová zakázka</button></div>' + msum
     + '<div class="card" style="padding:0;overflow:auto"><table class="t"><thead><tr><th>Zakázka</th><th>Klient</th><th>Co</th><th title="' + head.join(" · ") + '">Průběh</th><th>Další montáž</th><th>Stav</th></tr></thead><tbody>'
-    + (shown.map(o => { const st = steps(o), by = Object.fromEntries(st.map(s => [s.k, s])), nm = ((S.d.mont || {})[o.id] || []).map(m => m.day).filter(x => x >= tod).sort()[0];
+    + (shown.map((o, i) => { const st = steps(o), by = Object.fromEntries(st.map(s => [s.k, s])), nm = ((S.d.mont || {})[o.id] || []).map(m => m.day).filter(x => x >= tod).sort()[0];
         const bad = st.filter(s => s.st === "bad");
         const rowBg = o.vyprodej ? ' style="background:#c9c9c4"' : o.highlight === "zluta" ? ' style="background:#fff4bf"' : o.highlight === "oranzova" ? ' style="background:#ffe0b8"' : o.status === "problém" ? ' style="background:#fde3e3"' : "";   // barvy jako v tabulce zakázek (AA 11.12.2026)
-        return '<tr class="click" data-go="kz:' + o.id + '"' + rowBg + '><td><b>' + esc(o.number) + "</b>" + (o.order_date ? '<div class="s" style="font-size:12px;color:#777;white-space:nowrap">' + esc(odLbl(o)) + "</div>" : "") + termLine(o) + "</td><td title=\"" + esc(o.client_label || "") + "\">" + esc(clientDisp(o)) + (o.arch ? '<div class="s" style="font-size:12px;color:#777">' + esc(o.arch) + "</div>" : "") + '</td><td style="font-size:13px;color:#444;max-width:260px">' + esc(o.spec || "") + "</td>"
+        // tenká linka mezi měsíci (AA 22.12.2026) – měsíc podle data objednávky
+        const ms = i > 0 && (o.order_date || "").slice(0, 7) !== (shown[i - 1].order_date || "").slice(0, 7) ? " mstart" : "";
+        return '<tr class="click' + ms + '" data-go="kz:' + o.id + '"' + rowBg + '><td><b>' + esc(o.number) + "</b>" + (o.order_date ? '<div class="s" style="font-size:12px;color:#777;white-space:nowrap">' + esc(odLbl(o)) + "</div>" : "") + termLine(o) + "</td><td title=\"" + esc(o.client_label || "") + "\">" + esc(clientDisp(o)) + (o.arch ? '<div class="s" style="font-size:12px;color:#777">' + esc(o.arch) + "</div>" : "") + '</td><td style="font-size:13px;color:#444;max-width:260px">' + esc(o.spec || "") + "</td>"
           + '<td><div class="steps">' + keys.map((k, i) => '<span class="dot ' + ((by[k] || {}).st || "na") + '" title="' + esc(head[i] + ": " + ((by[k] || {}).v || "–")) + '"></span>').join("") + "</div></td>"
           + "<td>" + (nm ? esc(dayLbl(nm)) : '<span style="color:#aaa">–</span>') + "</td><td>" + (bad.length ? bad.map(s => '<span class="tag bad">' + esc(s.n) + "</span>").join("") : o.status === "hotovo" ? '<span class="tag ok">hotovo</span>' : '<span class="tag mut">běží</span>') + "</td></tr>"; }).join("")
       || '<tr><td colspan="6" class="empty">Nic nenalezeno.</td></tr>')
@@ -738,17 +740,24 @@ function viewPrl() {
   const V = ved();
   if (V && S.d.profit === undefined && !profitLoading) { profitLoading = true; rpc("app_profit").then(pr => { S.d.profit = Array.isArray(pr) ? pr : null; }).catch(() => { S.d.profit = null; }).finally(() => { profitLoading = false; render(); }); }
   const PF = {}; (S.d.profit || []).forEach(z => { PF[z.number] = z; });
-  const eurO = o => { const z = PF[o.number]; return z && z.nakup_eur != null ? +z.nakup_eur : null; };
-  const eurM = m => od.filter(o => o.month === m).reduce((a, o) => a + (eurO(o) || 0), 0);
+  // EXPO nákupy na showhouse (bez reklamací) patří do nákupu z Itálie (AA 22.12.2026, 08132)
+  S.d.prlExpo = S.d.prlExpo || {};
+  if (V && S.d.prlExpo[y] === undefined) { S.d.prlExpo[y] = null; rpc("app_obrat_expo", {p_year: y}).then(r => { S.d.prlExpo[y] = Array.isArray(r) ? r : []; }).catch(() => { S.d.prlExpo[y] = []; }).finally(render); }
+  const EX = V ? (S.d.prlExpo[y] || []).map(e => Object.assign({}, e, {expo: true})) : [];
+  const eurO = o => { if (o.expo) return o.nakup_eur == null ? null : +o.nakup_eur; const z = PF[o.number]; return z && z.nakup_eur != null ? +z.nakup_eur : null; };
+  const ziskO = o => { if (o.expo) return null; const z = PF[o.number]; return z && z.zisk != null ? +z.zisk : null; };
+  const all = od.concat(EX);
+  const eurM = m => all.filter(o => o.month === m).reduce((a, o) => a + (eurO(o) || 0), 0);
+  const ziskM = m => od.filter(o => o.month === m && o.closed).reduce((a, o) => a + (ziskO(o) || 0), 0);
   const EUR = v => v == null ? "–" : Math.round(v).toLocaleString("cs-CZ") + " €";
-  const mt = '<table class="t"><thead><tr><th>Měsíc</th><th class="num">Prodáno (Kč bez DPH)</th><th class="num">Zakázek</th><th class="num">Čeká na potvrzenku LAGO</th>' + (V ? '<th class="num">Nákup z Itálie (€)</th>' : "") + "</tr></thead><tbody>"
+  const mt = '<table class="t"><thead><tr><th>Měsíc</th><th class="num">Prodáno (Kč bez DPH)</th><th class="num">Zakázek</th><th class="num">Čeká na potvrzenku LAGO</th>' + (V ? '<th class="num">Nákup z Itálie vč. EXPO (€)</th><th class="num">Zisk (Kč)</th>' : "") + "</tr></thead><tbody>"
     + Array.from({length: 12}, (_, i) => i + 1).filter(m => y < new Date().getFullYear() || m <= new Date().getMonth() + 1).map(m => { const x = ms.find(z => z.mo === m) || {czk: 0, orders: 0, czk_wait: 0, orders_wait: 0};
-      return '<tr class="click' + (sel === m ? " on" : "") + '" data-prlm="' + m + '"><td>' + MESICE[m - 1] + '</td><td class="num"><b>' + kc(x.czk) + '</b></td><td class="num">' + x.orders + '</td><td class="num">' + (+x.orders_wait ? kc(x.czk_wait) + " (" + x.orders_wait + ")" : "–") + "</td>" + (V ? '<td class="num">' + EUR(eurM(m)) + "</td>" : "") + "</tr>"; }).join("")
-    + '<tr><td><b>Celkem ' + y + '</b></td><td class="num"><b>' + kc(tot) + '</b></td><td class="num"><b>' + tn + "</b></td><td></td>" + (V ? '<td class="num"><b>' + EUR(od.reduce((a, o) => a + (eurO(o) || 0), 0)) + "</b></td>" : "") + "</tr></tbody></table>";
-  const list = od.filter(o => !sel || o.month === sel);
-  const ot = '<table class="t"><thead><tr><th>Objednáno</th><th>Zakázka</th><th>Co</th><th class="num">Kč bez DPH</th>' + (V ? '<th class="num">Nákup (€)</th>' : "") + "</tr></thead><tbody>"
-    + list.map(o => '<tr class="click" data-go="kz:' + esc(o.number) + '"><td>' + pd(o.date).toLocaleDateString("cs-CZ") + "</td><td><b>" + esc(o.number) + "</b> " + esc(o.client || "") + "</td><td>" + esc((o.spec || "").slice(0, 90)) + '</td><td class="num">' + kc(o.czk) + (o.closed ? "" : ' <span class="tag warn">čeká na potvrzenku</span>') + "</td>" + (V ? '<td class="num">' + EUR(eurO(o)) + "</td>" : "") + "</tr>").join("")
-    + (V ? '<tr><td colspan="3"><b>Celkem</b></td><td class="num"><b>' + kc(list.reduce((a, o) => a + (+o.czk || 0), 0)) + '</b></td><td class="num"><b>' + EUR(list.reduce((a, o) => a + (eurO(o) || 0), 0)) + "</b></td></tr>" : "") + "</tbody></table>";
+      return '<tr class="click' + (sel === m ? " on" : "") + '" data-prlm="' + m + '"><td>' + MESICE[m - 1] + '</td><td class="num"><b>' + kc(x.czk) + '</b></td><td class="num">' + x.orders + '</td><td class="num">' + (+x.orders_wait ? kc(x.czk_wait) + " (" + x.orders_wait + ")" : "–") + "</td>" + (V ? '<td class="num">' + EUR(eurM(m)) + '</td><td class="num">' + kc(ziskM(m)) + "</td>" : "") + "</tr>"; }).join("")
+    + '<tr><td><b>Celkem ' + y + '</b></td><td class="num"><b>' + kc(tot) + '</b></td><td class="num"><b>' + tn + "</b></td><td></td>" + (V ? '<td class="num"><b>' + EUR(all.reduce((a, o) => a + (eurO(o) || 0), 0)) + '</b></td><td class="num"><b>' + kc(od.filter(o => o.closed).reduce((a, o) => a + (ziskO(o) || 0), 0)) + "</b></td>" : "") + "</tr></tbody></table>";
+  const list = all.filter(o => !sel || o.month === sel).sort((a, b) => String(a.date).localeCompare(String(b.date)) || String(a.number).localeCompare(String(b.number)));
+  const ot = '<table class="t"><thead><tr><th>Objednáno</th><th>Zakázka</th><th>Co</th><th class="num">Kč bez DPH</th>' + (V ? '<th class="num">Nákup (€)</th><th class="num">Zisk (Kč)</th>' : "") + "</tr></thead><tbody>"
+    + list.map(o => '<tr class="click" data-go="kz:' + esc(o.number) + '"><td>' + pd(o.date).toLocaleDateString("cs-CZ") + "</td><td><b>" + esc(o.number) + "</b> " + esc(o.client || "") + "</td><td>" + esc((o.spec || "").slice(0, 90)) + '</td><td class="num">' + (o.expo ? '<span class="tag">EXPO – nákup</span>' : kc(o.czk) + (o.closed ? "" : ' <span class="tag warn">čeká na potvrzenku</span>')) + "</td>" + (V ? '<td class="num">' + EUR(eurO(o)) + '</td><td class="num">' + (o.expo ? "–" : ziskO(o) == null ? "–" : kc(ziskO(o))) + "</td>" : "") + "</tr>").join("")
+    + (V ? '<tr><td colspan="3"><b>Celkem</b></td><td class="num"><b>' + kc(list.filter(o => !o.expo).reduce((a, o) => a + (+o.czk || 0), 0)) + '</b></td><td class="num"><b>' + EUR(list.reduce((a, o) => a + (eurO(o) || 0), 0)) + '</b></td><td class="num"><b>' + kc(list.filter(o => !o.expo && o.closed).reduce((a, o) => a + (ziskO(o) || 0), 0)) + "</b></td></tr>" : "") + "</tbody></table>";
   // po letech (AA 11.12.2026): součty let vedle sebe
   const cy = new Date().getFullYear(), yrs = [cy - 3, cy - 2, cy - 1, cy].filter(v => v >= 2023);
   // průměr za měsíc (AA 11.12.2026): uzavřené roky /12, letošek jen za ukončené měsíce (běžící měsíc se nepočítá)
