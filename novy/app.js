@@ -393,6 +393,13 @@ function viewZak() {
   const PZ = {}; (S.d.profit || []).forEach(z => { PZ[z.id] = z; });
   const nm2 = v => v == null || v === "" ? null : +v;
   const EH = ['Prodej LAGO po slevě a skontu (Kč bez DPH)', 'Nákup (€ bez DPH)', 'Zisk (Kč)', 'Ziskovost', 'Odměna VGJ / HM', 'Provize'].map(t => '<th class="num" style="white-space:normal;min-width:6em">' + t + "</th>").join("");
+  // horní řádek = součet za měsíc (AA 22.12.2026): vybraný měsíc, jinak aktuální měsíc (podle data objednávky)
+  const sumRow = () => { const mon = S.zm || iso(today()).slice(0, 7), zz = ls.filter(o => (o.order_date || "").slice(0, 7) === mon).map(o => PZ[o.id]).filter(Boolean);
+    const sm = f => zz.reduce((a, z) => a + (+z[f] || 0), 0), wp = zz.filter(z => nm2(z.zisk) != null && +z.trzba_po);
+    const pct = wp.length ? Math.round(1000 * wp.reduce((a, z) => a + +z.zisk, 0) / wp.reduce((a, z) => a + +z.trzba_po, 0)) / 10 : null;
+    const c = v => '<td class="num" style="white-space:nowrap"><b>' + v + "</b></td>";
+    return '<tr style="background:#f1f1ee;border-bottom:2px solid #8a8a85"><td colspan="3"><b>Součet – ' + esc(monthLbl(mon)) + "</b> (" + zz.length + " zakázek s čísly)</td>"
+      + c(kc(sm("trzba_po"))) + c(Math.round(sm("nakup_eur")).toLocaleString("cs-CZ") + " €") + c(kc(sm("zisk"))) + c(pct == null ? "–" : String(pct).replace(".", ",") + " %") + c(kc(sm("odmena"))) + c(kc(sm("provize"))) + "<td></td></tr>"; };
   const ecell = o => { const z = PZ[o.id], td = (v, t) => '<td class="num" style="white-space:nowrap"' + (t ? ' title="' + esc(t) + '"' : "") + ">" + (v == null ? '<span style="color:#aaa">–</span>' : v) + "</td>";
     if (!z) return td(null) + td(null) + td(null) + td(null) + td(null) + td(null);
     const it = z.nakup_prov ? x => "<i>" + x + "</i>" : x => x;
@@ -403,7 +410,7 @@ function viewZak() {
   return '<div class="filters">' + F.map(([k, n]) => '<button class="chipf' + (S.zf === k ? " on" : "") + '" data-zf="' + k + '">' + n + "</button>").join("")
     + '<select id="zm" class="btn" aria-label="Měsíc"><option value="">všechny měsíce</option>' + months.map(m => '<option value="' + m + '"' + (S.zm === m ? " selected" : "") + ">" + esc(monthLbl(m)) + "</option>").join("") + "</select>"
     + '<span style="margin-left:auto"></span><button class="btn" data-go="v:new">Nová zakázka</button></div>' + msum
-    + '<div class="card" style="padding:0;overflow:auto"><table class="t"><thead><tr><th>Zakázka</th><th>Klient</th><th>Co</th>' + (V ? EH : "") + '<th title="' + head.join(" · ") + '">Průběh</th><th>Další montáž</th></tr></thead><tbody>'
+    + '<div class="card" style="padding:0;overflow:auto"><table class="t"><thead><tr><th>Zakázka</th><th>Klient</th><th>Co</th>' + (V ? EH : "") + '<th title="' + head.join(" · ") + '">Průběh</th></tr></thead><tbody>' + (V ? sumRow() : "")
     + (shown.map((o, i) => { const st = steps(o), by = Object.fromEntries(st.map(s => [s.k, s])), nm = ((S.d.mont || {})[o.id] || []).map(m => m.day).filter(x => x >= tod).sort()[0];
         const bad = st.filter(s => s.st === "bad");
         // barvy řádků (AA 22.12.2026): běžné lehce zelené, EXPO lehce modré, reklamace lehce žluté, výprodej lehce šedý, speciální případy lehce červené
@@ -415,10 +422,9 @@ function viewZak() {
         if (i === 0) viewZak.minM = om;
         const ms = i > 0 && om && viewZak.minM && om < viewZak.minM ? " mstart" : "";
         if (om && (!viewZak.minM || om < viewZak.minM)) viewZak.minM = om;
-        return '<tr class="click' + ms + '" data-go="kz:' + o.id + '"' + rowBg + '><td><b>' + esc(o.number) + "</b>" + (o.order_date ? '<div class="s" style="font-size:12px;color:#777;white-space:nowrap">' + esc(odLbl(o)) + "</div>" : "") + termLine(o) + "</td><td title=\"" + esc(o.client_label || "") + "\">" + esc(clientDisp(o)) + (o.arch ? '<div class="s" style="font-size:12px;color:#777">' + esc(o.arch) + "</div>" : "") + '</td><td style="font-size:13px;color:#444;max-width:260px">' + esc(o.spec || "") + "</td>" + (V ? ecell(o) : "")
-          + '<td><div class="steps">' + keys.map((k, i) => '<span class="dot ' + ((by[k] || {}).st || "na") + '" title="' + esc(head[i] + ": " + ((by[k] || {}).v || "–")) + '"></span>').join("") + "</div></td>"
-          + "<td>" + (nm ? esc(dayLbl(nm)) : '<span style="color:#aaa">–</span>') + "</td></tr>"; }).join("")
-      || '<tr><td colspan="11" class="empty">Nic nenalezeno.</td></tr>')
+        return '<tr class="click' + ms + '" data-go="kz:' + o.id + '"' + rowBg + '><td><b>' + esc(o.number) + "</b>" + (o.order_date ? '<div class="s" style="font-size:12px;color:#777;white-space:nowrap">' + esc(odLbl(o)) + "</div>" : "") + termLine(o) + "</td><td style=\"max-width:150px;white-space:normal;overflow-wrap:anywhere\" title=\"" + esc(o.client_label || "") + "\">" + esc(clientDisp(o)) + (o.arch ? '<div class="s" style="font-size:12px;color:#777">' + esc(o.arch) + "</div>" : "") + '</td><td style="font-size:13px;color:#444;max-width:260px">' + esc(o.spec || "") + "</td>" + (V ? ecell(o) : "")
+          + '<td><div class="steps">' + keys.map((k, i) => '<span class="dot ' + ((by[k] || {}).st || "na") + '" title="' + esc(head[i] + ": " + ((by[k] || {}).v || "–")) + '"></span>').join("") + "</div></td></tr>"; }).join("")
+      || '<tr><td colspan="10" class="empty">Nic nenalezeno.</td></tr>')
     + "</tbody></table></div>" + (ls.length > shown.length ? '<p class="more">Zobrazeno ' + shown.length + " z " + ls.length + " – upřesněte hledání.</p>" : "")
     + '<p class="more">Průběh: ' + head.map((h, i) => (i + 1) + " " + h).join(" · ") + ' – <span class="dot ok" style="display:inline-block"></span> hotovo <span class="dot warn" style="display:inline-block"></span> čeká <span class="dot bad" style="display:inline-block"></span> chybí / problém</p>';
 }
