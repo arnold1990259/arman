@@ -686,7 +686,12 @@ function buildMail() {
   const brk = i => i > 0 && ckey(open[i]) !== ckey(open[i - 1]);   // nový klient → prázdný řádek
   // „co v tom je“ (AA 23.12.2026): popis zakázky v závorce před částkou, zkrácený
   const specBy = Object.fromEntries((S.d.orders || []).map(o => [o.number, o.spec || ""]));
-  const co = r => { const t = String(specBy[r.number] || "").replace(/\s+/g, " ").trim(); return t.length > 48 ? t.slice(0, 47).trim() + "…" : t; };
+  // u zakázky s více potvrzenkami se za popis přidá označení z potvrzenky LAGO (část za poslední pomlčkou), aby se řádky rozlišily
+  const perOrd = {}; open.forEach(r => { if (r.number) perOrd[r.number] = (perOrd[r.number] || 0) + 1; });
+  const tag = r => { const f = String(r.reference || "").replace(/\s+/g, " ").trim(); if (!f) return "";
+    const i = f.lastIndexOf("-"); return (i >= 0 ? f.slice(i + 1) : f.replace(/\b0[78]\d{3}\b/g, "")).trim(); };
+  const co = r => { let t = String(specBy[r.number] || "").replace(/\s+/g, " ").trim(); if (t.length > 48) t = t.slice(0, 47).trim() + "…";
+    const g = perOrd[r.number] > 1 ? tag(r) : ""; return g ? (t ? t + " – " + g : g) : t; };
   const body = "Dobrý den, Martino,\n\n" + intro + "\n\n"
     + open.map((r, i) => (brk(i) ? "\n" : "") + FS.repeat(ocW - ocN(r).length) + ocN(r) + GAP + (r.number || "–" + FS.repeat(4)) + GAP + cl(r) + (co(r) ? " (" + co(r) + ")" : "") + GAP + eurCz(r.eur) + " EUR").join("\n")
     + "\n\nCelkem: " + eurCz(sum) + " EUR\n(" + kc + ")\n\nDěkuji Vám a s pozdravem";
