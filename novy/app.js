@@ -696,7 +696,7 @@ function buildMail() {
     + open.map((r, i) => (brk(i) ? "\n" : "") + FS.repeat(ocW - ocN(r).length) + ocN(r) + GAP + (r.number || "–" + FS.repeat(4)) + GAP + cl(r) + (co(r) ? " (" + co(r) + ")" : "") + GAP + eurCz(r.eur) + " EUR").join("\n")
     + "\n\nCelkem: " + eurCz(sum) + " EUR\n(" + kc + ")\n\nDěkuji Vám a s pozdravem";
   // formátovaná verze do schránky: tabulka ve stejném pořadí sloupců, částky zarovnané vpravo; Helvetica 12
-  const F = "font-family:Helvetica,Arial,sans-serif;font-size:12pt;color:#000", TD = "padding:2px 18px 2px 0;";
+  const F = "font-family:Helvetica,Arial,sans-serif;font-size:12px;color:#000", TD = "padding:2px 18px 2px 0;";
   const html = '<div style="' + F + '">Dobrý den, Martino,<br><br>' + esc(intro) + "<br><br>"
     + '<table style="border-collapse:collapse;' + F + '">'
     + '<tr><td style="' + TD + 'color:#555"><u>Potvrzenka</u></td><td style="' + TD + 'color:#555"><u>Zakázka</u></td><td style="' + TD + 'color:#555"><u>Klient</u></td><td style="' + TD + 'color:#555"><u>Co</u></td><td style="padding:2px 0;text-align:right;color:#555"><u>Částka</u></td></tr>'
@@ -710,7 +710,7 @@ const eurEn = v => (+v || 0).toLocaleString("en-GB", {minimumFractionDigits: 2, 
 function buildMailLago(day) {
   const rows = (S.d.topay || []).filter(r => r.paid_on === day).sort((a, b) => (a.name || a.oc) < (b.name || b.oc) ? -1 : 1);
   const sum = rows.reduce((a, r) => a + (+r.eur || 0), 0), d = day.split("-").reverse().join("/");
-  const F = "font-family:Helvetica,Arial,sans-serif;font-size:12pt;color:#000";
+  const F = "font-family:Helvetica,Arial,sans-serif;font-size:12px;color:#000";
   const html = '<div style="' + F + '">Hello,<br><br>I am sending you a list of orders paid on ' + esc(d) + ":<br><br>"
     + '<table style="border-collapse:collapse;' + F + '">' + rows.map(r => '<tr><td style="padding:2px 18px 2px 0"><b>' + esc(r.name || ("SO " + r.oc)) + '</b></td><td style="padding:2px 18px 2px 0;color:#555">' + esc(r.reference || "") + '</td><td style="padding:2px 0;text-align:right;white-space:nowrap">EUR&nbsp;' + esc(eurEn(r.eur)) + "</td></tr>").join("") + "</table>"
     + "<br><b>Total: EUR&nbsp;" + esc(eurEn(sum)) + "</b><br><br>Best regards,<br>Martina Arnoldová</div>";
