@@ -29,7 +29,7 @@ async function checkNewVersion() {
 }
 checkNewVersion();
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") checkNewVersion(); });
-const BUILD = 86;   // zvýšit při změně původního ARMANu (obejde mezipaměť prohlížeče)
+const BUILD = 87;   // zvýšit při změně původního ARMANu (obejde mezipaměť prohlížeče)
 const S = {view: "den", q: "", zf: "bezi", d: {}, me: null};
 const ved = () => S.me && S.me.role === "vedeni";
 
@@ -376,7 +376,7 @@ function termLine(o) {
   const pk = o.pickup && o.pickup_on ? new Date(o.pickup_on + "T12:00:00") : null;
   if (pk) out.push('<span title="Zákazník si vyzvedne sám" style="color:#b3261e;font-weight:700">V ' + pk.getDate() + "." + (pk.getMonth() + 1) + ". (" + isoWk(pk).w + ")</span>");
   else if (o.pickup) out.push('<span title="Zákazník si vyzvedne sám – termín zatím není zadaný" style="color:#b3261e;font-weight:700">V</span>');
-  else if (!md.length && o.status !== "hotovo") out.push('<span title="U zakázky není naplánováno ' + (o.pickup ? "vyzvednutí zákazníkem (chybí termín)" : o.no_install ? "doprava (bez montáže)" : "montáž – nebo na kartě zakázky zvolte Jen doprava / Vyzvedne si zákazník") + '" style="display:inline-block;background:#b3261e;color:#fff;font-weight:700;border-radius:4px;padding:0 5px;margin:1px 0">⚠ ' + (o.pickup ? "vyzvednutí bez termínu" : o.no_install ? "doprava nenaplánována" : "montáž nenaplánována") + "</span>");
+  else if (!md.length && o.status !== "hotovo" && !o.reklamace && !o.expo && !o.vyprodej) out.push('<span title="U zakázky není naplánováno ' + (o.pickup ? "vyzvednutí zákazníkem (chybí termín)" : o.no_install ? "doprava (bez montáže)" : "montáž – nebo na kartě zakázky zvolte Jen doprava / Vyzvedne si zákazník") + '" style="display:inline-block;background:#b3261e;color:#fff;font-weight:700;border-radius:4px;padding:0 5px;margin:1px 0">⚠ ' + (o.pickup ? "vyzvednutí bez termínu" : o.no_install ? "doprava nenaplánována" : "montáž nenaplánována") + "</span>");
   if (lim) out.push('<span title="Mezní termín pro nás: zaplacení + 10 až 15 týdnů (kalendářní týdny) – do kdy nejpozději má být montáž">max KT ' + wkRange(lim[0], lim[1]) + "</span>");
   return out.length ? '<div class="s" style="font-size:11px;color:#888;white-space:nowrap;line-height:1.35">' + out.join("<br>") + "</div>" : "";
 }
