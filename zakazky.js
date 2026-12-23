@@ -109,7 +109,7 @@
       + fld("Termín dodání", '<label style="display:flex;gap:8px;align-items:center;font-weight:500"><input type="checkbox" id="z-nd"' + (o.no_delivery ? " checked" : "") + '> bez termínu dodání (např. kauce za návrh)</label>')
       + (id ? '<p class="full" style="margin:2px 0"><b>Montáž (kalendář):</b> ' + (((mont || {})[id] || []).length ? esc(((mont || {})[id]).map(m => new Date(m.day + "T00:00:00").toLocaleDateString("cs-CZ")).join(", ")) : '<span class="sub">zatím nenaplánováno</span>') + "</p>" : "")
       + (o.updated_by_name ? '<p class="sub full">Naposledy upravil(a): ' + esc(o.updated_by_name) + ", " + esc(new Date(o.updated_at).toLocaleString("cs-CZ")) + "</p>" : "")
-      + '<div class="acts">' + (id ? '<button type="button" class="btn" id="z-hist">Historie změn</button><button type="button" class="btn" id="z-costs">Dodání náklady + příjmy navíc</button><button type="button" class="btn" id="z-mont">Termín montáže</button>' : "")
+      + '<div class="acts">' + (id ? '<button type="button" class="btn" id="z-hist">Historie změn</button><button type="button" class="btn" id="z-costs">Dodání: náklady + příjmy</button><button type="button" class="btn" id="z-mont">Termín montáže</button>' : "")
       + '<button type="button" class="btn" id="x">Zavřít</button><button type="button" class="btn dark" id="save">Uložit</button></div>';
     const onlyForm = window.top !== window && /[?&]act=(new|edit)\b/.test(location.search);   // otevřeno z nového ARMANu jen kvůli formuláři
     $("#x").onclick = () => { $("#dlg").close(); if (onlyForm) try { window.parent.postMessage({arman: "order-close"}, location.origin); } catch (x) {} };
