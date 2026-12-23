@@ -29,7 +29,7 @@ async function checkNewVersion() {
 }
 checkNewVersion();
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") checkNewVersion(); });
-const BUILD = 84;   // zvýšit při změně původního ARMANu (obejde mezipaměť prohlížeče)
+const BUILD = 85;   // zvýšit při změně původního ARMANu (obejde mezipaměť prohlížeče)
 const S = {view: "den", q: "", zf: "bezi", d: {}, me: null};
 const ved = () => S.me && S.me.role === "vedeni";
 
@@ -587,7 +587,7 @@ function viewKarta(id) {
       + '<button class="btn" data-nstep="' + id + '" data-on="1">Uložit</button>' + (o.next_step ? '<button class="btn dark" data-nstep="' + id + '" data-on="0">✓ Hotovo</button>' : "") + "</div>"
     + '<div style="display:flex;gap:6px;flex-wrap:wrap">' + (o.status === "hotovo" ? '<button class="btn" data-done="' + id + '" data-on="0">Vrátit mezi běžící</button>' : '<button class="btn dark" data-done="' + id + '" data-on="1">✓ Dokončeno – do hotových</button>') + '<select class="btn" data-dmode="' + id + '" title="Způsob dodání – vždy jen jedna možnost" aria-label="Způsob dodání">' + [["montaz", "Dodání: montáž"], ["doprava", "Dodání: jen doprava"], ["pickup", "Dodání: vyzvedne zákazník"]].map(([k, n]) => '<option value="' + k + '"' + ((o.pickup ? "pickup" : o.no_install ? "doprava" : "montaz") === k ? " selected" : "") + ">" + n + "</option>").join("") + "</select>" + (o.pickup ? '<button class="btn" data-pickup="' + id + '" data-on="1">Termín vyzvednutí' + (o.pickup_on ? ": " + cz(o.pickup_on) : "") + "</button>" : "") + '<button class="btn" data-go="v:costs:' + id + '">Dodání: náklady + příjmy</button><button class="btn" data-go="v:proto:' + id + '">Předávací protokol</button><button class="btn" data-go="v:zakold:' + id + '">Upravit zakázku</button><button class="btn" data-delord="' + id + '" style="color:#b3261e">Smazat zakázku</button></div></div>'
     + '<div class="flow">' + st.map(s => '<div class="st ' + s.st + '"' + (s.t ? ' title="' + esc(s.t) + '"' : "") + '><div class="n">' + esc(s.n) + '</div><div class="v">' + esc(s.v) + "</div>"
-      + (s.k === "mont" && !mt.length && o.status !== "hotovo" ? (o.pickup ? (o.pickup_on ? "" : '<button class="btn dark sm" style="margin-top:4px" data-pickup="' + id + '" data-on="1" title="Zadat termín vyzvednutí">＋ termín</button>') : '<button class="btn dark sm" style="margin-top:4px" data-go="v:mont:' + esc(o.id) + '" title="Přidat termín do kalendáře">＋ termín</button>') : "")
+      + (s.k === "mont" && !mt.length && o.status !== "hotovo" ? (o.pickup ? (o.pickup_on ? "" : '<button class="btn dark sm" style="margin-top:4px" data-pickup="' + id + '" data-on="1" title="Zadat termín vyzvednutí">＋ termín</button>') : '<button class="btn dark sm" style="margin-top:4px" data-go="v:mont:' + esc(o.id) + '" title="Přidat termín do kalendáře">＋ termín' + (o.no_install ? " dopravy" : "") + "</button>") : "")
       + (s.files && s.files.length ? '<div class="d files">' + s.files.map(f => fileLink(s.k === "fa" || f.bucket === "doklady" ? "doklady" : "zakazky", f, s.k === "fa" ? ((f.kind === "zalohova" ? "ZF " : "FA ") + f.number) : f.name)).join("") + "</div>" : "") + "</div>").join("") + "</div></div>"
     + (ved() && !o.reklamace ? ekoKarta(o) : "")   // u reklamací ekonomika nemá smysl (AA 18.12.2026)
     + (ved() ? platbyKarta(o) : "")
@@ -600,7 +600,7 @@ function viewKarta(id) {
             + ' <button class="btn sm" data-ocdel="' + esc(o.id) + '" data-oc="' + esc(r) + '" title="Odebrat potvrzenku ze zakázky" style="padding:0 6px;min-height:22px">×</button></span>'; }).join(" ")
       + '<div style="display:flex;gap:6px;margin-top:6px"><input id="oc-add-in" inputmode="numeric" placeholder="č. potvrzenky" style="width:9em;min-height:30px;padding:4px 8px"><button class="btn sm" data-ocadd="' + esc(o.id) + '">Přidat</button></div></dd></dl></div>'
     + occKarta(o)
-    + '<div class="card"><h2>Montáže v kalendáři <span class="cnt">' + mt.length + "</span></h2>" + (mt.map(m => '<div class="item"><div class="t">' + esc(dayLbl(m.day)) + '</div><div class="s">' + esc(m.text || "") + "</div></div>").join("") || '<div class="empty">Zatím žádná.</div>') + '<div style="margin-top:8px"><button class="btn dark sm" data-go="v:mont:' + esc(o.id) + '">' + (mt.length ? "Změnit termín montáže" : "Naplánovat montáž") + "</button></div></div>"
+    + '<div class="card"><h2>' + (o.no_install ? "Doprava v kalendáři" : "Montáže v kalendáři") + ' <span class="cnt">' + mt.length + "</span></h2>" + (mt.map(m => '<div class="item"><div class="t">' + esc(dayLbl(m.day)) + '</div><div class="s">' + esc(m.text || "") + "</div></div>").join("") || '<div class="empty">Zatím žádná.</div>') + '<div style="margin-top:8px"><button class="btn dark sm" data-go="v:mont:' + esc(o.id) + '">' + (o.no_install ? (mt.length ? "Změnit termín dopravy" : "Naplánovat dopravu") : (mt.length ? "Změnit termín montáže" : "Naplánovat montáž")) + "</button></div></div>"
     + '<div class="card"><h2>Dodávky do skladu <span class="cnt">' + sup.length + "</span></h2>" + (sup.map(s => '<div class="item"><div class="t"><span class="tag ' + (s.delivered ? "ok" : "bad") + '">' + (s.delivered ? "dodáno" : "chybí") + "</span>" + esc(supLbl(s)) + '</div><div class="s">' + esc((s.note || "") + (s.delivered_on ? " · " + cz(s.delivered_on) : "")) + "</div>"
       + (s.source === "zbytek" && !s.delivered ? '<div class="a"><button class="btn sm" data-zbok="' + esc(s.id) + '">Dorazilo</button></div>' : "") + "</div>").join("") || '<div class="empty">Bez dodávek.</div>')
     + '<div style="margin-top:8px"><button class="btn sm" data-zbadd="' + esc(o.id) + '">Část nenaložena (zbytek)</button></div>'
@@ -1285,7 +1285,7 @@ function go(target) {
     const p = target.slice(2).split(":");
     if (p[0] === "costs") return openDlg("Dodání: náklady + příjmy", "orders", "&open=" + p[1] + "&act=costs");
     if (p[0] === "proto") return openDlg("Předávací protokol", "orders", "&open=" + p[1] + "&act=protokol");
-    if (p[0] === "mont") return openDlg("Termín montáže", "orders", "&open=" + p[1] + "&act=montaz");   // z karty zakázky, zapisuje do kalendáře (AA 17.12.2026)
+    if (p[0] === "mont") return openDlg((ORD(p[1]) || {}).no_install ? "Termín dopravy" : "Termín montáže", "orders", "&open=" + p[1] + "&act=montaz");   // z karty zakázky, zapisuje do kalendáře (AA 17.12.2026)
     if (p[0] === "zakold") return openDlg("Upravit zakázku", "orders", "&open=" + p[1] + "&act=edit");   // rovnou formulář této zakázky (AA 11.12.2026)
     if (p[0] === "new") return openDlg("Nová zakázka", "orders", "&act=new");   // rovnou formulář nové zakázky (AA 11.12.2026)
     if (p[0] === "nak" || p[0] === "nav") return openDlg(TITLES[p[0]], p[0] === "nak" ? "inv" : "nav", "");
