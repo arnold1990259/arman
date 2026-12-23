@@ -133,3 +133,5 @@ dialog.small{height:auto;max-height:92vh;width:min(760px,96vw)}
 
 /* oddělení měsíců v seznamu zakázek (AA 22.12.2026) */
 table.t tr.mstart > td { border-top: 1.5px solid #8a8a85; }
+/* nadpis číselného sloupce zarovnaný stejně jako čísla pod ním (23.12.2026) – table.t th má vyšší váhu než .num */
+table.t th.num{text-align:right}

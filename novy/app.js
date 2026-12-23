@@ -464,7 +464,7 @@ function viewZak() {
   const sumsTo = (from, to) => { if (!V || S.q.trim() || !to) return ""; let out = "";   // i měsíce, ze kterých filtr žádnou zakázku neukazuje
     for (let m = from; m >= to && m >= "2026-10"; m = prevM(m)) out += sumRow(m); return out; };
   // dosavadní součet roku do daného měsíce včetně – stejná čísla jako Výsledky (AA 22.12.2026)
-  if (V && S.d.sov === undefined) { S.d.sov = null; Promise.all([rpc("app_sales_overview"), safe(sb.from("lago_pc6_new").select("year,month,pc6_new_czk").then(r => r.data), [])]).then(([r, pn]) => { if (!r || !(r.months || []).length) throw new Error("prázdné"); S.d.sov = r; S.d.pcNew = Object.fromEntries((pn || []).map(x => [x.year + "-" + x.month, +x.pc6_new_czk])); if (S.view === "zak") render(); }).catch(() => { viewZak.sovTry = (viewZak.sovTry || 0) + 1; S.d.sov = viewZak.sovTry < 3 ? undefined : {}; if (viewZak.sovTry < 3) setTimeout(() => { if (S.view === "zak") render(); }, 4000); }); }
+  ensureSov(V);
   const ytd = mon => { const y = +mon.slice(0, 4), m = +mon.slice(5, 7), rows = ((S.d.sov || {}).months || []).filter(r => +r.year === y && +r.month <= m); if (!rows.length) return "";
     // PC6 a ziskovost jen z NOVÉHO nábytku – bez výprodeje a ostatních prodejů (AA 22.12.2026); měsíce z Numbers mají PC6 nového zvlášť
     const t = k => rows.reduce((a, r) => a + (+r[k] || 0), 0), PN = S.d.pcNew || {};
@@ -893,6 +893,15 @@ const fold = t => String(t || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ
 function soldYear(r) { return r.d ? r.d.slice(0, 4) : (String(r.p || "").match(/20\d\d/g) || []).pop() || ""; }
 // Prodeje nového nábytku LAGO po měsících (AA 9.12.2026) – pro všechny: po slevě, bez DPH, bez D+M, bez doplňků, spotřebičů a výprodeje
 const MESICE = ["leden","únor","březen","duben","květen","červen","červenec","srpen","září","říjen","listopad","prosinec"];
+// měsíční výsledky (stejná čísla jako stránka Výsledky) – používají je Zakázky i Obrat LAGO, aby se nerozcházely (AA 23.12.2026)
+function ensureSov(V) {
+  if (!V || S.d.sov !== undefined) return;
+  S.d.sov = null;
+  const again = () => { if (["zak", "prl"].includes(S.view)) render(); };
+  Promise.all([rpc("app_sales_overview"), safe(sb.from("lago_pc6_new").select("year,month,pc6_new_czk").then(r => r.data), [])])
+    .then(([r, pn]) => { if (!r || !(r.months || []).length) throw new Error("prázdné"); S.d.sov = r; S.d.pcNew = Object.fromEntries((pn || []).map(x => [x.year + "-" + x.month, +x.pc6_new_czk])); again(); })
+    .catch(() => { ensureSov.n = (ensureSov.n || 0) + 1; S.d.sov = ensureSov.n < 3 ? undefined : {}; if (ensureSov.n < 3) setTimeout(again, 4000); });
+}
 function prlData(y) {
   S.d.prl = S.d.prl || {};
   if (!S.d.prl[y] && !(S.prlLoading || {})[y]) { (S.prlLoading = S.prlLoading || {})[y] = true;
@@ -969,13 +978,17 @@ function viewPrl() {
   const eurO = o => { if (o.expo) return o.nakup_eur == null ? null : +o.nakup_eur; const z = PF[o.number]; return z && z.nakup_eur != null ? +z.nakup_eur : null; };
   const ziskO = o => { if (o.expo) return null; const z = PF[o.number]; return z && z.zisk != null ? +z.zisk : null; };
   const all = od.concat(EX);
-  const eurM = m => all.filter(o => o.month === m).reduce((a, o) => a + (eurO(o) || 0), 0);
-  const ziskM = m => od.filter(o => o.month === m && o.closed).reduce((a, o) => a + (ziskO(o) || 0), 0);
+  ensureSov(V);
+  // nákup a zisk měsíce ze stejného zdroje jako Výsledky (zisk = z nového nábytku); než se načtou, počítá se ze zakázek
+  const SM = {}; ((S.d.sov || {}).months || []).filter(r => +r.year === y).forEach(r => { SM[+r.month] = r; });
+  const eurM = m => SM[m] ? +SM[m].nc_eur || 0 : all.filter(o => o.month === m).reduce((a, o) => a + (eurO(o) || 0), 0);
+  const ziskM = m => SM[m] ? +SM[m].z_czk || 0 : od.filter(o => o.month === m && o.closed).reduce((a, o) => a + (ziskO(o) || 0), 0);
+  const mAll = Array.from({length: 12}, (_, i) => i + 1), numM = new Set(ms.filter(x => x.from_numbers).map(x => x.mo));
   const EUR = v => v == null ? "–" : Math.round(v).toLocaleString("cs-CZ") + " €";
   const mt = '<table class="t"><thead><tr><th>Měsíc</th><th class="num">Prodáno (Kč bez DPH)</th><th class="num">Zakázek</th><th class="num">Čeká na potvrzenku LAGO</th>' + (V ? '<th class="num">Nákup z Itálie vč. EXPO (€)</th><th class="num">Zisk (Kč)</th>' : "") + "</tr></thead><tbody>"
     + Array.from({length: 12}, (_, i) => i + 1).filter(m => y < new Date().getFullYear() || m <= new Date().getMonth() + 1).map(m => { const x = ms.find(z => z.mo === m) || {czk: 0, orders: 0, czk_wait: 0, orders_wait: 0};
-      return '<tr class="click' + (sel === m ? " on" : "") + '" data-prlm="' + m + '"><td>' + MESICE[m - 1] + '</td><td class="num"><b>' + kc(x.czk) + '</b></td><td class="num">' + x.orders + '</td><td class="num">' + (+x.orders_wait ? kc(x.czk_wait) + " (" + x.orders_wait + ")" : "–") + "</td>" + (V ? '<td class="num">' + EUR(eurM(m)) + '</td><td class="num">' + kc(ziskM(m)) + "</td>" : "") + "</tr>"; }).join("")
-    + '<tr><td><b>Celkem ' + y + '</b></td><td class="num"><b>' + kc(tot) + '</b></td><td class="num"><b>' + tn + "</b></td><td></td>" + (V ? '<td class="num"><b>' + EUR(all.reduce((a, o) => a + (eurO(o) || 0), 0)) + '</b></td><td class="num"><b>' + kc(od.filter(o => o.closed).reduce((a, o) => a + (ziskO(o) || 0), 0)) + "</b></td>" : "") + "</tr></tbody></table>";
+      return '<tr class="click' + (sel === m ? " on" : "") + '" data-prlm="' + m + '"><td>' + MESICE[m - 1] + (x.from_numbers ? ' <span class="s" style="color:#999;font-size:11px" title="Součet měsíce je převzatý z přehledu Numbers – stejně jako ve Výsledcích">·&nbsp;Numbers</span>' : "") + '</td><td class="num"><b>' + kc(x.czk) + '</b></td><td class="num">' + x.orders + '</td><td class="num">' + (+x.orders_wait ? kc(x.czk_wait) + " (" + x.orders_wait + ")" : "–") + "</td>" + (V ? '<td class="num">' + EUR(eurM(m)) + '</td><td class="num">' + kc(ziskM(m)) + "</td>" : "") + "</tr>"; }).join("")
+    + '<tr><td><b>Celkem ' + y + '</b></td><td class="num"><b>' + kc(tot) + '</b></td><td class="num"><b>' + tn + "</b></td><td></td>" + (V ? '<td class="num"><b>' + EUR(mAll.reduce((a, m) => a + eurM(m), 0)) + '</b></td><td class="num"><b>' + kc(mAll.reduce((a, m) => a + ziskM(m), 0)) + "</b></td>" : "") + "</tr></tbody></table>";
   const list = all.filter(o => !sel || o.month === sel).sort((a, b) => String(a.date).localeCompare(String(b.date)) || String(a.number).localeCompare(String(b.number)));
   const ot = '<table class="t"><thead><tr><th>Objednáno</th><th>Zakázka</th><th>Co</th><th class="num">Kč bez DPH</th>' + (V ? '<th class="num">Nákup (€)</th><th class="num">Zisk (Kč)</th>' : "") + "</tr></thead><tbody>"
     + list.map(o => '<tr class="click" data-go="kz:' + esc(o.number) + '"><td>' + pd(o.date).toLocaleDateString("cs-CZ") + "</td><td><b>" + esc(o.number) + "</b> " + esc(o.client || "") + "</td><td>" + esc((o.spec || "").slice(0, 90)) + '</td><td class="num">' + (o.expo ? '<span class="tag">EXPO – nákup</span>' : kc(o.czk) + (o.closed ? "" : ' <span class="tag warn">čeká na potvrzenku</span>')) + "</td>" + (V ? '<td class="num">' + EUR(eurO(o)) + '</td><td class="num">' + (o.expo ? "–" : ziskO(o) == null ? "–" : kc(ziskO(o))) + "</td>" : "") + "</tr>").join("")
@@ -992,8 +1005,9 @@ function viewPrl() {
     + yr.map(x => '<tr class="click" data-prly="' + x.y + '"><td>' + x.y + (x.y === cy ? " (zatím)" : "") + '</td><td class="num"><b>' + (x.czk == null ? "načítám…" : kc(x.czk)) + '</b></td><td class="num">' + (x.avg == null ? "" : kc(x.avg)) + '</td><td class="num">' + (x.n == null ? "" : x.n) + "</td></tr>").join("") + "</tbody></table>"
     + '<p class="more">Průměr za měsíc: uzavřené roky = rok / 12; letošek = jen ukončené měsíce (leden–' + MESICE[Math.max(cm - 2, 0)] + "), běžící měsíc se nepočítá.</p></div>";
   return '<div class="filters">' + yb + "</div>" + yt
-    + '<div class="card"><h2>Prodej nového nábytku LAGO po měsících</h2><p class="more">Cena nábytku LAGO po slevě a po skontu, bez DPH, bez dopravy a montáže. Bez výprodeje, doplňků, spotřebičů, servisu, návrhů a reklamací. Měsíc podle data naší objednávky; do součtu až s potvrzenkou LAGO.</p>' + mt + "</div>"
-    + '<div class="card"><h2>' + (sel ? "Zakázky – " + MESICE[sel - 1] + ' <button class="chipf" data-prlm="0">všechny měsíce</button>' : "Zakázky " + y) + "</h2>" + (list.length ? ot : '<div class="empty">Žádné zakázky.</div>') + "</div>";
+    + '<div class="card"><h2>Prodej nového nábytku LAGO po měsících</h2><p class="more">Cena nábytku LAGO po slevě a po skontu, bez DPH, bez dopravy a montáže. Bez výprodeje, doplňků, spotřebičů, servisu, návrhů a reklamací. Stejná čísla jako stránka Výsledky: do 10/2026 jsou měsíce převzaté z přehledu Numbers, od 11/2026 je počítá ARMAN (měsíc = první žádost o fakturu; do součtu až s potvrzenkou LAGO).</p>' + mt + "</div>"
+    + '<div class="card"><h2>' + (sel ? "Zakázky – " + MESICE[sel - 1] + ' <button class="chipf" data-prlm="0">všechny měsíce</button>' : "Zakázky " + y) + "</h2>" + (sel && numM.has(sel) || !sel && numM.size ? '<p class="more">Pozor: u měsíců převzatých z Numbers (do 10/2026) je seznam zakázek níže z ARMANu podle data objednávky a jeho součet se od součtu měsíce může lišit – Numbers počítá zakázku do měsíce podle fakturace.</p>' : "")
+    + (list.length ? ot : '<div class="empty">Žádné zakázky.</div>') + "</div>";
 }
 // Kontrola realizací (AA 7.12.2026): náklady montáž/doprava/sklad/ubytování proti příjmům za D+M; jen LAGO, měsíc podle data faktury
 function viewRea() {
