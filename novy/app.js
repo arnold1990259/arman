@@ -413,7 +413,7 @@ function occKarta(o) {
   return '<div class="card" id="c-occ"><h2>Kontrola potvrzenky proti objednávce ' + head + "</h2>"
     + '<div class="s" style="white-space:normal;color:#555;margin:-4px 0 8px">Upozornění k posouzení – rozhoduje člověk. Kontrola z ' + cz(String(c.created_at).slice(0, 10)) + ". " + dlTxt
       + (c.weak ? ' <span class="tag warn">slabá kontrola – k zakázce není nahraná objednávka, porovnáno jen s popisem</span>' : "") + "</div>"
-    + '<div class="s" style="white-space:normal;color:#555;margin-bottom:8px"><b>Porovnáno:</b> ' + ((c.files || []).map(f => fileA("zakazky", f.path, f.filename)).join(", ") || "popis zakázky") + " <b>×</b> " + (c.docs || []).map(d => fileA("doklady", d.path, (d.kind === "proforma" ? "proforma " : "") + d.number)).join(", ") + "</div>"
+    + '<div class="s" style="white-space:normal;color:#555;margin-bottom:8px"><b>Porovnáno:</b> ' + ((c.files || []).map(f => fileA("zakazky", f.path, f.filename)).join(", ") || "popis zakázky") + " <b>×</b> " + (c.docs || []).map(d => fileA("doklady", d.path, (d.kind === "proforma" ? "proforma " : "") + d.number + (d.zarucni ? " (záruční)" : ""))).join(", ") + "</div>"
     + (c.status === "chyba" ? '<div class="empty">' + esc(c.error || "") + "</div>" : "")
     + (R.shrnuti ? '<div style="margin-bottom:8px">' + esc(R.shrnuti) + (R.jistota ? ' <span class="s" style="color:#777">(jistota kontroly: ' + esc(R.jistota) + ")</span>" : "") + "</div>" : "")
     + N.map(item).join("")
