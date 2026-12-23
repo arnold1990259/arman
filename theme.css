@@ -110,3 +110,6 @@ form.ed h2{font-weight:500}
 
 /* dovolená Terezy žlutě (AA 22.12.2026) */
 .kal tr td.kal-dov,.kal tr.kal-odd td.kal-dov,.kal tr.kal-now td.kal-dov,.kal tr.kal-hcz td.kal-dov,.kal tr.kal-hit td.kal-dov{background:#fbefa8!important}
+/* nadpisy sloupců zarovnané jako obsah pod nimi (23.12.2026): tabulka zakázek – vlevo, bilance D + M vpravo */
+.zk thead th{text-align:left!important}
+.zk thead th.zk-thbil{text-align:right!important}
