@@ -135,3 +135,13 @@ dialog.small{height:auto;max-height:92vh;width:min(760px,96vw)}
 table.t tr.mstart > td { border-top: 1.5px solid #8a8a85; }
 /* nadpis číselného sloupce zarovnaný stejně jako čísla pod ním (23.12.2026) – table.t th má vyšší váhu než .num */
 table.t th.num{text-align:right}
+
+.nlwrap{overflow-x:auto}.nltab{border-collapse:collapse;width:100%;min-width:820px;font-size:13px}
+.nltab th{font-size:15px;text-align:center;padding:6px 8px;border-bottom:2px solid #111}.nltab th span{font-weight:400;font-size:12px;color:#777;margin-left:6px}
+.nltab thead td{font-size:11px;color:#888;padding:3px 8px;text-transform:uppercase;letter-spacing:.04em}
+.nltab td{padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap;vertical-align:top}.nltab td.r{text-align:right}
+.nltab td.nlt{white-space:normal;font-weight:600;min-width:220px}.nltab td.nlw{color:#777;text-align:center}
+.nltab td.nlm{text-align:center;font-weight:700;border-left:2px solid #111;border-right:2px solid #111;width:34px;background:#fff}
+.nltab td.nlc{cursor:pointer}.nltab tr:hover td.nlc{filter:brightness(.97)}
+.nltab td.sent,.nlk.sent{background:#dff3e1}.nltab td.ready,.nlk.ready{background:#fff6d6}.nltab td.dead,.nlk.dead{background:#ececea;color:#888}.nltab td.dead.nlt{text-decoration:line-through;font-weight:400}
+.nls{display:block;font-weight:400;font-size:11px;color:#777}.nlk{font-size:12px;padding:2px 8px;border-radius:5px;border:1px solid var(--line)}
