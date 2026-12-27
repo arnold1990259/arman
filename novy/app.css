@@ -136,12 +136,15 @@ table.t tr.mstart > td { border-top: 1.5px solid #8a8a85; }
 /* nadpis číselného sloupce zarovnaný stejně jako čísla pod ním (23.12.2026) – table.t th má vyšší váhu než .num */
 table.t th.num{text-align:right}
 
-.nlwrap{overflow-x:auto}.nltab{border-collapse:collapse;width:100%;min-width:820px;font-size:13px}
-.nltab th{font-size:15px;text-align:center;padding:6px 8px;border-bottom:2px solid #111}.nltab th span{font-weight:400;font-size:12px;color:#777;margin-left:6px}
-.nltab thead td{font-size:11px;color:#888;padding:3px 8px;text-transform:uppercase;letter-spacing:.04em}
-.nltab td{padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap;vertical-align:top}.nltab td.r{text-align:right}
-.nltab td.nlt{white-space:normal;font-weight:600;min-width:220px}.nltab td.nlw{color:#777;text-align:center}
-.nltab td.nlm{text-align:center;font-weight:700;border-left:2px solid #111;border-right:2px solid #111;width:34px;background:#fff}
+.nlwrap{overflow-x:auto}.nltab{border-collapse:separate;border-spacing:0;width:100%;min-width:860px;font-size:13px}
+.nltab th{font-size:15px;text-align:center;padding:6px 8px 10px}.nltab th span{font-weight:400;font-size:12px;color:#777;margin-left:6px}
+.nltab td{padding:7px 10px;vertical-align:top;border-top:1px solid #fff}
+.nltab tbody.nlg tr:first-child td{border-top:10px solid #fff}.nltab td.nle{background:#fafaf8}
+.nltab td.nld{white-space:nowrap;width:78px}.nltab td.nlw{color:#777;text-align:center;width:34px}.nltab td.nlt{font-weight:600}.nltab td.nlt.dos{font-weight:400}.nltab td.nlt div{margin-top:2px}
+.nltab td.nlm{text-align:center;font-weight:700;width:34px;vertical-align:middle;color:#999;background:#fff}
 .nltab td.nlc{cursor:pointer}.nltab tr:hover td.nlc{filter:brightness(.97)}
-.nltab td.sent,.nlk.sent{background:#dff3e1}.nltab td.ready,.nlk.ready{background:#fff6d6}.nltab td.dead,.nlk.dead{background:#ececea;color:#888}.nltab td.dead.nlt{text-decoration:line-through;font-weight:400}
-.nls{display:block;font-weight:400;font-size:11px;color:#777}.nlk{font-size:12px;padding:2px 8px;border-radius:5px;border:1px solid var(--line)}
+.nltab td.sent{background:#e3f4e5}.nltab td.ready{background:#e2edfb}.nltab td.draft{background:#fff3cf}.nltab td.plan{background:#f4f4f1}.nltab td.dead{background:#ececea;color:#999}.nltab td.dead.nlt div{text-decoration:line-through}
+.nls{display:block;font-weight:400;font-size:11px;color:#777}
+.nlty{font-size:10px;text-transform:uppercase;letter-spacing:.05em;color:#777;margin-right:8px}
+.nlst{display:inline-block;font-size:11px;font-weight:600;padding:1px 7px;border-radius:9px;color:#fff}
+.nlst.sent{background:#2e9e44}.nlst.ready{background:#2f6fd0}.nlst.draft{background:#d99a00}.nlst.plan{background:#9a9a94}.nlst.dead{background:#bdbdb8}

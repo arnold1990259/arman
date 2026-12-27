@@ -815,7 +815,7 @@ async function setPickup(id, on) {
 
 /* ---------- Marketing LAGO (AA 1.12.2026): týdny, co je potřeba vyřešit, detail ---------- */
 const MK = {SOST: {navrh: "návrh", schvaleno: "schváleno", naplanovano: "naplánováno", zverejneno: "zveřejněno", zruseno: "zrušeno"},
-  NLST: {planovano: "plánováno", koncept: "koncept", ke_schvaleni: "ke schválení", schvaleno: "schváleno", odeslano: "odesláno", zruseno: "zrušeno", odlozeno: "odloženo"},
+  NLST: {planovano: "plánováno", koncept: "koncept", ke_schvaleni: "ke schválení", schvaleno: "schváleno – naplánováno k odeslání", odeslano: "odesláno", zruseno: "zrušeno", odlozeno: "odloženo"},
   TYPE: {post: "příspěvek", carousel: "carousel", story: "story", reel: "reel", nl: "newsletter"},
   CH: {fb: "FB", ig: "IG", li: "LinkedIn", pin: "Pinterest", tt: "TikTok", yt: "YouTube"},
   MON: ["leden", "únor", "březen", "duben", "květen", "červen", "červenec", "srpen", "září", "říjen", "listopad", "prosinec"],
@@ -854,23 +854,31 @@ function mkNl() {
   const years = [...new Set(all.map(n => +n.send_date.slice(0, 4)).concat([t0.getFullYear(), t0.getFullYear() + 1]))].sort((a, b) => b - a);
   const Y = S.mkny || (t0.getMonth() === 11 ? t0.getFullYear() + 1 : t0.getFullYear());
   const its = all.filter(n => +n.send_date.slice(0, 4) === Y).sort((a, b) => a.send_date < b.send_date ? -1 : 1);
-  const groups = {}; its.forEach(n => { const k = Math.floor(mkWeek(n) / 2); (groups[k] = groups[k] || {L: [], A: []})[/lago/i.test(n.brand) ? "L" : "A"].push(n); });
-  const cls = n => n.status === "odeslano" ? " sent" : ["zruseno", "odlozeno"].includes(n.status) ? " dead" : n.status === "schvaleno" ? " ready" : "";
-  const tit = n => esc(n.title || n.subject || "bez názvu") + (n.subject && n.title && n.subject !== n.title ? '<span class="nls">předmět: ' + esc(n.subject) + "</span>" : "") + (n.status !== "odeslano" ? '<span class="nls">' + esc(MK.NLST[n.status] || n.status) + "</span>" : "");
-  const wd = n => WD[pd(n.send_date).getDay()];
-  const L = n => n ? '<td class="nlc' + cls(n) + '" data-mknl="' + n.id + '">' + esc(n.send_time || "") + '</td><td class="nlc' + cls(n) + '" data-mknl="' + n.id + '">' + wd(n) + '</td><td class="nlc' + cls(n) + '" data-mknl="' + n.id + '">' + cz(n.send_date) + '</td><td class="nlc nlw' + cls(n) + '" data-mknl="' + n.id + '">' + mkWeek(n) + '</td><td class="nlc nlt r' + cls(n) + '" data-mknl="' + n.id + '">' + tit(n) + "</td>" : '<td colspan="5" class="nle"></td>';
-  const A = n => n ? '<td class="nlc nlt' + cls(n) + '" data-mknl="' + n.id + '">' + tit(n) + '</td><td class="nlc nlw' + cls(n) + '" data-mknl="' + n.id + '">' + mkWeek(n) + '</td><td class="nlc' + cls(n) + '" data-mknl="' + n.id + '">' + cz(n.send_date) + '</td><td class="nlc' + cls(n) + '" data-mknl="' + n.id + '">' + wd(n) + '</td><td class="nlc' + cls(n) + '" data-mknl="' + n.id + '">' + esc(n.send_time || "") + "</td>" : '<td colspan="5" class="nle"></td>';
-  let rows = "", lastC = null;
-  Object.keys(groups).map(Number).sort((a, b) => a - b).forEach(k => { const g = groups[k], c = Math.floor(k / 2) + 1;
-    for (let i = 0; i < Math.max(g.L.length, g.A.length); i++) { rows += "<tr>" + L(g.L[i]) + '<td class="nlm">' + (c !== lastC ? c : "") + "</td>" + A(g.A[i]) + "</tr>"; lastC = c; } });
-  const cnt = b => { const x = its.filter(n => (/lago/i.test(n.brand)) === b); return x.filter(n => n.status === "odeslano").length + " odesláno z " + x.filter(n => !["zruseno", "odlozeno"].includes(n.status)).length; };
+  // vydání = hlavní newsletter + jeho dosílka (čtyřtýdenní cyklus); začátek cyklu podle první označené dosílky („Dosílka č. N“)
+  const isDos = n => /^\s*dos[ií]lka/i.test(n.title || ""), par = n => +((n.title || "").match(/č\.\s*(\d+)/) || [])[1] || 0;
+  const d0 = its.find(n => isDos(n) && par(n)), anchor = d0 ? par(d0) % 4 : 0;
+  const per = n => Math.floor(((isDos(n) && par(n) ? par(n) + (/lago/i.test(n.brand) ? 0 : -1) : mkWeek(n) - (/lago/i.test(n.brand) ? 0 : 1)) - anchor) / 4);
+  const groups = {}; its.forEach(n => { const k = per(n); (groups[k] = groups[k] || {L: [], A: []})[/lago/i.test(n.brand) ? "L" : "A"].push(n); });
+  const ST = {odeslano: ["sent", "odesláno"], schvaleno: ["ready", "naplánováno k odeslání"], ke_schvaleni: ["draft", "ke schválení"], koncept: ["draft", "koncept"], planovano: ["plan", "jen plán"], zruseno: ["dead", "zrušeno"], odlozeno: ["dead", "odloženo"]};
+  const st = n => ST[n.status] || ["plan", n.status];
+  const cell = (n, i, side) => {
+    if (!n) return '<td class="nle" colspan="3"></td>';
+    const dos = isDos(n) || i > 0, when = '<td class="nlc nld ' + st(n)[0] + '" data-mknl="' + n.id + '">' + WD[pd(n.send_date).getDay()] + " " + cz(n.send_date) + (n.send_time ? '<span class="nls">' + esc(String(n.send_time).padStart(5, "0")) + "</span>" : "") + "</td>";
+    const wk = '<td class="nlc nlw ' + st(n)[0] + '" data-mknl="' + n.id + '">' + mkWeek(n) + "</td>";
+    const t = '<td class="nlc nlt ' + st(n)[0] + (dos ? " dos" : "") + '" data-mknl="' + n.id + '"><span class="nlty">' + (dos ? "dosílka" : "newsletter") + '</span><span class="nlst ' + st(n)[0] + '">' + st(n)[1] + "</span><div>" + esc((n.title || n.subject || "bez názvu").replace(/^\s*dos[ií]lka\s*č\.\s*\d+\s*[–-]\s*/i, "")) + "</div>"
+      + (n.subject && n.title && n.subject !== n.title ? '<span class="nls">předmět: ' + esc(n.subject) + "</span>" : "") + "</td>";
+    return side === "L" ? when + wk + t : t + wk + when;
+  };
+  let body = "", c = 0;
+  Object.keys(groups).map(Number).sort((a, b) => a - b).forEach(k => { const g = groups[k], m = Math.max(g.L.length, g.A.length); c++;
+    body += '<tbody class="nlg">'; for (let i = 0; i < m; i++) body += "<tr>" + cell(g.L[i], i, "L") + (i === 0 ? '<td class="nlm" rowspan="' + m + '">' + c + "</td>" : "") + cell(g.A[i], i, "A") + "</tr>"; body += "</tbody>"; });
+  const cnt = b => { const x = its.filter(n => (/lago/i.test(n.brand)) === b && !["zruseno", "odlozeno"].includes(n.status)); return x.filter(n => n.status === "odeslano").length + " odesláno · " + x.filter(n => n.status === "schvaleno").length + " naplánováno · " + x.filter(n => !["odeslano", "schvaleno"].includes(n.status)).length + " rozpracováno"; };
   return '<div class="card"><h2>Newslettery ' + Y + ' <span class="more" style="padding:0">kliknutím na řádek upravíte</span></h2>'
     + '<div class="filters" style="margin:0 0 10px">' + years.map(y => '<button class="chipf' + (y === Y ? " on" : "") + '" data-mkny="' + y + '">' + y + "</button>").join("")
     + '<span style="flex:1"></span><button class="btn" data-mknl="new:LAGO">+ LAGO</button><button class="btn" data-mknl="new:air-lux">+ air-lux</button></div>'
-    + '<div class="nlwrap"><table class="nltab"><thead><tr><th colspan="5">LAGO <span>' + cnt(true) + '</span></th><th></th><th colspan="5">air-lux <span>' + cnt(false) + "</span></th></tr>"
-    + "<tr><td>čas</td><td>den</td><td>datum</td><td>týden</td><td class=\"r\">téma</td><td></td><td>téma</td><td>týden</td><td>datum</td><td>den</td><td>čas</td></tr></thead><tbody>"
-    + (rows || '<tr><td colspan="11" class="empty">Na rok ' + Y + " zatím nic není – přidejte tlačítkem + LAGO / + air-lux.</td></tr>") + "</tbody></table></div>"
-    + '<div class="mkleg" style="margin:10px 0 0"><span class="nlk sent">odesláno</span><span class="nlk ready">schváleno</span><span class="nlk">plánováno / rozpracováno</span><span class="nlk dead">zrušeno / odloženo</span><span class="more" style="padding:0">číslo = týden v roce · prostřední sloupec = pořadí čtyřtýdenního cyklu</span></div></div>';
+    + '<div class="mkleg" style="margin:0 0 10px"><span class="nlst sent">odesláno</span><span class="nlst ready">naplánováno k odeslání</span><span class="nlst draft">koncept / ke schválení</span><span class="nlst plan">jen plán</span><span class="nlst dead">zrušeno / odloženo</span><span class="more" style="padding:0">jeden blok = newsletter + jeho dosílka · číslo u data = týden v roce</span></div>'
+    + '<div class="nlwrap"><table class="nltab"><thead><tr><th colspan="3">LAGO <span>' + cnt(true) + '</span></th><th></th><th colspan="3">air-lux <span>' + cnt(false) + "</span></th></tr></thead>"
+    + (body || '<tbody><tr><td colspan="7" class="empty">Na rok ' + Y + " zatím nic není – přidejte tlačítkem + LAGO / + air-lux.</td></tr></tbody>") + "</table></div></div>";
 }
 function mkNlEdit(key) {
   const isNew = key.startsWith("new:"), n = isNew ? {brand: key.slice(4), status: "planovano"} : (S.d.nl || []).find(x => x.id === key); if (!n) return;
