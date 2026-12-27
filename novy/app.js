@@ -856,14 +856,13 @@ function mkNl() {
   const its = all.filter(n => +n.send_date.slice(0, 4) === Y).sort((a, b) => a.send_date < b.send_date ? -1 : 1);
   // vydání = hlavní newsletter + jeho dosílka (čtyřtýdenní cyklus); začátek cyklu podle první označené dosílky („Dosílka č. N“)
   const isDos = n => /^\s*dos[ií]lka/i.test(n.title || ""), par = n => +((n.title || "").match(/č\.\s*(\d+)/) || [])[1] || 0;
-  const d0 = its.find(n => isDos(n) && par(n)), anchor = d0 ? par(d0) % 4 : 0;
-  const per = n => Math.floor(((isDos(n) && par(n) ? par(n) + (/lago/i.test(n.brand) ? 0 : -1) : mkWeek(n) - (/lago/i.test(n.brand) ? 0 : 1)) - anchor) / 4);
-  const groups = {}; its.forEach(n => { const k = per(n); (groups[k] = groups[k] || {L: [], A: []})[/lago/i.test(n.brand) ? "L" : "A"].push(n); });
+  const main = n => isDos(n) && par(n) ? par(n) : mkWeek(n);   // blok = hlavní vydání + dosílky, které se na něj odkazují („Dosílka č. N“)
+  const groups = {}; its.forEach(n => { const k = Math.floor(main(n) / 2); (groups[k] = groups[k] || {L: [], A: []})[/lago/i.test(n.brand) ? "L" : "A"].push(n); });
   const ST = {odeslano: ["sent", "odesláno"], schvaleno: ["ready", "naplánováno k odeslání"], ke_schvaleni: ["draft", "ke schválení"], koncept: ["draft", "koncept"], planovano: ["plan", "jen plán"], zruseno: ["dead", "zrušeno"], odlozeno: ["dead", "odloženo"]};
   const st = n => ST[n.status] || ["plan", n.status];
   const cell = (n, i, side) => {
     if (!n) return '<td class="nle" colspan="3"></td>';
-    const dos = isDos(n) || i > 0, when = '<td class="nlc nld ' + st(n)[0] + '" data-mknl="' + n.id + '">' + WD[pd(n.send_date).getDay()] + " " + cz(n.send_date) + (n.send_time ? '<span class="nls">' + esc(String(n.send_time).padStart(5, "0")) + "</span>" : "") + "</td>";
+    const dos = isDos(n), when = '<td class="nlc nld ' + st(n)[0] + '" data-mknl="' + n.id + '">' + WD[pd(n.send_date).getDay()] + " " + cz(n.send_date) + (n.send_time ? '<span class="nls">' + esc(String(n.send_time).padStart(5, "0")) + "</span>" : "") + "</td>";
     const wk = '<td class="nlc nlw ' + st(n)[0] + '" data-mknl="' + n.id + '">' + mkWeek(n) + "</td>";
     const t = '<td class="nlc nlt ' + st(n)[0] + (dos ? " dos" : "") + '" data-mknl="' + n.id + '"><span class="nlty">' + (dos ? "dosílka" : "newsletter") + '</span><span class="nlst ' + st(n)[0] + '">' + st(n)[1] + "</span><div>" + esc((n.title || n.subject || "bez názvu").replace(/^\s*dos[ií]lka\s*č\.\s*\d+\s*[–-]\s*/i, "")) + "</div>"
       + (n.subject && n.title && n.subject !== n.title ? '<span class="nls">předmět: ' + esc(n.subject) + "</span>" : "") + "</td>";
@@ -876,7 +875,7 @@ function mkNl() {
   return '<div class="card"><h2>Newslettery ' + Y + ' <span class="more" style="padding:0">kliknutím na řádek upravíte</span></h2>'
     + '<div class="filters" style="margin:0 0 10px">' + years.map(y => '<button class="chipf' + (y === Y ? " on" : "") + '" data-mkny="' + y + '">' + y + "</button>").join("")
     + '<span style="flex:1"></span><button class="btn" data-mknl="new:LAGO">+ LAGO</button><button class="btn" data-mknl="new:air-lux">+ air-lux</button></div>'
-    + '<div class="mkleg" style="margin:0 0 10px"><span class="nlst sent">odesláno</span><span class="nlst ready">naplánováno k odeslání</span><span class="nlst draft">koncept / ke schválení</span><span class="nlst plan">jen plán</span><span class="nlst dead">zrušeno / odloženo</span><span class="more" style="padding:0">jeden blok = newsletter + jeho dosílka · číslo u data = týden v roce</span></div>'
+    + '<div class="mkleg" style="margin:0 0 10px"><span class="nlst sent">odesláno</span><span class="nlst ready">naplánováno k odeslání</span><span class="nlst draft">koncept / ke schválení</span><span class="nlst plan">jen plán</span><span class="nlst dead">zrušeno / odloženo</span><span class="more" style="padding:0">jeden blok = newsletter + jeho dosílka (název „Dosílka č. …“) · číslo u data = týden v roce</span></div>'
     + '<div class="nlwrap"><table class="nltab"><thead><tr><th colspan="3">LAGO <span>' + cnt(true) + '</span></th><th></th><th colspan="3">air-lux <span>' + cnt(false) + "</span></th></tr></thead>"
     + (body || '<tbody><tr><td colspan="7" class="empty">Na rok ' + Y + " zatím nic není – přidejte tlačítkem + LAGO / + air-lux.</td></tr></tbody>") + "</table></div></div>";
 }
